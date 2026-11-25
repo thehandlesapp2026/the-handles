@@ -1,0 +1,31 @@
+import React from 'react';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import MeScreen from '../screens/profile/MeScreen';
+import ProfileSetupScreen from '../screens/onboarding/ProfileSetupScreen';
+import SettingsScreen from '../screens/settings/SettingsScreen';
+import FiltersScreen from '../screens/filters/FiltersScreen';
+import SubscriptionScreen from '../screens/subscription/SubscriptionScreen';
+import DiscoverScreen from '../screens/discover/DiscoverScreen';
+import FaceVerifyScreen from '../screens/auth/FaceVerifyScreen';
+import NotificationsScreen from '../screens/settings/NotificationsScreen';
+import PhotoUploadScreen from '../screens/profile/PhotoUploadScreen';
+
+const Stack = createNativeStackNavigator();
+
+const ProfilePreview = (props) => <DiscoverScreen {...props} />;
+
+const ProfileStack = () => (
+  <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="MeHome" component={MeScreen} />
+    <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
+    <Stack.Screen name="PhotoUpload" component={PhotoUploadScreen} />
+    <Stack.Screen name="Settings" component={SettingsScreen} />
+    <Stack.Screen name="Filters" component={FiltersScreen} />
+    <Stack.Screen name="Subscription" component={SubscriptionScreen} />
+    <Stack.Screen name="FaceVerify" component={FaceVerifyScreen} />
+    <Stack.Screen name="Notifications" component={NotificationsScreen} />
+    <Stack.Screen name="ProfilePreview" component={ProfilePreview} />
+  </Stack.Navigator>
+);
+
+export default ProfileStack;

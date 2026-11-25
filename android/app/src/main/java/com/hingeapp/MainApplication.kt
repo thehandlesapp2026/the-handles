@@ -1,6 +1,10 @@
 package com.hingeapp
 
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.graphics.Color
+import android.os.Build
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -22,6 +26,24 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    createHandlesNotificationChannel()
     loadReactNative(this)
+  }
+
+  private fun createHandlesNotificationChannel() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    val channel =
+      NotificationChannel(
+        "handles_default",
+        "Handles",
+        NotificationManager.IMPORTANCE_HIGH,
+      ).apply {
+        description = "Messages and account updates"
+        enableLights(true)
+        lightColor = Color.parseColor("#00ABBB")
+        enableVibration(true)
+      }
+    val manager = getSystemService(NotificationManager::class.java)
+    manager?.createNotificationChannel(channel)
   }
 }

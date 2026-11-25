@@ -1,0 +1,71 @@
+import apiClient from './apiClient';
+
+export const listDiscoverProfiles = async (filters = {}) => {
+  const { data } = await apiClient.get('/discover', {
+    params: {
+      ageMin: filters.ageMin,
+      ageMax: filters.ageMax,
+      ageDealbreaker: filters.ageDealbreaker,
+      gender: filters.gender,
+      intention: filters.intention,
+      city: filters.city || undefined,
+      distanceKm: filters.distanceKm,
+    },
+  });
+  return data?.data?.profiles || [];
+};
+
+export const getDiscoverProfile = async (userId) => {
+  const { data } = await apiClient.get(`/discover/${userId}`);
+  return data?.data?.profile || null;
+};
+
+export const likeStatus = async () => {
+  const { data } = await apiClient.get('/likes/status');
+  return data?.data;
+};
+
+export const likeProfile = async (toUserId) => {
+  const { data } = await apiClient.post('/likes', { toUserId });
+  return data?.data;
+};
+
+export const verifyFace = async ({ imageBase64, consent }) => {
+  const { data } = await apiClient.post('/face/verify', { imageBase64, consent });
+  return data?.data;
+};
+
+export const skipFace = async () => {
+  const { data } = await apiClient.post('/face/skip');
+  return data?.data;
+};
+
+export const purchasePlan = async (planId) => {
+  const { data } = await apiClient.post('/subscriptions/purchase', { planId });
+  return data?.data;
+};
+
+export const getSubscriptionMe = async () => {
+  const { data } = await apiClient.get('/subscriptions/me');
+  return data?.data;
+};
+
+export const createRazorpayOrder = async (planId) => {
+  const { data } = await apiClient.post('/subscriptions/razorpay/order', { planId });
+  return data?.data?.order;
+};
+
+export const verifyRazorpayPayment = async (payload) => {
+  const { data } = await apiClient.post('/subscriptions/razorpay/verify', payload);
+  return data?.data;
+};
+
+export const listNotifications = async () => {
+  const { data } = await apiClient.get('/notifications');
+  return data?.data?.notifications || [];
+};
+
+export const markNotificationRead = async (id) => {
+  const { data } = await apiClient.post(`/notifications/${id}/read`);
+  return data?.data;
+};

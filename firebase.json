@@ -1,0 +1,7 @@
+{
+  "react-native": {
+    "messaging_android_notification_channel_id": "handles_default",
+    "messaging_android_notification_color": "#00ABBB",
+    "messaging_android_notification_icon": "@drawable/ic_stat_handles"
+  }
+}

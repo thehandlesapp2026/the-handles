@@ -1,0 +1,183 @@
+import React, { useCallback, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import InkScaffold from '../../components/layout/InkScaffold';
+import AppText from '../../components/AppText';
+import { listConversations } from '../../services/chatService';
+import { connectSocket } from '../../services/socketService';
+import { ACCENT, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
+import { DEMO_THREADS } from '../../data/demoProfiles';
+
+const MatchesScreen = ({ navigation }) => {
+  const [conversations, setConversations] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      await connectSocket();
+      const rows = await listConversations();
+      setConversations(rows);
+    } catch (error) {
+      setConversations(
+        DEMO_THREADS.map((t) => ({
+          id: t.id,
+          name: t.name,
+          avatar: t.avatar,
+          preview: t.preview,
+          unread: t.unread,
+          isBot: false,
+          online: t.online,
+        })),
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  return (
+    <InkScaffold title="Matches">
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.list}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              load();
+            }}
+            tintColor={ACCENT}
+          />
+        }
+      >
+        <AppText variant="hero" color={INK} style={styles.headline}>
+          Conversations
+        </AppText>
+        <AppText color={INK_MUTED} style={styles.copy}>
+          Real-time chat with matches — plus Handles tips from your welcome bot.
+        </AppText>
+
+        {loading ? (
+          <ActivityIndicator color={ACCENT} style={{ marginTop: 24 }} />
+        ) : conversations.length === 0 ? (
+          <AppText color={INK_MUTED}>No matches yet. Keep liking with intention.</AppText>
+        ) : (
+          conversations.map((thread) => (
+            <Pressable
+              key={thread.id}
+              onPress={() =>
+                navigation.navigate('Chat', {
+                  threadId: thread.id,
+                  conversationId: thread.id,
+                  name: thread.name,
+                  avatar: thread.avatar,
+                  otherAvatar: thread.otherAvatar || thread.avatar,
+                  myAvatar: thread.myAvatar,
+                  isBot: thread.isBot,
+                })
+              }
+              style={styles.row}
+            >
+              <View>
+                {thread.avatar ? (
+                  <Image source={{ uri: thread.avatar }} style={styles.avatar} />
+                ) : (
+                  <View style={[styles.avatar, styles.avatarFallback]}>
+                    <AppText color={INK} style={styles.avatarLetter}>
+                      {(thread.name || 'H').slice(0, 1)}
+                    </AppText>
+                  </View>
+                )}
+                {thread.isBot ? <View style={styles.botDot} /> : null}
+              </View>
+              <View style={styles.meta}>
+                <View style={styles.top}>
+                  <AppText variant="subheading" color={INK}>
+                    {thread.name}
+                    {thread.isBot ? ' · Guide' : ''}
+                  </AppText>
+                  {thread.unread ? (
+                    <View style={styles.badge}>
+                      <AppText color="#fff" style={styles.badgeText}>
+                        {thread.unread}
+                      </AppText>
+                    </View>
+                  ) : null}
+                </View>
+                <AppText color={INK_MUTED} numberOfLines={1}>
+                  {thread.preview || 'Say hello'}
+                </AppText>
+              </View>
+            </Pressable>
+          ))
+        )}
+      </ScrollView>
+    </InkScaffold>
+  );
+};
+
+const styles = StyleSheet.create({
+  list: { paddingBottom: 40 },
+  headline: { letterSpacing: -0.8, marginBottom: 10 },
+  copy: { marginBottom: 28, lineHeight: 22 },
+  row: {
+    flexDirection: 'row',
+    gap: 14,
+    paddingVertical: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: INK_LINE,
+  },
+  avatar: { width: 56, height: 56, borderRadius: 28 },
+  avatarFallback: {
+    backgroundColor: 'rgba(0,171,187,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarLetter: { fontWeight: '700', fontSize: 18 },
+  botDot: {
+    position: 'absolute',
+    right: 2,
+    bottom: 2,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: ACCENT,
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
+  meta: { flex: 1, justifyContent: 'center' },
+  top: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+    alignItems: 'center',
+  },
+  badge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: ACCENT,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  badgeText: { fontSize: 11, fontWeight: '700' },
+});
+
+export default MatchesScreen;
