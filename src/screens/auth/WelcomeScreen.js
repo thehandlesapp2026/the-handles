@@ -15,22 +15,23 @@ import AppText from '../../components/AppText';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import { BLOB_5, BLOB_6 } from '../../assets/figma/svgs';
 import { resolveSessionRoute } from '../../services/authService';
+import { WELCOME_BRAND } from '../../theme/brandLayout';
 
 const TEAL = '#00ABBB';
 const INK = '#1C1C1C';
 
-const WelcomeScreen = ({ navigation }) => {
+const WelcomeScreen = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
-  const hero = useRef(new Animated.Value(0)).current;
-  const panel = useRef(new Animated.Value(0)).current;
+  const fromSplash = Boolean(route?.params?.fromSplash);
+  const brand = useRef(new Animated.Value(fromSplash ? 1 : 0)).current;
+  const content = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     let alive = true;
-    // If a session already exists (stale Welcome from old bundle), jump Home.
     (async () => {
-      const route = await resolveSessionRoute();
-      if (!alive || !route) return;
-      if (route.name === 'MainTabs' || route.soft) {
+      const next = await resolveSessionRoute();
+      if (!alive || !next) return;
+      if (next.name === 'MainTabs' || next.soft) {
         navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
       }
     })();
@@ -40,33 +41,42 @@ const WelcomeScreen = ({ navigation }) => {
   }, [navigation]);
 
   useEffect(() => {
-    Animated.stagger(120, [
-      Animated.timing(hero, {
+    // From splash the header is already docked — keep it still (no slide / hide).
+    const brandAnim = fromSplash
+      ? Animated.timing(brand, {
+          toValue: 1,
+          duration: 1,
+          useNativeDriver: true,
+        })
+      : Animated.timing(brand, {
+          toValue: 1,
+          duration: 720,
+          easing: Easing.bezier(0.22, 0.61, 0.16, 1),
+          useNativeDriver: true,
+        });
+
+    Animated.sequence([
+      brandAnim,
+      Animated.timing(content, {
         toValue: 1,
-        duration: 680,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(panel, {
-        toValue: 1,
-        duration: 620,
+        duration: fromSplash ? 520 : 640,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
     ]).start();
-  }, [hero, panel]);
+  }, [brand, content, fromSplash]);
 
   return (
     <View
       style={[
         styles.root,
         {
-          paddingTop: insets.top + 12,
+          paddingTop: insets.top + WELCOME_BRAND.rootPad,
           paddingBottom: insets.bottom + 18,
         },
       ]}
     >
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+      <StatusBar barStyle="dark-content" backgroundColor="#F5F5F5" />
       <View pointerEvents="none" style={styles.blobTop}>
         <SvgXml xml={BLOB_5} width={360} height={250} />
       </View>
@@ -74,16 +84,17 @@ const WelcomeScreen = ({ navigation }) => {
         <SvgXml xml={BLOB_6} width={300} height={220} />
       </View>
 
+      {/* Same slot as splash dock — continues from splash without jumping. */}
       <Animated.View
         style={[
-          styles.hero,
+          styles.brand,
           {
-            opacity: hero,
+            opacity: brand,
             transform: [
               {
-                translateY: hero.interpolate({
+                translateY: brand.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [24, 0],
+                  outputRange: fromSplash ? [0, 0] : [16, 0],
                 }),
               },
             ],
@@ -91,6 +102,24 @@ const WelcomeScreen = ({ navigation }) => {
         ]}
       >
         <HandlesLockup size="hero" />
+      </Animated.View>
+
+      <Animated.View
+        style={[
+          styles.mid,
+          {
+            opacity: content,
+            transform: [
+              {
+                translateY: content.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [18, 0],
+                }),
+              },
+            ],
+          },
+        ]}
+      >
         <Text style={styles.quote}>
           {'“ Not just a match.\nA connection worth remembering. ”'}
         </Text>
@@ -100,12 +129,12 @@ const WelcomeScreen = ({ navigation }) => {
         style={[
           styles.actions,
           {
-            opacity: panel,
+            opacity: content,
             transform: [
               {
-                translateY: panel.interpolate({
+                translateY: content.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [40, 0],
+                  outputRange: [28, 0],
                 }),
               },
             ],
@@ -148,9 +177,8 @@ const WelcomeScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F5F5F5',
     paddingHorizontal: 37,
-    justifyContent: 'space-between',
     overflow: 'hidden',
   },
   blobTop: {
@@ -163,14 +191,17 @@ const styles = StyleSheet.create({
     bottom: -40,
     left: -180,
   },
-  hero: {
+  brand: {
+    alignItems: 'center',
+    paddingTop: WELCOME_BRAND.brandPad,
+  },
+  mid: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingBottom: 24,
+    paddingBottom: 12,
   },
   quote: {
-    marginTop: 18,
     textAlign: 'center',
     color: '#5F5F5F',
     fontSize: 20,

@@ -40,22 +40,7 @@ export const IconVerified = ({ color = '#00ABBB', size = 16 }) => (
   </View>
 );
 
-export const IconDiscoverMark = ({ color = '#F9FEFF', size = 20, focused }) => (
-  <View
-    style={{
-      width: size + 6,
-      height: size + 6,
-      borderRadius: 8,
-      borderWidth: 1.5,
-      borderColor: color,
-      alignItems: 'center',
-      justifyContent: 'center',
-      opacity: focused ? 1 : 0.7,
-    }}
-  >
-    <Text style={{ color, fontSize: size * 0.7, fontWeight: '800' }}>H</Text>
-  </View>
-);
+export { IconDiscoverMark } from './icons/SvgIcon';
 
 export const Badge = ({ count, color = '#00DBDB' }) => {
   if (!count) return null;

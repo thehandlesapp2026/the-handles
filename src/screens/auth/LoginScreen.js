@@ -14,21 +14,37 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AppText from '../../components/AppText';
 import AppToast from '../../components/AppToast';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
-import { IconBack } from '../../components/icons/SvgIcon';
+import { IconBack, IconEye, IconEyeOff } from '../../components/icons/SvgIcon';
 import { login } from '../../services/authService';
 
 const INK = '#1C1C1C';
 const TEAL = '#00ABBB';
 const FIELD_LINE = '#C7C7C7';
 
-const LoginScreen = ({ navigation }) => {
+const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
+const looksLikePhone = (value) => /^\d{10}$/.test(String(value || '').replace(/\D/g, ''));
+
+const LoginScreen = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState(
+    String(route?.params?.email || route?.params?.phone || ''),
+  );
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [toast, setToast] = useState({ visible: false, title: '', message: '' });
+  const [errorText, setErrorText] = useState('');
   const enter = useRef(new Animated.Value(0)).current;
-  const canSubmit = email.includes('@') && password.length >= 4;
+
+  const trimmedId = identifier.trim();
+  const digitsOnly = trimmedId.replace(/\D/g, '');
+  const isEmail = looksLikeEmail(trimmedId);
+  const isPhone = looksLikePhone(trimmedId);
+  const canSubmit = (isEmail || isPhone) && password.length >= 4;
+
+  useEffect(() => {
+    if (route?.params?.email) setIdentifier(String(route.params.email));
+    else if (route?.params?.phone) setIdentifier(String(route.params.phone));
+  }, [route?.params?.email, route?.params?.phone]);
 
   useEffect(() => {
     Animated.timing(enter, {
@@ -41,41 +57,20 @@ const LoginScreen = ({ navigation }) => {
 
   const submit = async () => {
     setLoading(true);
+    setErrorText('');
     try {
-      const result = await login({ email, password });
-      const parent = navigation.getParent();
-      if (!result?.user?.emailVerified) {
-        navigation.navigate('SignupWizard', { verifyOnly: true, draft: { email } });
-        return;
-      }
-      if (!result?.user?.faceVerified) {
-        navigation.navigate('SignupWizard', {
-          verifyOnly: true,
-          draft: { email },
-          faceOnly: true,
-        });
-        return;
-      }
-      if (!result?.user?.onboardingComplete) {
-        navigation.navigate('SignupWizard', {
-          draft: { email, name: result?.user?.profile?.name || '' },
-        });
-        return;
-      }
-      if (parent) {
-        parent.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
-      } else {
-        navigation.replace('MainTabs');
-      }
-    } catch (error) {
-      setToast({
-        visible: true,
-        title: 'Sign in failed',
-        message:
-          error?.response?.data?.message ||
-          error?.message ||
-          'Check your email, password, or API connection.',
+      const result = await login({
+        email: isEmail ? trimmedId : undefined,
+        phone: isPhone ? digitsOnly : undefined,
+        password,
       });
+      navigation.replace('LoginSuccess', { result, email: isEmail ? trimmedId : undefined });
+    } catch (error) {
+      setErrorText(
+        error?.response?.data?.message ||
+          error?.message ||
+          'Check your email or phone, password, or API connection.',
+      );
     } finally {
       setLoading(false);
     }
@@ -126,18 +121,18 @@ const LoginScreen = ({ navigation }) => {
           <View style={styles.fieldShell}>
             <View style={styles.fieldBox}>
               <TextInput
-                value={email}
-                onChangeText={setEmail}
+                value={identifier}
+                onChangeText={setIdentifier}
                 autoCapitalize="none"
-                keyboardType="email-address"
-                placeholder="name@example.com"
+                keyboardType={isPhone ? 'phone-pad' : 'email-address'}
+                placeholder="Email or phone"
                 placeholderTextColor="rgba(95,95,95,0.3)"
                 selectionColor={TEAL}
                 style={styles.input}
               />
             </View>
             <View style={styles.fieldNotch} pointerEvents="none">
-              <AppText style={styles.fieldLabel}>Email</AppText>
+              <AppText style={styles.fieldLabel}>Email or phone</AppText>
             </View>
           </View>
 
@@ -146,17 +141,29 @@ const LoginScreen = ({ navigation }) => {
               <TextInput
                 value={password}
                 onChangeText={setPassword}
-                secureTextEntry
+                secureTextEntry={!showPassword}
                 placeholder="********"
                 placeholderTextColor="rgba(95,95,95,0.3)"
                 selectionColor={TEAL}
-                style={styles.input}
+                style={[styles.input, styles.inputWithToggle]}
               />
+              <Pressable
+                onPress={() => setShowPassword((v) => !v)}
+                style={styles.eyeBtn}
+                hitSlop={12}
+              >
+                {showPassword ? (
+                  <IconEyeOff color={INK} size={22} />
+                ) : (
+                  <IconEye color={INK} size={22} />
+                )}
+              </Pressable>
             </View>
             <View style={styles.fieldNotch} pointerEvents="none">
               <AppText style={styles.fieldLabel}>Password</AppText>
             </View>
           </View>
+
         </Animated.View>
       </KeyboardAvoidingView>
 
@@ -176,12 +183,12 @@ const LoginScreen = ({ navigation }) => {
           {loading ? 'Signing in…' : 'Sign in'}
         </AppText>
       </Pressable>
-
       <AppToast
-        visible={toast.visible}
-        title={toast.title}
-        message={toast.message}
-        onClose={() => setToast((prev) => ({ ...prev, visible: false }))}
+        visible={Boolean(errorText)}
+        tone="error"
+        title="Sign in failed"
+        message={errorText}
+        onClose={() => setErrorText('')}
       />
     </View>
   );
@@ -251,6 +258,16 @@ const styles = StyleSheet.create({
     letterSpacing: -1,
     paddingVertical: 0,
   },
+  inputWithToggle: {
+    paddingRight: 44,
+  },
+  eyeBtn: {
+    position: 'absolute',
+    right: 16,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
   cta: {
     height: 59,
     borderRadius: 55,
@@ -274,6 +291,12 @@ const styles = StyleSheet.create({
   },
   ctaTextOutline: {
     color: INK,
+  },
+  errorInline: {
+    marginTop: 18,
+    color: '#E4574C',
+    fontSize: 13,
+    lineHeight: 18,
   },
 });
 

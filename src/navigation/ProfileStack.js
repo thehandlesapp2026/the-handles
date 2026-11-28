@@ -5,6 +5,7 @@ import ProfileSetupScreen from '../screens/onboarding/ProfileSetupScreen';
 import SettingsScreen from '../screens/settings/SettingsScreen';
 import FiltersScreen from '../screens/filters/FiltersScreen';
 import SubscriptionScreen from '../screens/subscription/SubscriptionScreen';
+import RazorpayCheckoutScreen from '../screens/subscription/RazorpayCheckoutScreen';
 import DiscoverScreen from '../screens/discover/DiscoverScreen';
 import FaceVerifyScreen from '../screens/auth/FaceVerifyScreen';
 import NotificationsScreen from '../screens/settings/NotificationsScreen';
@@ -22,6 +23,7 @@ const ProfileStack = () => (
     <Stack.Screen name="Settings" component={SettingsScreen} />
     <Stack.Screen name="Filters" component={FiltersScreen} />
     <Stack.Screen name="Subscription" component={SubscriptionScreen} />
+    <Stack.Screen name="RazorpayCheckout" component={RazorpayCheckoutScreen} />
     <Stack.Screen name="FaceVerify" component={FaceVerifyScreen} />
     <Stack.Screen name="Notifications" component={NotificationsScreen} />
     <Stack.Screen name="ProfilePreview" component={ProfilePreview} />

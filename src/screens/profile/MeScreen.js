@@ -1,49 +1,339 @@
 import React, { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Pressable,
   ScrollView,
   StyleSheet,
+  TextInput,
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
 import { CANVAS, INK, INK_LINE, INK_MUTED, ACCENT } from '../../theme/brand';
-import { fetchMe } from '../../services/authService';
-import { getMyProfile } from '../../services/profileService';
+import {
+  fetchMe,
+  updateEmail,
+  verifyEmail,
+  resendVerification,
+} from '../../services/authService';
+import { getMyProfile, updateMyProfile } from '../../services/profileService';
+import {
+  GENDER_OPTIONS,
+  INTEREST_OPTIONS,
+  RELIGION_OPTIONS,
+} from '../../data/onboardingOptions';
 
 const emptySlots = [null, null, null, null, null, null];
+
+const PREFERENCE_CHOICES = ['Yes', 'Sometimes', 'No', 'Prefer not to say'];
+const INTENTION_CHOICES = [
+  'Life partner',
+  'Long-term relationship',
+  'Short-term',
+  'Figuring it out',
+  'New friends',
+];
+
+const defaultDraft = () => ({
+  bio: '',
+  name: '',
+  birthday: '',
+  gender: '',
+  height: '',
+  city: '',
+  intention: '',
+  occupation: '',
+  education: '',
+  drinking: '',
+  smoking: '',
+  religion: '',
+  interests: [],
+});
+
+const SectionHeader = ({ title, onSave, saving, disabled }) => (
+  <View style={styles.sectionHead}>
+    <AppText variant="label" color={INK_MUTED}>
+      {title}
+    </AppText>
+    {onSave ? (
+      <Pressable
+        onPress={onSave}
+        disabled={disabled || saving}
+        style={({ pressed }) => [
+          styles.saveBtn,
+          (disabled || saving) && styles.saveBtnDisabled,
+          pressed && !disabled && !saving && { opacity: 0.85 },
+        ]}
+      >
+        {saving ? (
+          <ActivityIndicator size="small" color={ACCENT} />
+        ) : (
+          <AppText variant="caption" color={ACCENT} style={styles.saveBtnText}>
+            Save
+          </AppText>
+        )}
+      </Pressable>
+    ) : null}
+  </View>
+);
+
+const SaveFeedback = ({ state }) => {
+  if (!state?.error && !state?.success) return null;
+  return (
+    <AppText
+      variant="caption"
+      color={state.error ? '#E4574C' : ACCENT}
+      style={styles.feedback}
+    >
+      {state.error || state.success}
+    </AppText>
+  );
+};
+
+const ChoiceChips = ({ choices, value, onChange, multi = false, allowAdd = false }) => {
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState('');
+  const base = Array.isArray(choices) ? choices : [];
+  const extra =
+    multi && Array.isArray(value)
+      ? value.filter((v) => !base.some((item) => (typeof item === 'string' ? item : item.id) === v))
+      : [];
+  const all = [...base, ...extra.map((id) => ({ id, label: id }))];
+
+  const commitAdd = () => {
+    const next = draft.trim();
+    if (!next) {
+      setAdding(false);
+      return;
+    }
+    const set = new Set(Array.isArray(value) ? value : []);
+    set.add(next);
+    onChange([...set]);
+    setDraft('');
+    setAdding(false);
+  };
+
+  return (
+    <View style={styles.chipRow}>
+      {all.map((item) => {
+        const id = typeof item === 'string' ? item : item.id;
+        const label = typeof item === 'string' ? item : item.label;
+        const active = multi
+          ? Array.isArray(value) && value.includes(id)
+          : value === id;
+        return (
+          <Pressable
+            key={id}
+            onPress={() => {
+              if (multi) {
+                const set = new Set(Array.isArray(value) ? value : []);
+                if (set.has(id)) set.delete(id);
+                else set.add(id);
+                onChange([...set]);
+              } else {
+                onChange(active ? '' : id);
+              }
+            }}
+            style={[styles.chip, active && styles.chipOn]}
+          >
+            <AppText color={active ? CANVAS : INK} style={styles.chipText}>
+              {label}
+            </AppText>
+          </Pressable>
+        );
+      })}
+      {allowAdd && multi ? (
+        adding ? (
+          <View style={styles.chipAddField}>
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              placeholder="Your talent"
+              placeholderTextColor="rgba(95,95,95,0.35)"
+              autoFocus
+              maxLength={24}
+              onSubmitEditing={commitAdd}
+              style={styles.chipAddInput}
+            />
+            <Pressable onPress={commitAdd} style={styles.chipAddConfirm}>
+              <AppText style={styles.chipAddConfirmText}>Add</AppText>
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable onPress={() => setAdding(true)} style={styles.chipAdd}>
+            <AppText style={styles.chipAddText}>+ Add</AppText>
+          </Pressable>
+        )
+      ) : null}
+    </View>
+  );
+};
+
+const LabeledField = ({ label, value, onChangeText, placeholder, multiline }) => (
+  <View style={styles.fieldBlock}>
+    <AppText variant="caption" color={INK_MUTED} style={styles.fieldLabel}>
+      {label}
+    </AppText>
+    <TextInput
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      placeholderTextColor={INK_MUTED}
+      multiline={multiline}
+      selectionColor={ACCENT}
+      style={[styles.fieldInput, multiline && styles.fieldInputMulti]}
+    />
+  </View>
+);
 
 const MeScreen = ({ navigation }) => {
   const [mode, setMode] = useState('Edit');
   const [faceVerified, setFaceVerified] = useState(false);
   const [photos, setPhotos] = useState(emptySlots);
-  const [basics, setBasics] = useState([]);
+  const [draft, setDraft] = useState(defaultDraft);
+  const [viewBasics, setViewBasics] = useState([]);
+  const [accountEmail, setAccountEmail] = useState('');
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [emailDraft, setEmailDraft] = useState('');
+  const [verifyCode, setVerifyCode] = useState('');
+  const [saveState, setSaveState] = useState({});
+
+  const patchDraft = (key, value) => setDraft((d) => ({ ...d, [key]: value }));
+
+  const applyProfile = (profile) => {
+    const list = Array.isArray(profile?.photos) ? profile.photos : [];
+    const next = [...emptySlots];
+    list.slice(0, 6).forEach((uri, i) => {
+      next[i] = uri;
+    });
+    setPhotos(next);
+    setDraft({
+      bio: profile?.bio || '',
+      name: profile?.name || '',
+      birthday: profile?.birthday || '',
+      gender: profile?.gender || '',
+      height: profile?.height || '',
+      city: profile?.city || '',
+      intention: profile?.intention || '',
+      occupation: profile?.occupation || '',
+      education: profile?.education || '',
+      drinking: profile?.drinking || '',
+      smoking: profile?.smoking || '',
+      religion: profile?.religion || '',
+      interests: Array.isArray(profile?.interests) ? profile.interests : [],
+    });
+    const bits = [];
+    if (profile?.name) bits.push(profile.name);
+    if (profile?.city) bits.push(profile.city);
+    if (profile?.occupation) bits.push(profile.occupation);
+    if (profile?.height) bits.push(profile.height);
+    if (profile?.intention) bits.push(profile.intention);
+    setViewBasics(bits);
+  };
+
+  const reload = useCallback(async () => {
+    const [me, profile] = await Promise.all([
+      fetchMe().catch(() => null),
+      getMyProfile().catch(() => null),
+    ]);
+    if (me?.user) {
+      setFaceVerified(Boolean(me.user.faceVerified));
+      const em = String(me.user.email || '').trim();
+      setAccountEmail(em);
+      setEmailVerified(Boolean(me.user.emailVerified));
+      if (em) setEmailDraft((prev) => (prev.trim() ? prev : em));
+    }
+    if (profile) applyProfile(profile);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      fetchMe()
-        .then((data) => setFaceVerified(Boolean(data?.user?.faceVerified)))
-        .catch(() => {});
-      getMyProfile()
-        .then((profile) => {
-          const list = Array.isArray(profile?.photos) ? profile.photos : [];
-          const next = [...emptySlots];
-          list.slice(0, 6).forEach((uri, i) => {
-            next[i] = uri;
-          });
-          setPhotos(next);
-          const bits = [];
-          if (profile?.city) bits.push(profile.city);
-          if (profile?.occupation) bits.push(profile.occupation);
-          if (profile?.height) bits.push(profile.height);
-          if (profile?.intention) bits.push(profile.intention);
-          setBasics(bits);
-        })
-        .catch(() => {});
-    }, []),
+      reload();
+    }, [reload]),
   );
+
+  const runSave = async (key, payloadOrFn) => {
+    setSaveState((s) => ({ ...s, [key]: { loading: true, error: '', success: '' } }));
+    try {
+      if (typeof payloadOrFn === 'function') {
+        await payloadOrFn();
+      } else {
+        await updateMyProfile(payloadOrFn);
+      }
+      await reload();
+      setSaveState((s) => ({
+        ...s,
+        [key]: { loading: false, error: '', success: 'Saved' },
+      }));
+      setTimeout(() => {
+        setSaveState((s) => ({
+          ...s,
+          [key]: { ...s[key], success: '' },
+        }));
+      }, 2500);
+    } catch (error) {
+      const message =
+        error?.response?.data?.message || error?.message || 'Could not save. Try again.';
+      setSaveState((s) => ({
+        ...s,
+        [key]: { loading: false, error: message, success: '' },
+      }));
+    }
+  };
+
+  const saveEmail = async () => {
+    const next = emailDraft.trim();
+    if (!next.includes('@')) {
+      setSaveState((s) => ({
+        ...s,
+        email: { loading: false, error: 'Enter a valid email address.', success: '' },
+      }));
+      return;
+    }
+    setSaveState((s) => ({ ...s, email: { loading: true, error: '', success: '' } }));
+    try {
+      await updateEmail(next);
+      setAccountEmail(next);
+      setEmailVerified(false);
+      await resendVerification().catch(() => {});
+      await reload();
+      setSaveState((s) => ({
+        ...s,
+        email: { loading: false, error: '', success: 'Email updated — enter the code we sent.' },
+      }));
+    } catch (error) {
+      const message =
+        error?.response?.data?.message || error?.message || 'Could not update email.';
+      setSaveState((s) => ({
+        ...s,
+        email: { loading: false, error: message, success: '' },
+      }));
+    }
+  };
+
+  const submitVerifyCode = async () => {
+    setSaveState((s) => ({ ...s, verify: { loading: true, error: '', success: '' } }));
+    try {
+      await verifyEmail(verifyCode.trim());
+      setEmailVerified(true);
+      setVerifyCode('');
+      await reload();
+      setSaveState((s) => ({
+        ...s,
+        verify: { loading: false, error: '', success: 'Email verified' },
+      }));
+    } catch (error) {
+      const message = error?.response?.data?.message || error?.message || 'Invalid code.';
+      setSaveState((s) => ({
+        ...s,
+        verify: { loading: false, error: message, success: '' },
+      }));
+    }
+  };
+
+  const section = (key) => saveState[key] || { loading: false, error: '', success: '' };
 
   return (
     <InkScaffold
@@ -69,17 +359,23 @@ const MeScreen = ({ navigation }) => {
         <View style={styles.toggle}>
           {['Edit', 'View'].map((item) => (
             <Pressable key={item} onPress={() => setMode(item)} style={styles.toggleItem}>
-              <AppText color={mode === item ? INK : INK_MUTED}>{item}</AppText>
+              <AppText
+                color={mode === item ? INK : INK_MUTED}
+                style={mode === item && styles.toggleOn}
+              >
+                {item}
+              </AppText>
+              {mode === item ? <View style={styles.toggleBar} /> : null}
             </Pressable>
           ))}
         </View>
 
+        <SectionHeader title="Photos" />
         <Pressable onPress={() => navigation.navigate('PhotoUpload')} style={styles.uploadCue}>
           <AppText color={ACCENT} style={styles.uploadCueText}>
-            Upload your Image / show faces
+            {mode === 'Edit' ? 'Upload photos / show your face' : 'Tap to manage photos'}
           </AppText>
         </Pressable>
-
         <View style={styles.grid}>
           {photos.map((uri, index) => (
             <Pressable
@@ -98,28 +394,231 @@ const MeScreen = ({ navigation }) => {
           ))}
         </View>
 
-        <AppText variant="label" color={INK_MUTED} style={styles.section}>
-          Looking for
-        </AppText>
-        <Pressable style={styles.lineItem}>
-          <AppText variant="prompt" color={INK}>
-            Someone who likes running as much as french fries.
-          </AppText>
-        </Pressable>
+        {mode === 'View' ? (
+          <>
+            {draft.bio ? (
+              <>
+                <AppText variant="label" color={INK_MUTED} style={styles.sectionGap}>
+                  Answers
+                </AppText>
+                <AppText variant="prompt" color={INK}>
+                  {draft.bio}
+                </AppText>
+              </>
+            ) : null}
+            <AppText variant="label" color={INK_MUTED} style={styles.sectionGap}>
+              Basics
+            </AppText>
+            {(viewBasics.length ? viewBasics : ['Add your basics in Edit']).map((item) => (
+              <View key={item} style={styles.basicRow}>
+                <AppText color={INK}>{item}</AppText>
+              </View>
+            ))}
+          </>
+        ) : (
+          <>
+            <SectionHeader
+              title="Answers"
+              onSave={() => runSave('answers', { bio: draft.bio })}
+              saving={section('answers').loading}
+            />
+            <SaveFeedback state={section('answers')} />
+            <TextInput
+              value={draft.bio}
+              onChangeText={(v) => patchDraft('bio', v)}
+              placeholder="A short bio or prompt answer…"
+              placeholderTextColor={INK_MUTED}
+              multiline
+              selectionColor={ACCENT}
+              style={styles.bioInput}
+            />
 
-        <AppText variant="label" color={INK_MUTED} style={styles.section}>
-          Basics
-        </AppText>
-        {(basics.length ? basics : ['Add your basics']).map((item) => (
-          <View key={item} style={styles.basicRow}>
-            <AppText color={INK}>{item}</AppText>
-          </View>
-        ))}
+            <SectionHeader
+              title="Basics"
+              onSave={() =>
+                runSave('basics', {
+                  name: draft.name,
+                  birthday: draft.birthday,
+                  gender: draft.gender,
+                  height: draft.height,
+                  city: draft.city,
+                  intention: draft.intention,
+                  occupation: draft.occupation,
+                  education: draft.education,
+                })
+              }
+              saving={section('basics').loading}
+            />
+            <SaveFeedback state={section('basics')} />
+            <LabeledField
+              label="Name"
+              value={draft.name}
+              onChangeText={(v) => patchDraft('name', v)}
+              placeholder="First name"
+            />
+            <LabeledField
+              label="Birthday"
+              value={draft.birthday}
+              onChangeText={(v) => patchDraft('birthday', v)}
+              placeholder="YYYY-MM-DD"
+            />
+            <AppText variant="caption" color={INK_MUTED} style={styles.subLabel}>
+              Gender
+            </AppText>
+            <ChoiceChips
+              choices={GENDER_OPTIONS}
+              value={draft.gender}
+              onChange={(v) => patchDraft('gender', v)}
+            />
+            <LabeledField
+              label="Height"
+              value={draft.height}
+              onChangeText={(v) => patchDraft('height', v)}
+              placeholder={`5'8" or 173 cm`}
+            />
+            <LabeledField
+              label="City"
+              value={draft.city}
+              onChangeText={(v) => patchDraft('city', v)}
+              placeholder="Your city"
+            />
+            <AppText variant="caption" color={INK_MUTED} style={styles.subLabel}>
+              Intention
+            </AppText>
+            <ChoiceChips
+              choices={INTENTION_CHOICES}
+              value={draft.intention}
+              onChange={(v) => patchDraft('intention', v)}
+            />
+            <LabeledField
+              label="Occupation"
+              value={draft.occupation}
+              onChangeText={(v) => patchDraft('occupation', v)}
+              placeholder="What you do"
+            />
+            <LabeledField
+              label="Education"
+              value={draft.education}
+              onChangeText={(v) => patchDraft('education', v)}
+              placeholder="School or university"
+            />
 
-        <Pressable
-          style={styles.cta}
-          onPress={() => navigation.navigate('Subscription')}
-        >
+            <SectionHeader
+              title="Preferences"
+              onSave={() =>
+                runSave('preferences', {
+                  drinking: draft.drinking,
+                  smoking: draft.smoking,
+                  religion: draft.religion,
+                })
+              }
+              saving={section('preferences').loading}
+            />
+            <SaveFeedback state={section('preferences')} />
+            <AppText variant="caption" color={INK_MUTED} style={styles.subLabel}>
+              Drinking
+            </AppText>
+            <ChoiceChips
+              choices={PREFERENCE_CHOICES}
+              value={draft.drinking}
+              onChange={(v) => patchDraft('drinking', v)}
+            />
+            <AppText variant="caption" color={INK_MUTED} style={styles.subLabel}>
+              Smoking
+            </AppText>
+            <ChoiceChips
+              choices={PREFERENCE_CHOICES}
+              value={draft.smoking}
+              onChange={(v) => patchDraft('smoking', v)}
+            />
+            <AppText variant="caption" color={INK_MUTED} style={styles.subLabel}>
+              Religion
+            </AppText>
+            <ChoiceChips
+              choices={RELIGION_OPTIONS}
+              value={draft.religion}
+              onChange={(v) => patchDraft('religion', v)}
+            />
+
+            <SectionHeader
+              title="Interests"
+              onSave={() => runSave('interests', { interests: draft.interests })}
+              saving={section('interests').loading}
+            />
+            <SaveFeedback state={section('interests')} />
+            <ChoiceChips
+              choices={INTEREST_OPTIONS}
+              value={draft.interests}
+              onChange={(v) => patchDraft('interests', v)}
+              multi
+              allowAdd
+            />
+
+            <SectionHeader title="Email ID" />
+            {accountEmail ? (
+              <View style={styles.emailRow}>
+                <AppText color={INK}>{accountEmail}</AppText>
+                <AppText color={emailVerified ? ACCENT : INK_MUTED}>
+                  {emailVerified ? ' · Verified' : ' · Not verified'}
+                </AppText>
+              </View>
+            ) : (
+              <AppText color={INK_MUTED} style={styles.emailHint}>
+                No email on file — add one for account recovery.
+              </AppText>
+            )}
+            {(!accountEmail || !emailVerified) && (
+              <>
+                <LabeledField
+                  label={accountEmail ? 'Update email' : 'Email address'}
+                  value={emailDraft}
+                  onChangeText={setEmailDraft}
+                  placeholder="you@email.com"
+                />
+                <Pressable
+                  onPress={saveEmail}
+                  disabled={section('email').loading}
+                  style={styles.inlineCta}
+                >
+                  {section('email').loading ? (
+                    <ActivityIndicator size="small" color={ACCENT} />
+                  ) : (
+                    <AppText color={ACCENT} style={styles.inlineCtaText}>
+                      Save email
+                    </AppText>
+                  )}
+                </Pressable>
+                <SaveFeedback state={section('email')} />
+                {accountEmail && !emailVerified ? (
+                  <>
+                    <LabeledField
+                      label="Verification code"
+                      value={verifyCode}
+                      onChangeText={setVerifyCode}
+                      placeholder="6-digit code"
+                    />
+                    <Pressable
+                      onPress={submitVerifyCode}
+                      disabled={section('verify').loading || verifyCode.length < 4}
+                      style={styles.inlineCta}
+                    >
+                      {section('verify').loading ? (
+                        <ActivityIndicator size="small" color={ACCENT} />
+                      ) : (
+                        <AppText color={ACCENT} style={styles.inlineCtaText}>
+                          Verify code
+                        </AppText>
+                      )}
+                    </Pressable>
+                    <SaveFeedback state={section('verify')} />
+                  </>
+                ) : null}
+              </>
+            )}
+          </>
+        )}
+
+        <Pressable style={styles.cta} onPress={() => navigation.navigate('Subscription')}>
           <AppText variant="button" color={CANVAS} align="center">
             Explore Handles+
           </AppText>
@@ -133,8 +632,36 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 40 },
   headline: { letterSpacing: -0.8, marginBottom: 8 },
   verified: { fontWeight: '700', marginBottom: 18 },
-  toggle: { flexDirection: 'row', gap: 22, marginBottom: 12 },
-  toggleItem: { paddingBottom: 6 },
+  toggle: { flexDirection: 'row', gap: 22, marginBottom: 16 },
+  toggleItem: { paddingBottom: 6, alignItems: 'center' },
+  toggleOn: { fontWeight: '700' },
+  toggleBar: {
+    marginTop: 6,
+    width: 28,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: ACCENT,
+  },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 28,
+    marginBottom: 10,
+  },
+  sectionGap: { marginTop: 28, marginBottom: 10 },
+  saveBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: ACCENT,
+    minWidth: 64,
+    alignItems: 'center',
+  },
+  saveBtnDisabled: { opacity: 0.45 },
+  saveBtnText: { fontWeight: '700' },
+  feedback: { marginBottom: 8 },
   uploadCue: { marginBottom: 14 },
   uploadCueText: { fontWeight: '700', fontSize: 14 },
   grid: {
@@ -151,19 +678,100 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    backgroundColor: CANVAS,
   },
   tileImage: { width: '100%', height: '100%' },
-  section: { marginTop: 28, marginBottom: 10 },
-  lineItem: {
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: INK_LINE,
-  },
   basicRow: {
     paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: INK_LINE,
   },
+  bioInput: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: INK_LINE,
+    borderRadius: 12,
+    padding: 14,
+    minHeight: 100,
+    fontSize: 16,
+    color: INK,
+    textAlignVertical: 'top',
+  },
+  fieldBlock: { marginBottom: 14 },
+  fieldLabel: { marginBottom: 6 },
+  fieldInput: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: INK_LINE,
+    paddingVertical: 10,
+    fontSize: 16,
+    color: INK,
+  },
+  fieldInputMulti: { minHeight: 44 },
+  subLabel: { marginTop: 8, marginBottom: 8 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: INK_LINE,
+    backgroundColor: CANVAS,
+  },
+  chipOn: {
+    backgroundColor: INK,
+    borderColor: INK,
+  },
+  chipText: { fontSize: 14, fontWeight: '600' },
+  chipAdd: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: ACCENT,
+    borderStyle: 'dashed',
+    backgroundColor: CANVAS,
+  },
+  chipAddText: { color: ACCENT, fontSize: 14, fontWeight: '700' },
+  chipAddField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minWidth: 150,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: ACCENT,
+    backgroundColor: CANVAS,
+    paddingLeft: 12,
+    paddingRight: 4,
+    paddingVertical: 2,
+    gap: 6,
+  },
+  chipAddInput: {
+    flex: 1,
+    minWidth: 80,
+    fontSize: 14,
+    fontWeight: '600',
+    color: INK,
+    paddingVertical: 8,
+  },
+  chipAddConfirm: {
+    backgroundColor: ACCENT,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  chipAddConfirmText: { color: '#fff', fontWeight: '700', fontSize: 12 },
+  emailRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  emailHint: { marginBottom: 12 },
+  inlineCta: {
+    alignSelf: 'flex-start',
+    marginBottom: 8,
+    paddingVertical: 8,
+  },
+  inlineCtaText: { fontWeight: '700' },
   cta: {
     marginTop: 28,
     minHeight: 56,

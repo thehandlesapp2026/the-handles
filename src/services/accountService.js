@@ -30,8 +30,12 @@ export const likeProfile = async (toUserId) => {
   return data?.data;
 };
 
-export const verifyFace = async ({ imageBase64, consent }) => {
-  const { data } = await apiClient.post('/face/verify', { imageBase64, consent });
+export const verifyFace = async ({ imageBase64, consent, scanOnly = false }) => {
+  const { data } = await apiClient.post('/face/verify', {
+    imageBase64,
+    consent,
+    scanOnly: Boolean(scanOnly),
+  });
   return data?.data;
 };
 

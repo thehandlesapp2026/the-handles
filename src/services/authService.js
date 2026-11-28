@@ -8,26 +8,58 @@ import {
 
 const afterAuth = async ({ email, password }) => {
   connectSocket().catch(() => {});
-  await syncFirebaseEmailAuth(email, password);
+  if (email && password) {
+    await syncFirebaseEmailAuth(email, password);
+  }
   await bootstrapFirebaseMessaging();
 };
 
-export const register = async ({ email, password, phone }) => {
-  const response = await apiClient.post('/auth/register', { email, password, phone });
+export const register = async ({ phone, password, email, dialCode }) => {
+  const response = await apiClient.post('/auth/register', {
+    phone,
+    password,
+    email,
+    dialCode: dialCode || '+91',
+  });
   const payload = response.data?.data;
   if (payload?.token) {
     await setAccessToken(payload.token);
-    await afterAuth({ email, password });
+    await afterAuth({ email: email || payload?.user?.email, password });
   }
   return payload;
 };
 
-export const login = async ({ email, password }) => {
-  const response = await apiClient.post('/auth/login', { email, password });
+/** Returns true when email is free; throws (axios) on 409 already registered. */
+export const checkEmailAvailable = async (email) => {
+  const response = await apiClient.post('/auth/check-email', { email });
+  return response.data?.data;
+};
+
+export const checkPhoneAvailable = async (phone, dialCode = '+91') => {
+  const response = await apiClient.post('/auth/check-phone', {
+    phone,
+    dialCode,
+  });
+  return response.data?.data;
+};
+
+export const updateEmail = async (email) => {
+  const response = await apiClient.patch('/auth/email', { email });
+  return response.data?.data;
+};
+
+export const login = async ({ email, password, phone }) => {
+  const body = { password };
+  if (email) body.email = email;
+  if (phone) body.phone = phone;
+  const response = await apiClient.post('/auth/login', body);
   const payload = response.data?.data;
   if (payload?.token) {
     await setAccessToken(payload.token);
-    await afterAuth({ email, password });
+    await afterAuth({
+      email: email || payload?.user?.email,
+      password,
+    });
   }
   return payload;
 };
@@ -77,7 +109,9 @@ export const resolveSessionRoute = async () => {
     connectSocket().catch(() => {});
     bootstrapFirebaseMessaging().catch(() => {});
 
-    if (!user.emailVerified) {
+    const hasEmail = Boolean(String(user.email || '').trim());
+
+    if (hasEmail && !user.emailVerified) {
       return {
         name: 'Auth',
         state: {
@@ -100,7 +134,7 @@ export const resolveSessionRoute = async () => {
               params: {
                 verifyOnly: true,
                 faceOnly: true,
-                draft: { email: user.email },
+                draft: hasEmail ? { email: user.email } : {},
               },
             },
           ],
@@ -116,7 +150,7 @@ export const resolveSessionRoute = async () => {
               name: 'SignupWizard',
               params: {
                 draft: {
-                  email: user.email,
+                  email: user.email || '',
                   name: user.profile?.name || '',
                 },
               },

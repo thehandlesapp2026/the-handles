@@ -1,0 +1,133 @@
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, StatusBar, StyleSheet, View } from 'react-native';
+import AppText from './AppText';
+import { ACCENT, CANVAS, INK, INK_MUTED } from '../theme/brand';
+
+/**
+ * Splash-style success moment (login / purchase / verify).
+ * No toast — full-screen branded confirmation with ring + check animation.
+ */
+const SuccessMoment = ({
+  visible,
+  title = 'Success',
+  message = '',
+  onDone,
+  holdMs = 1600,
+}) => {
+  const ring = useRef(new Animated.Value(0)).current;
+  const pop = useRef(new Animated.Value(0)).current;
+  const fade = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!visible) return undefined;
+    ring.setValue(0);
+    pop.setValue(0);
+    fade.setValue(0);
+
+    Animated.sequence([
+      Animated.parallel([
+        Animated.timing(fade, {
+          toValue: 1,
+          duration: 280,
+          useNativeDriver: true,
+        }),
+        Animated.timing(ring, {
+          toValue: 1,
+          duration: 720,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.spring(pop, {
+          toValue: 1,
+          friction: 5,
+          tension: 95,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.delay(holdMs),
+      Animated.timing(fade, {
+        toValue: 0,
+        duration: 260,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) onDone?.();
+    });
+
+    return undefined;
+  }, [visible, holdMs, onDone, fade, pop, ring]);
+
+  if (!visible) return null;
+
+  return (
+    <Animated.View style={[styles.root, { opacity: fade }]}>
+      <StatusBar barStyle="dark-content" backgroundColor={CANVAS} />
+      <View style={styles.orbWrap}>
+        <Animated.View
+          style={[
+            styles.ring,
+            {
+              opacity: ring.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }),
+              transform: [
+                {
+                  scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1.6] }),
+                },
+              ],
+            },
+          ]}
+        />
+        <Animated.View style={[styles.check, { transform: [{ scale: pop }] }]}>
+          <AppText style={styles.checkMark}>✓</AppText>
+        </Animated.View>
+      </View>
+      <AppText align="center" style={styles.title}>
+        {title}
+      </AppText>
+      {message ? (
+        <AppText align="center" color={INK_MUTED} style={styles.message}>
+          {message}
+        </AppText>
+      ) : null}
+    </Animated.View>
+  );
+};
+
+const styles = StyleSheet.create({
+  root: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 300,
+    backgroundColor: CANVAS,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+  },
+  orbWrap: {
+    width: 140,
+    height: 140,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 28,
+  },
+  ring: {
+    position: 'absolute',
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    borderWidth: 3,
+    borderColor: ACCENT,
+  },
+  check: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: ACCENT,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkMark: { color: '#FFFFFF', fontSize: 40, fontWeight: '700' },
+  title: { color: INK, fontSize: 28, fontWeight: '700', marginBottom: 10 },
+  message: { fontSize: 15, lineHeight: 22, maxWidth: 320 },
+});
+
+export default SuccessMoment;

@@ -1,52 +1,60 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AppText from './AppText';
-import { ACCENT, CANVAS, INK } from '../theme/brand';
 
 /**
- * Top slide-in notification toast (replaces Alert for login/signup errors).
+ * Bottom-center white pill — message only (no Sign in / back actions).
  */
 const AppToast = ({
   visible,
-  title = 'Notice',
+  title = '',
   message = '',
   tone = 'error',
   onClose,
-  duration = 3200,
+  duration = 2800,
+  /** Ignored — warnings/errors are message-only. */
+  actionLabel: _actionLabel,
+  onAction: _onAction,
+  aboveButton = true,
 }) => {
   const insets = useSafeAreaInsets();
-  const slide = useRef(new Animated.Value(-120)).current;
+  const rise = useRef(new Animated.Value(18)).current;
   const opacity = useRef(new Animated.Value(0)).current;
+  const bottomPad =
+    Math.max(insets.bottom, 12) + (aboveButton ? 59 + 12 + 10 : 18);
 
   useEffect(() => {
     if (!visible) return undefined;
 
+    Keyboard.dismiss();
+    rise.setValue(18);
+    opacity.setValue(0);
     Animated.parallel([
-      Animated.timing(slide, {
+      Animated.timing(rise, {
         toValue: 0,
-        duration: 380,
+        duration: 260,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(opacity, {
         toValue: 1,
-        duration: 280,
+        duration: 200,
         useNativeDriver: true,
       }),
     ]).start();
 
     const timer = setTimeout(() => {
       Animated.parallel([
-        Animated.timing(slide, {
-          toValue: -120,
-          duration: 280,
+        Animated.timing(rise, {
+          toValue: 12,
+          duration: 200,
           easing: Easing.in(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(opacity, {
           toValue: 0,
-          duration: 220,
+          duration: 160,
           useNativeDriver: true,
         }),
       ]).start(({ finished }) => {
@@ -55,37 +63,23 @@ const AppToast = ({
     }, duration);
 
     return () => clearTimeout(timer);
-  }, [visible, duration, onClose, opacity, slide]);
+  }, [visible, duration, onClose, opacity, rise]);
 
   if (!visible) return null;
 
-  const accent = tone === 'success' ? ACCENT : '#E4574C';
+  const isSuccess = tone === 'success';
+  const line = isSuccess
+    ? title || message || 'Success!'
+    : [title, message].filter(Boolean).join(' · ') || 'Something went wrong';
 
   return (
-    <View pointerEvents="box-none" style={[styles.host, { paddingTop: insets.top + 8 }]}>
+    <View pointerEvents="box-none" style={[styles.host, { paddingBottom: bottomPad }]}>
       <Animated.View
-        style={[
-          styles.card,
-          {
-            opacity,
-            transform: [{ translateY: slide }],
-            borderLeftColor: accent,
-          },
-        ]}
+        style={[styles.pill, { opacity, transform: [{ translateY: rise }] }]}
       >
-        <View style={styles.copy}>
-          <AppText color={INK} style={styles.title}>
-            {title}
-          </AppText>
-          {message ? (
-            <AppText color="rgba(30,33,45,0.65)" style={styles.message}>
-              {message}
-            </AppText>
-          ) : null}
-        </View>
-        <Pressable onPress={onClose} hitSlop={10}>
-          <AppText color={accent} style={styles.dismiss}>
-            OK
+        <Pressable onPress={onClose} style={styles.press}>
+          <AppText numberOfLines={2} style={styles.text}>
+            {line}
           </AppText>
         </Pressable>
       </Animated.View>
@@ -96,31 +90,37 @@ const AppToast = ({
 const styles = StyleSheet.create({
   host: {
     position: 'absolute',
-    top: 0,
     left: 0,
     right: 0,
-    zIndex: 100,
-    paddingHorizontal: 16,
-  },
-  card: {
-    flexDirection: 'row',
+    bottom: 0,
+    zIndex: 200,
     alignItems: 'center',
-    backgroundColor: CANVAS,
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderLeftWidth: 4,
-    shadowColor: '#1E212D',
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
-    gap: 12,
+    paddingHorizontal: 28,
   },
-  copy: { flex: 1 },
-  title: { fontWeight: '700', fontSize: 15, marginBottom: 2 },
-  message: { fontSize: 13, lineHeight: 18 },
-  dismiss: { fontWeight: '700', fontSize: 13 },
+  pill: {
+    maxWidth: '88%',
+    borderRadius: 999,
+    paddingVertical: 12,
+    paddingHorizontal: 22,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000000',
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0,0,0,0.06)',
+  },
+  press: {
+    alignItems: 'center',
+  },
+  text: {
+    textAlign: 'center',
+    fontSize: 14,
+    fontWeight: '600',
+    lineHeight: 18,
+    color: '#3A3A3A',
+  },
 });
 
 export default AppToast;

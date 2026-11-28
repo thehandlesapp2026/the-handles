@@ -1,13 +1,14 @@
 import notifee, {
   AndroidImportance,
+  AndroidStyle,
   AndroidVisibility,
   EventType,
 } from '@notifee/react-native';
 
-export const CHANNEL_ID = 'handles_default';
+export const CHANNEL_ID = 'handles_branded';
 const ACCENT = '#00ABBB';
 
-/** Ensure the high-importance Android channel exists (dating-app heads-up style). */
+/** Handles-themed Android channel (accent light + high heads-up). */
 export const ensurePushChannel = async () => {
   await notifee.createChannel({
     id: CHANNEL_ID,
@@ -24,8 +25,8 @@ export const ensurePushChannel = async () => {
 };
 
 /**
- * Show an OS notification shade / heads-up banner (not an in-app toast).
- * Same id replaces an earlier alert so socket + FCM do not double up.
+ * OS shade notification for background / killed states.
+ * Foreground uses InAppPushBanner instead (Handles theme).
  */
 export const displaySystemPush = async ({
   title,
@@ -43,22 +44,31 @@ export const displaySystemPush = async ({
     type: String(type || data.type || 'general'),
     notificationId: id,
   };
+  const text = body || '';
 
   return notifee.displayNotification({
     id,
     title: title || 'Handles',
-    body: body || '',
+    body: text,
+    subtitle: 'Handles',
     data: Object.fromEntries(
       Object.entries(payload).map(([k, v]) => [k, v == null ? '' : String(v)]),
     ),
     android: {
       channelId: CHANNEL_ID,
       smallIcon: 'ic_stat_handles',
+      largeIcon: 'ic_notification_large',
       color: ACCENT,
       pressAction: { id: 'default' },
       importance: AndroidImportance.HIGH,
       visibility: AndroidVisibility.PUBLIC,
       showTimestamp: true,
+      style: text
+        ? {
+            type: AndroidStyle.BIGTEXT,
+            text,
+          }
+        : undefined,
     },
   });
 };

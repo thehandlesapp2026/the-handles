@@ -1,24 +1,22 @@
 import React, { useEffect } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from '../theme';
 import DiscoverStack from './DiscoverStack';
-import StandoutsScreen from '../screens/standouts/StandoutsScreen';
 import LikesScreen from '../screens/likes/LikesScreen';
 import MatchesStack from './MatchesStack';
 import ProfileStack from './ProfileStack';
 import {
   IconChat,
+  IconDiscoverMark,
   IconHeart,
-  IconStar,
+  IconProfile,
 } from '../components/icons/SvgIcon';
+import { ACCENT } from '../theme/brand';
 import { fetchMe, markHomeReached } from '../services/authService';
 
 const Tab = createBottomTabNavigator();
-const brandMark = require('../assets/branding/logo.png');
-const meThumb =
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80';
+const INACTIVE = 'rgba(30,33,45,0.4)';
 
 const CountBadge = ({ count, color, textColor }) => {
   if (!count) return null;
@@ -49,7 +47,6 @@ const Slot = ({ children }) => (
 );
 
 const MainTabs = ({ navigation }) => {
-  const { theme } = useTheme();
   const insets = useSafeAreaInsets();
 
   useEffect(() => {
@@ -57,26 +54,40 @@ const MainTabs = ({ navigation }) => {
     fetchMe()
       .then((data) => {
         if (!mounted) return;
-        if (!data?.user?.emailVerified) {
-          navigation.getParent()?.reset({
-            index: 0,
-            routes: [
-              {
-                name: 'Auth',
-                state: { routes: [{ name: 'SignupWizard', params: { verifyOnly: true } }] },
-              },
-            ],
-          });
-          return;
-        }
-        if (!data?.user?.faceVerified) {
+        const user = data?.user;
+        const hasEmail = Boolean(String(user?.email || '').trim());
+        if (hasEmail && !user?.emailVerified) {
           navigation.getParent()?.reset({
             index: 0,
             routes: [
               {
                 name: 'Auth',
                 state: {
-                  routes: [{ name: 'SignupWizard', params: { verifyOnly: true, faceOnly: true } }],
+                  routes: [
+                    {
+                      name: 'SignupWizard',
+                      params: { verifyOnly: true, draft: { email: user.email } },
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+          return;
+        }
+        if (!user?.faceVerified) {
+          navigation.getParent()?.reset({
+            index: 0,
+            routes: [
+              {
+                name: 'Auth',
+                state: {
+                  routes: [
+                    {
+                      name: 'SignupWizard',
+                      params: { verifyOnly: true, faceOnly: true },
+                    },
+                  ],
                 },
               },
             ],
@@ -105,8 +116,8 @@ const MainTabs = ({ navigation }) => {
           borderTopColor: 'rgba(30,33,45,0.1)',
           elevation: 0,
         },
-        tabBarActiveTintColor: theme.colors.primary || '#00ABBB',
-        tabBarInactiveTintColor: 'rgba(30,33,45,0.4)',
+        tabBarActiveTintColor: ACCENT,
+        tabBarInactiveTintColor: INACTIVE,
       }}
     >
       <Tab.Screen
@@ -115,26 +126,7 @@ const MainTabs = ({ navigation }) => {
         options={{
           tabBarIcon: ({ focused }) => (
             <Slot>
-              <Image
-                source={brandMark}
-                style={{
-                  width: 26,
-                  height: 26,
-                  borderRadius: 7,
-                  opacity: focused ? 1 : 0.55,
-                }}
-              />
-            </Slot>
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Standouts"
-        component={StandoutsScreen}
-        options={{
-          tabBarIcon: ({ color, focused }) => (
-            <Slot>
-              <IconStar color={color} filled={focused} />
+              <IconDiscoverMark color={focused ? ACCENT : INACTIVE} size={28} />
             </Slot>
           ),
         }}
@@ -147,11 +139,7 @@ const MainTabs = ({ navigation }) => {
             <Slot>
               <View>
                 <IconHeart color={color} filled={focused} />
-                <CountBadge
-                  count={3}
-                  color={theme.colors.secondary}
-                  textColor={theme.colors.textPrimary}
-                />
+                <CountBadge count={null} />
               </View>
             </Slot>
           ),
@@ -165,11 +153,7 @@ const MainTabs = ({ navigation }) => {
             <Slot>
               <View>
                 <IconChat color={color} />
-                <CountBadge
-                  count={1}
-                  color={theme.colors.secondary}
-                  textColor={theme.colors.textPrimary}
-                />
+                <CountBadge count={null} />
               </View>
             </Slot>
           ),
@@ -179,18 +163,9 @@ const MainTabs = ({ navigation }) => {
         name="Profile"
         component={ProfileStack}
         options={{
-          tabBarIcon: ({ focused }) => (
+          tabBarIcon: ({ color, focused }) => (
             <Slot>
-              <Image
-                source={{ uri: meThumb }}
-                style={{
-                  width: 26,
-                  height: 26,
-                  borderRadius: 13,
-                  borderWidth: focused ? 2 : 0,
-                  borderColor: theme.colors.secondary,
-                }}
-              />
+              <IconProfile color={focused ? color : INACTIVE} size={24} />
             </Slot>
           ),
         }}

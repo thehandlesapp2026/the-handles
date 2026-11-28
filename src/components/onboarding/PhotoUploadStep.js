@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   StatusBar,
@@ -7,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { launchImageLibrary } from 'react-native-image-picker';
 import AppText from '../AppText';
 import { IconBack } from '../icons/SvgIcon';
 import HandlesLockup from './HandlesLockup';
@@ -15,9 +17,10 @@ import HandlesLockup from './HandlesLockup';
 const SCREEN = '#F3F3F3';
 const TEAL = '#00ABBB';
 const INK = '#1C1C1C';
+const MAX_BYTES_NOTE = 1_500_000;
 
 /**
- * Figma “Upload your Image” — 1 primary circle + 3 face/gallery slots.
+ * Figma “Upload your Image” — 1 primary circle + 3 smaller slots.
  */
 const PhotoUploadStep = ({
   photos = [],
@@ -32,15 +35,38 @@ const PhotoUploadStep = ({
   showProgress = true,
 }) => {
   const insets = useSafeAreaInsets();
+  const [pickWarning, setPickWarning] = useState('');
   const slots = [photos[0] || null, photos[1] || null, photos[2] || null, photos[3] || null];
   const progress = stepCount > 0 ? (stepIndex + 1) / stepCount : 0.95;
 
-  const pick = (index, fromCamera) => {
-    const launcher = fromCamera ? launchCamera : launchImageLibrary;
-    launcher(
+  const emit = useCallback(
+    (next) => {
+      onChangePhotos?.(next);
+    },
+    [onChangePhotos],
+  );
+
+  const validateAsset = (asset) => {
+    if (!asset?.uri) {
+      setPickWarning('That file had no image path. Try another photo.');
+      return false;
+    }
+    if (asset.type && !String(asset.type).startsWith('image/')) {
+      Alert.alert('Invalid file', 'Please choose an image file only.');
+      return false;
+    }
+    if (asset.fileSize && asset.fileSize > MAX_BYTES_NOTE) {
+      setPickWarning('Large photo — uploads may take longer (under 1.5 MB is ideal).');
+    } else {
+      setPickWarning('');
+    }
+    return true;
+  };
+
+  const pick = (index) => {
+    launchImageLibrary(
       {
         mediaType: 'photo',
-        cameraType: 'front',
         selectionLimit: 1,
         quality: 0.7,
         maxWidth: 1200,
@@ -49,27 +75,52 @@ const PhotoUploadStep = ({
       },
       (result) => {
         if (result.didCancel || result.errorCode) return;
-        const uri = result.assets?.[0]?.uri;
-        if (!uri) return;
+        const asset = result.assets?.[0];
+        if (!validateAsset(asset)) return;
+        const uri = asset.uri;
         const next = [...slots];
         next[index] = uri;
-        onChangePhotos?.(next.filter(Boolean).length ? next : [uri]);
+        emit(next);
       },
     );
   };
 
-  const chooseSource = (index) => {
-    // Camera first for “show faces”, gallery also available via long-press alternate.
-    pick(index, index === 0);
+  const onDelete = (index) => {
+    const next = [...slots];
+    next[index] = null;
+    emit(next);
   };
 
+  // Direct gallery pick — no Camera/Gallery/Cancel chooser dialog.
+  const onReplace = (index) => pick(index);
+
+  const onEmptyPress = (index) => pick(index);
+
   const filled = slots.filter(Boolean).length;
+  const busy = loading;
+
+  const renderSlotOverlay = (index, large) => (
+    <View style={[styles.slotOverlay, large && styles.slotOverlayLarge]} pointerEvents="box-none">
+      <Pressable
+        onPress={() => onReplace(index)}
+        style={({ pressed }) => [styles.overlayBtn, { opacity: pressed ? 0.85 : 1 }]}
+      >
+        <AppText style={styles.overlayBtnText}>Replace</AppText>
+      </Pressable>
+      <Pressable
+        onPress={() => onDelete(index)}
+        style={({ pressed }) => [styles.overlayBtn, styles.overlayBtnDanger, { opacity: pressed ? 0.85 : 1 }]}
+      >
+        <AppText style={styles.overlayBtnText}>Delete</AppText>
+      </Pressable>
+    </View>
+  );
 
   return (
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom + 16 }]}>
       <StatusBar barStyle="dark-content" backgroundColor={SCREEN} />
       <View style={styles.topBar}>
-        <Pressable onPress={onBack} hitSlop={12} style={styles.side}>
+        <Pressable onPress={onBack} hitSlop={12} style={styles.side} disabled={busy}>
           <IconBack color={INK} size={22} />
         </Pressable>
         <View style={styles.brand} pointerEvents="none">
@@ -87,29 +138,53 @@ const PhotoUploadStep = ({
         </View>
       ) : null}
 
-      <AppText align="center" style={styles.title}>
+      <AppText
+        align="center"
+        style={styles.title}
+        numberOfLines={2}
+        adjustsFontSizeToFit
+        minimumFontScale={0.85}
+      >
         Upload your Image.
       </AppText>
       <AppText align="center" style={styles.subtitle}>
-        Add a clear face photo — camera or gallery. You can add more shots below.
+        Add a clear face photo. Tap a slot to pick from your gallery.
       </AppText>
 
-      <Pressable onPress={() => chooseSource(0)} style={styles.primary}>
+      {pickWarning ? (
+        <AppText align="center" style={styles.warn}>
+          {pickWarning}
+        </AppText>
+      ) : null}
+
+      <Pressable
+        onPress={() => (slots[0] ? onReplace(0) : onEmptyPress(0))}
+        style={styles.primary}
+        disabled={busy}
+      >
         {slots[0] ? (
-          <Image source={{ uri: slots[0] }} style={styles.primaryImage} />
+          <>
+            <Image source={{ uri: slots[0] }} style={styles.primaryImage} />
+            {renderSlotOverlay(0, true)}
+          </>
         ) : (
           <AppText style={styles.plus}>+</AppText>
         )}
       </Pressable>
-      <Pressable onPress={() => pick(0, false)} style={styles.altLink}>
-        <AppText style={styles.altText}>Choose from gallery</AppText>
-      </Pressable>
 
       <View style={styles.row}>
         {[1, 2, 3].map((index) => (
-          <Pressable key={index} onPress={() => pick(index, false)} style={styles.slot}>
+          <Pressable
+            key={index}
+            onPress={() => (slots[index] ? onReplace(index) : onEmptyPress(index))}
+            style={styles.slot}
+            disabled={busy}
+          >
             {slots[index] ? (
-              <Image source={{ uri: slots[index] }} style={styles.slotImage} />
+              <>
+                <Image source={{ uri: slots[index] }} style={styles.slotImage} />
+                {renderSlotOverlay(index, false)}
+              </>
             ) : (
               <AppText style={styles.plusSmall}>+</AppText>
             )}
@@ -117,20 +192,27 @@ const PhotoUploadStep = ({
         ))}
       </View>
 
+      {busy ? (
+        <View style={styles.uploadingRow}>
+          <ActivityIndicator color={TEAL} />
+          <AppText style={styles.uploadingText}>Uploading photos…</AppText>
+        </View>
+      ) : null}
+
       <Pressable
-        disabled={!filled || loading}
+        disabled={!filled || busy || !canContinue}
         onPress={onContinue}
         style={({ pressed }) => [
           styles.cta,
-          filled && !loading ? styles.ctaOn : styles.ctaOff,
-          { opacity: pressed && filled ? 0.88 : 1 },
+          filled && !busy ? styles.ctaOn : styles.ctaOff,
+          { opacity: pressed && filled && !busy ? 0.88 : 1 },
         ]}
       >
         <AppText
           align="center"
-          style={[styles.ctaText, filled && !loading ? styles.ctaTextOn : styles.ctaTextOff]}
+          style={[styles.ctaText, filled && !busy ? styles.ctaTextOn : styles.ctaTextOff]}
         >
-          {loading ? 'Saving…' : continueLabel}
+          {busy ? 'Uploading…' : continueLabel}
         </AppText>
       </Pressable>
     </View>
@@ -181,23 +263,31 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   title: {
-    marginTop: 36,
-    fontSize: 28,
+    marginTop: 28,
+    fontSize: 26,
     fontWeight: '700',
     color: INK,
+    paddingHorizontal: 4,
+    lineHeight: 32,
   },
   subtitle: {
     marginTop: 8,
-    marginBottom: 28,
+    marginBottom: 22,
     fontSize: 14,
     lineHeight: 20,
     color: '#5F5F5F',
   },
+  warn: {
+    marginBottom: 8,
+    fontSize: 12,
+    color: '#B25E00',
+    lineHeight: 16,
+  },
   primary: {
     alignSelf: 'center',
-    width: 168,
-    height: 168,
-    borderRadius: 84,
+    width: 172,
+    height: 172,
+    borderRadius: 86,
     borderWidth: 2,
     borderColor: '#BDBDBD',
     alignItems: 'center',
@@ -207,10 +297,8 @@ const styles = StyleSheet.create({
   },
   primaryImage: { width: '100%', height: '100%' },
   plus: { fontSize: 42, color: '#9E9E9E', fontWeight: '300' },
-  altLink: { alignSelf: 'center', marginTop: 10, padding: 6 },
-  altText: { color: TEAL, fontWeight: '600', fontSize: 14 },
   row: {
-    marginTop: 28,
+    marginTop: 24,
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: 12,
@@ -218,7 +306,8 @@ const styles = StyleSheet.create({
   slot: {
     flex: 1,
     aspectRatio: 1,
-    borderRadius: 18,
+    maxWidth: 96,
+    borderRadius: 999,
     borderWidth: 2,
     borderColor: '#BDBDBD',
     alignItems: 'center',
@@ -227,7 +316,46 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   slotImage: { width: '100%', height: '100%' },
-  plusSmall: { fontSize: 28, color: '#9E9E9E', fontWeight: '300' },
+  plusSmall: { fontSize: 26, color: '#9E9E9E', fontWeight: '300' },
+  slotOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.42)',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 6,
+    paddingBottom: 8,
+    paddingHorizontal: 4,
+  },
+  slotOverlayLarge: {
+    paddingBottom: 14,
+    gap: 10,
+  },
+  overlayBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: TEAL,
+  },
+  overlayBtnDanger: {
+    backgroundColor: 'rgba(228, 87, 76, 0.95)',
+  },
+  overlayBtnText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  uploadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: 16,
+  },
+  uploadingText: {
+    fontSize: 14,
+    color: '#5F5F5F',
+  },
   cta: {
     marginTop: 'auto',
     height: 59,

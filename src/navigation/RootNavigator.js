@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import React from 'react';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useTheme } from '../theme';
@@ -8,35 +7,17 @@ import WelcomeScreen from '../screens/auth/WelcomeScreen';
 import AuthStack from './AuthStack';
 import MainTabs from './MainTabs';
 import ProfileSetupScreen from '../screens/onboarding/ProfileSetupScreen';
-import { resolveSessionRoute } from '../services/authService';
-import { ACCENT, CANVAS } from '../theme/brand';
+import { navigationRef } from './navigationRef';
 
 const Stack = createNativeStackNavigator();
 
+/**
+ * Always open on Splash so the Figma open sequence plays on every cold start
+ * (teal pulses → invert → logo rises → Handles wordmark → landing).
+ * SplashScreen then routes to Welcome / Auth / MainTabs.
+ */
 const RootNavigator = () => {
   const { theme } = useTheme();
-  const [boot, setBoot] = useState({ ready: false, initialRoute: 'Splash' });
-
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const route = await resolveSessionRoute();
-        if (!alive) return;
-        // Fully signed-in users skip Welcome entirely.
-        if (route && (route.name === 'MainTabs' || route.soft)) {
-          setBoot({ ready: true, initialRoute: 'MainTabs' });
-          return;
-        }
-        setBoot({ ready: true, initialRoute: 'Splash' });
-      } catch (_) {
-        if (alive) setBoot({ ready: true, initialRoute: 'Splash' });
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   const navigationTheme = {
     ...DefaultTheme,
@@ -51,25 +32,10 @@ const RootNavigator = () => {
     },
   };
 
-  if (!boot.ready) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: CANVAS,
-        }}
-      >
-        <ActivityIndicator color={ACCENT} size="large" />
-      </View>
-    );
-  }
-
   return (
-    <NavigationContainer theme={navigationTheme}>
+    <NavigationContainer ref={navigationRef} theme={navigationTheme}>
       <Stack.Navigator
-        initialRouteName={boot.initialRoute}
+        initialRouteName="Splash"
         screenOptions={{ headerShown: false, animation: 'fade' }}
       >
         <Stack.Screen name="Splash" component={SplashScreen} />

@@ -5,7 +5,10 @@ import { HANDLES_H, HANDLES_H_HEADER } from '../../assets/figma/svgs';
 
 const TEAL = '#00ABBB';
 
-/** Teal Handles wordmark from Figma (drawn H + “andles”). */
+/**
+ * Figma wordmark: drawn H mark + “andles” (same as splash / previous landing).
+ * Do not use the circular PNG badge here — that is for the app icon only.
+ */
 const HandlesLockup = ({ size = 'header' }) => {
   const large = size === 'hero';
   const xml = large ? HANDLES_H : HANDLES_H_HEADER;
@@ -35,16 +38,21 @@ const styles = StyleSheet.create({
     color: TEAL,
     fontWeight: '500',
     marginLeft: -2,
+    // Keep “andles” on the same optical midline as the H mark (no upward float).
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   wordHero: {
     fontSize: 52,
     letterSpacing: -3.2,
-    marginTop: 4,
+    lineHeight: 58,
+    marginTop: 0,
   },
   wordHeader: {
     fontSize: 34,
     letterSpacing: -2,
-    marginTop: 2,
+    lineHeight: 40,
+    marginTop: 0,
   },
 });
 

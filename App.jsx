@@ -9,7 +9,6 @@ import { bootstrapFirebaseMessaging } from './src/services/firebaseApp';
 import { getAccessToken } from './src/services/apiClient';
 import { connectSocket } from './src/services/socketService';
 import NotificationHost from './src/components/NotificationHost';
-import { INK } from './src/theme/brand';
 
 function App() {
   useEffect(() => {
@@ -30,7 +29,8 @@ function App() {
     <Provider store={store}>
       <SafeAreaProvider>
         <ThemeProvider initialMode="light">
-          <StatusBar barStyle="light-content" backgroundColor={INK} />
+          {/* Match Figma open start (teal) until SplashScreen takes over */}
+          <StatusBar barStyle="light-content" backgroundColor="#00ABBB" />
           <RootNavigator />
           <NotificationHost />
         </ThemeProvider>

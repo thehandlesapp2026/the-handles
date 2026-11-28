@@ -17,11 +17,8 @@ class MainActivity : ReactActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    // Block screenshots / recent-apps previews for dating privacy.
-    window.setFlags(
-      WindowManager.LayoutParams.FLAG_SECURE,
-      WindowManager.LayoutParams.FLAG_SECURE,
-    )
+    // Explicitly allow screenshots / screen recording.
+    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
   }
 
   /**

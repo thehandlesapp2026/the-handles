@@ -1,8 +1,14 @@
-import React, { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Keyboard, View } from 'react-native';
 import CinematicStep from '../../../components/onboarding/CinematicStep';
 import AppToast from '../../../components/AppToast';
-import { markHomeReached, register, resendVerification, verifyEmail } from '../../../services/authService';
+import {
+  checkPhoneAvailable,
+  markHomeReached,
+  register,
+  resendVerification,
+  verifyEmail,
+} from '../../../services/authService';
 import FaceVerifyScreen from '../FaceVerifyScreen';
 import PhotoUploadStep from '../../../components/onboarding/PhotoUploadStep';
 import { updateMyProfile } from '../../../services/profileService';
@@ -12,24 +18,26 @@ import {
   INTEREST_OPTIONS,
   LANGUAGE_OPTIONS,
   MEET_OPTIONS,
-  RELIGION_OPTIONS,
 } from '../../../data/onboardingOptions';
+import { DEFAULT_COUNTRY } from '../../../constants/countryDialCodes';
 
+/**
+ * Onboarding steps — email / drinking / smoking / religion moved to Edit Profile.
+ * Phone is collected first; password second.
+ */
 const STEPS = [
   {
-    key: 'email',
-    title: 'What’s your email?',
-    subtitle: 'We’ll use this to sign you in securely',
-    label: 'Email',
-    type: 'text',
-    placeholder: 'name@example.com',
-    keyboardType: 'email-address',
-    autoCapitalize: 'none',
+    key: 'phone',
+    title: 'What’s your number?',
+    subtitle: 'We’ll use this to secure your account.',
+    label: 'Phone',
+    type: 'phone',
+    placeholder: '9876543210',
   },
   {
     key: 'password',
     title: 'Create a password',
-    subtitle: 'At least 8 Characters.',
+    subtitle: 'At least 8 characters.',
     label: 'Password',
     type: 'text',
     placeholder: 'Pass@2000',
@@ -90,10 +98,8 @@ const STEPS = [
   {
     key: 'height',
     title: 'How tall are you?',
-    subtitle: 'Optional, but many people filter by height.',
-    label: 'Height',
-    type: 'text',
-    placeholder: `5'8" or 173 cm`,
+    subtitle: 'Scroll to pick your height — same style as birthday.',
+    type: 'height',
     skippable: true,
   },
   {
@@ -115,27 +121,6 @@ const STEPS = [
     skippable: true,
   },
   {
-    key: 'drinking',
-    title: 'Do you drink?',
-    type: 'choice',
-    choices: ['Yes', 'Sometimes', 'No', 'Prefer not to say'],
-  },
-  {
-    key: 'smoking',
-    title: 'Do you smoke?',
-    type: 'choice',
-    choices: ['Yes', 'Sometimes', 'No', 'Prefer not to say'],
-  },
-  {
-    key: 'religion',
-    title: 'Any religious belief?',
-    subtitle: 'Optional - tap the symbol that fits you.',
-    type: 'grid',
-    options: RELIGION_OPTIONS,
-    columns: 2,
-    skippable: true,
-  },
-  {
     key: 'languages',
     title: 'Languages you speak',
     subtitle: 'Select every language you’re comfortable with.',
@@ -146,14 +131,16 @@ const STEPS = [
   {
     key: 'interests',
     title: 'What are you into?',
-    subtitle: 'Pick a few — they help spark conversation.',
+    subtitle: 'Pick a few or tap + Add for your own talent.',
     type: 'multi',
     choices: INTEREST_OPTIONS,
+    allowCustom: true,
   },
   {
     key: 'bio',
-    title: 'A Short bio',
-    label: 'Bio',
+    title: 'Answer',
+    subtitle: 'Share something that sparks a conversation.',
+    label: 'Answer',
     type: 'text',
     placeholder: 'Coffee snob. Weekend runner.',
     multiline: true,
@@ -174,6 +161,35 @@ const isBirthdayValid = (value) => {
   return age >= 18 && age < 100;
 };
 
+const isPhoneValid = (value, dialCode = '+91') => {
+  const digits = String(value || '').replace(/\D/g, '');
+  const dial = String(dialCode || '+91').replace(/\D/g, '') || '91';
+  if (dial === '91') return /^\d{10}$/.test(digits);
+  return digits.length >= 6 && digits.length <= 15;
+};
+
+/** Strip raw Mongo / axios noise into a short user message. */
+const friendlyApiMessage = (error, fallback = 'Something went wrong. Please try again.') => {
+  const raw =
+    error?.response?.data?.message ||
+    error?.message ||
+    fallback;
+  const text = String(raw);
+  if (/E11000|duplicate key/i.test(text)) {
+    if (/phone/i.test(text)) return 'Phone number already registered';
+    if (/email/i.test(text)) {
+      return 'Could not create account. Please try again, or sign in if you already registered.';
+    }
+    return 'This account already exists. Try signing in.';
+  }
+  if (/network error|timeout|ECONNREFUSED/i.test(text)) {
+    return 'Cannot reach the server. Check your connection and try again.';
+  }
+  // Cap very long technical dumps
+  if (text.length > 160) return fallback;
+  return text || fallback;
+};
+
 const SignupWizardScreen = ({ navigation, route }) => {
   const initialDraft = route.params?.draft || {};
   const verifyOnly = Boolean(route.params?.verifyOnly);
@@ -182,9 +198,56 @@ const SignupWizardScreen = ({ navigation, route }) => {
   const [code, setCode] = useState('');
   const [index, setIndex] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [toast, setToast] = useState({ visible: false, title: '', message: '' });
+  const toastAfterClose = useRef(null);
+  const [toast, setToast] = useState({
+    visible: false,
+    tone: 'error',
+    title: '',
+    message: '',
+    actionLabel: '',
+    onAction: null,
+  });
+
+  const clearToast = () => {
+    const after = toastAfterClose.current;
+    toastAfterClose.current = null;
+    setToast((prev) => ({ ...prev, visible: false }));
+    after?.();
+  };
+
+  const showError = (next) => {
+    toastAfterClose.current = null;
+    setToast({
+      visible: true,
+      tone: 'error',
+      title: next.title || '',
+      message: next.message || '',
+      actionLabel: next.actionLabel || '',
+      onAction: next.onAction || null,
+    });
+  };
+
+  const showSuccess = (next, afterClose) => {
+    toastAfterClose.current = afterClose || null;
+    setToast({
+      visible: true,
+      tone: 'success',
+      title: next.title || 'Success!',
+      message: next.message || '',
+      actionLabel: '',
+      onAction: null,
+    });
+  };
+
+  const jumpToStep = (key) => {
+    const stepIndex = STEPS.findIndex((row) => row.key === key);
+    setStage('steps');
+    setIndex(stepIndex >= 0 ? stepIndex : 0);
+  };
+
   const [draft, setDraft] = useState({
-    email: '',
+    phone: '',
+    dialCode: DEFAULT_COUNTRY.dial,
     password: '',
     name: '',
     birthday: '',
@@ -193,12 +256,9 @@ const SignupWizardScreen = ({ navigation, route }) => {
     city: '',
     state: '',
     intention: '',
-    height: '',
+    height: `5'8"`,
     education: '',
     occupation: '',
-    drinking: '',
-    smoking: '',
-    religion: '',
     languages: [],
     interests: [],
     bio: '',
@@ -206,11 +266,20 @@ const SignupWizardScreen = ({ navigation, route }) => {
     ...initialDraft,
   });
 
-  const step = STEPS[index];
+  useEffect(() => {
+    const dial = route.params?.selectedDialCode;
+    if (!dial) return;
+    setDraft((prev) => ({ ...prev, dialCode: dial }));
+    navigation.setParams({ selectedDialCode: undefined, selectedCountryCode: undefined });
+  }, [navigation, route.params?.selectedDialCode]);
+
+  const step = STEPS[index] || STEPS[0];
 
   const canContinue = useMemo(() => {
     const value = draft[step.key];
     if (step.type === 'date') return isBirthdayValid(value);
+    if (step.type === 'height') return Boolean(value);
+    if (step.type === 'phone') return isPhoneValid(value, draft.dialCode);
     if (step.type === 'photos') {
       return Array.isArray(value) && value.some(Boolean);
     }
@@ -220,8 +289,8 @@ const SignupWizardScreen = ({ navigation, route }) => {
     if (step.type === 'grid' || step.type === 'city' || step.type === 'choice') {
       return Boolean(value);
     }
-    if (step.key === 'email') return String(value || '').includes('@');
     if (step.key === 'password') return String(value || '').length >= 8;
+    if (step.skippable && !String(value || '').trim()) return true;
     return String(value || '').trim().length > 1;
   }, [draft, step]);
 
@@ -229,13 +298,18 @@ const SignupWizardScreen = ({ navigation, route }) => {
     try {
       await markHomeReached();
     } catch (error) {
-      setToast({
-        visible: true,
-        title: 'Email still unverified',
-        message: error?.response?.data?.message || 'Confirm the code before continuing.',
-      });
-      setStage('email');
-      return;
+      const codeName = error?.response?.data?.data?.code;
+      if (codeName === 'EMAIL_UNVERIFIED' && draft.email) {
+        showError({
+          title: 'Email still unverified',
+          message: error?.response?.data?.message || 'Confirm the code before continuing.',
+          actionLabel: 'Go to code',
+          onAction: () => setStage('email'),
+        });
+        setStage('email');
+        return;
+      }
+      // Phone-first users without email can still enter after face verify.
     }
     const parent = navigation.getParent();
     if (parent) {
@@ -248,11 +322,13 @@ const SignupWizardScreen = ({ navigation, route }) => {
   const finish = async (nextDraft) => {
     setLoading(true);
     try {
-      const payload = await register({
-        email: nextDraft.email,
+      const dialCode = nextDraft.dialCode || DEFAULT_COUNTRY.dial;
+      const phoneDigits = String(nextDraft.phone || '').replace(/\D/g, '');
+      await register({
+        phone: phoneDigits,
+        dialCode,
         password: nextDraft.password,
       });
-      if (payload?.devCode) setCode(String(payload.devCode));
       const cityMeta = INDIA_CITIES.find((c) => c.id === nextDraft.city);
       await updateMyProfile({
         name: nextDraft.name,
@@ -265,30 +341,142 @@ const SignupWizardScreen = ({ navigation, route }) => {
         height: nextDraft.height,
         education: nextDraft.education,
         occupation: nextDraft.occupation,
-        drinking: nextDraft.drinking,
-        smoking: nextDraft.smoking,
-        religion: nextDraft.religion,
         languages: nextDraft.languages,
         interests: nextDraft.interests,
         bio: nextDraft.bio,
         photos: (nextDraft.photos || []).filter(Boolean),
       });
-      setStage('email');
+      showSuccess(
+        {
+          title: 'Success!',
+          message: '',
+        },
+        () => setStage('face'),
+      );
     } catch (error) {
-      setToast({
-        visible: true,
+      const status = error?.response?.status;
+      const apiMessage = friendlyApiMessage(
+        error,
+        'Could not complete signup. Is the API running?',
+      );
+      const lower = String(apiMessage).toLowerCase();
+
+      if (status === 409 || lower.includes('already registered') || lower.includes('already exists')) {
+        jumpToStep('phone');
+        showError({
+          title: 'Already registered',
+          message: 'Try another number or sign in',
+        });
+        return;
+      }
+
+      if (lower.includes('phone') || lower.includes('number')) {
+        jumpToStep('phone');
+        showError({
+          title: 'Check your number',
+          message: apiMessage,
+        });
+        return;
+      }
+
+      if (lower.includes('password')) {
+        jumpToStep('password');
+        showError({
+          title: 'Check your password',
+          message: apiMessage,
+        });
+        return;
+      }
+
+      if (lower.includes('name') || lower.includes('profile')) {
+        jumpToStep('name');
+        showError({
+          title: 'Profile details needed',
+          message: apiMessage,
+        });
+        return;
+      }
+
+      showError({
         title: 'Signup failed',
-        message:
-          error?.response?.data?.message ||
-          error?.message ||
-          'Could not complete signup. Is the API running?',
+        message: apiMessage,
       });
     } finally {
       setLoading(false);
     }
   };
 
-  const goNext = (nextDraft = draft) => {
+  const goNext = async (nextDraft = draft) => {
+    if (step.key === 'phone') {
+      setLoading(true);
+      try {
+        const dialCode = nextDraft.dialCode || DEFAULT_COUNTRY.dial;
+        const phoneDigits = String(nextDraft.phone || '').replace(/\D/g, '');
+        if (!isPhoneValid(phoneDigits, dialCode)) {
+          showError({
+            title: 'Invalid number',
+            message:
+              String(dialCode).replace(/\D/g, '') === '91'
+                ? 'Enter a valid 10-digit Indian mobile number.'
+                : 'Enter a valid phone number for your country.',
+          });
+          setLoading(false);
+          return;
+        }
+        await checkPhoneAvailable(phoneDigits, dialCode);
+        setDraft((prev) => ({ ...prev, phone: phoneDigits, dialCode }));
+        setToast((prev) => ({ ...prev, visible: false }));
+      } catch (error) {
+        const apiMessage = friendlyApiMessage(error, 'This number cannot be used.');
+        const status = error?.response?.status;
+        if (status === 409 || String(apiMessage).toLowerCase().includes('already')) {
+          showError({
+            title: 'Already registered',
+            message: 'Try another number or sign in',
+          });
+          setLoading(false);
+          return;
+        }
+        showError({
+          title: 'Check your number',
+          message: apiMessage,
+        });
+        setLoading(false);
+        return;
+      }
+      setLoading(false);
+    }
+
+    if (step.key === 'password') {
+      const pwd = String(nextDraft.password || '');
+      if (pwd.length < 8) {
+        showError({
+          title: 'Password too short',
+          message: 'Use at least 8 characters.',
+        });
+        return;
+      }
+    }
+
+    if (step.key === 'birthday' && !isBirthdayValid(nextDraft.birthday)) {
+      showError({
+        title: 'Age requirement',
+        message: 'You must be 18 or older to join Handles.',
+      });
+      return;
+    }
+
+    if (step.key === 'photos') {
+      const shots = (nextDraft.photos || []).filter(Boolean);
+      if (!shots.length) {
+        showError({
+          title: 'Photo required',
+          message: 'Add at least one clear photo to continue.',
+        });
+        return;
+      }
+    }
+
     if (index >= STEPS.length - 1) {
       finish(nextDraft);
       return;
@@ -337,10 +525,12 @@ const SignupWizardScreen = ({ navigation, route }) => {
     setLoading(true);
     try {
       await verifyEmail(code.trim());
-      setStage('face');
+      showSuccess(
+        { title: 'Success!', message: 'Email verified — face scan next' },
+        () => setStage('face'),
+      );
     } catch (error) {
-      setToast({
-        visible: true,
+      showError({
         title: 'Code not accepted',
         message: error?.response?.data?.message || 'Check the code and try again.',
       });
@@ -353,21 +543,33 @@ const SignupWizardScreen = ({ navigation, route }) => {
     try {
       const payload = await resendVerification();
       if (payload?.devCode) setCode(String(payload.devCode));
-      setToast({
-        visible: true,
-        title: 'Code sent',
-        message: payload?.devCode
-          ? `Development code: ${payload.devCode}`
-          : 'Check your email for a new code.',
+      showSuccess({
+        title: 'Success!',
+        message: payload?.emailDelivered
+          ? 'Email sent — check your inbox'
+          : payload?.devCode
+            ? `Code ready: ${payload.devCode}`
+            : 'Check your email for a new code',
       });
     } catch (error) {
-      setToast({
-        visible: true,
+      showError({
         title: 'Could not resend',
         message: error?.response?.data?.message || 'Wait a moment and try again.',
       });
     }
   };
+
+  const toastNode = (
+    <AppToast
+      visible={toast.visible}
+      tone={toast.tone}
+      title={toast.title}
+      message={toast.message}
+      actionLabel={toast.actionLabel}
+      onAction={toast.onAction}
+      onClose={clearToast}
+    />
+  );
 
   if (stage === 'face') {
     return <FaceVerifyScreen required onDone={goHome} />;
@@ -378,7 +580,11 @@ const SignupWizardScreen = ({ navigation, route }) => {
       <View style={{ flex: 1 }}>
         <CinematicStep
           title="Confirm your email"
-          subtitle="Enter the 6-digit code. Home stays locked until this matches."
+          subtitle={
+            code.length === 6
+              ? 'Code autofilled. Confirm it, or tap Resend if you need a new one.'
+              : 'Enter the 6-digit code from your email.'
+          }
           fieldLabel="Code"
           value={code}
           onChangeText={setCode}
@@ -393,12 +599,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
           onBack={() => (verifyOnly ? navigation.goBack() : setStage('steps'))}
           onContinue={confirmEmail}
         />
-        <AppToast
-          visible={toast.visible}
-          title={toast.title}
-          message={toast.message}
-          onClose={() => setToast((prev) => ({ ...prev, visible: false }))}
-        />
+        {toastNode}
       </View>
     );
   }
@@ -417,12 +618,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
           onBack={goBack}
           onContinue={() => goNext()}
         />
-        <AppToast
-          visible={toast.visible}
-          title={toast.title}
-          message={toast.message}
-          onClose={() => setToast((prev) => ({ ...prev, visible: false }))}
-        />
+        {toastNode}
       </View>
     );
   }
@@ -436,18 +632,46 @@ const SignupWizardScreen = ({ navigation, route }) => {
         subtitle={step.subtitle}
         fieldLabel={step.label}
         value={typeof draft[step.key] === 'string' ? draft[step.key] : ''}
-        onChangeText={(text) => setField(step.key, text)}
+        onChangeText={(text) => {
+          if (step.type === 'phone') {
+            setField('phone', String(text || '').replace(/\D/g, '').slice(0, 10));
+            return;
+          }
+          setField(step.key, text);
+        }}
         placeholder={step.placeholder}
-        keyboardType={step.keyboardType || 'default'}
+        keyboardType={step.keyboardType || (step.type === 'phone' ? 'phone-pad' : 'default')}
         autoCapitalize={step.autoCapitalize || 'sentences'}
         multiline={Boolean(step.multiline)}
         secureTextEntry={step.key === 'password'}
+        phoneMode={step.type === 'phone'}
+        dialCode={draft.dialCode || DEFAULT_COUNTRY.dial}
+        onChangeDialCode={(code) => setField('dialCode', code)}
+        onOpenCountryPicker={() => {
+          Keyboard.dismiss();
+          navigation.navigate('CountryCode', {
+            selectedDial: draft.dialCode || DEFAULT_COUNTRY.dial,
+          });
+        }}
+        heightMode={step.type === 'height'}
+        heightValue={draft.height || `5'8"`}
+        onChangeHeight={(h) => setField('height', h)}
         choices={step.type === 'choice' || step.type === 'multi' ? step.choices : undefined}
         selectedChoice={step.type === 'choice' ? draft[step.key] : undefined}
         onSelectChoice={(choice) => setField(step.key, choice)}
         multiSelect={step.type === 'multi'}
         selectedChoices={step.type === 'multi' ? draft[step.key] || [] : []}
         onToggleChoice={(choice) => toggleMulti(step.key, choice)}
+        allowCustomChoice={step.type === 'multi' && Boolean(step.allowCustom)}
+        onAddCustomChoice={(label) => {
+          const cleaned = String(label || '').trim();
+          if (!cleaned) return;
+          setDraft((prev) => {
+            const current = Array.isArray(prev[step.key]) ? prev[step.key] : [];
+            if (current.includes(cleaned)) return prev;
+            return { ...prev, [step.key]: [...current, cleaned] };
+          });
+        }}
         gridOptions={
           step.type === 'grid' || step.type === 'grid-multi' || step.type === 'city'
             ? step.options
@@ -471,12 +695,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
         onBack={goBack}
         onContinue={() => goNext()}
       />
-      <AppToast
-        visible={toast.visible}
-        title={toast.title}
-        message={toast.message}
-        onClose={() => setToast((prev) => ({ ...prev, visible: false }))}
-      />
+      {toastNode}
     </View>
   );
 };

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import {
   getMessaging,
@@ -9,14 +9,49 @@ import {
 import { connectSocket, getSocket } from '../services/socketService';
 import { getAccessToken } from '../services/apiClient';
 import { displaySystemPush, ensurePushChannel } from '../services/systemPush';
+import { openFromPushData } from '../navigation/navigationRef';
 
 /**
- * Dating-app style OS push banners (notification shade / heads-up):
- * - FCM while the app is open → Notifee system notification
- * - Socket "notification:new" while active → same system style (deduped by id)
- * - Background / killed → FCM notification payload handled by Android + channel
+ * Foreground: no in-app push toast (form screens use compact AppToast).
+ * Background / killed: system FCM / Notifee only.
  */
+const QUIET_TYPES = new Set([
+  'face_verified',
+  'free_likes',
+  'welcome',
+  'email_verified',
+  'subscription',
+  'subscription_active',
+  'plan',
+  'platinum',
+  'premium',
+  'payment',
+  'purchase',
+]);
+
 const NotificationHost = () => {
+  const recentKeys = useRef(new Set());
+
+  const present = useCallback((payload) => {
+    const type = String(payload?.type || payload?.data?.type || '').toLowerCase();
+    if (QUIET_TYPES.has(type)) return;
+
+    const key =
+      payload?.notificationId ||
+      payload?.data?.notificationId ||
+      `${type}:${payload?.title || ''}:${payload?.body || ''}`;
+    if (key && recentKeys.current.has(key)) return;
+    if (key) {
+      recentKeys.current.add(key);
+      setTimeout(() => recentKeys.current.delete(key), 12000);
+    }
+
+    // Active app: skip toast overlays — user asked to remove them.
+    if (AppState.currentState === 'active') return;
+
+    displaySystemPush(payload).catch(() => {});
+  }, []);
+
   useEffect(() => {
     let unsubMessage = () => {};
     let unsubOpened = () => {};
@@ -31,15 +66,14 @@ const NotificationHost = () => {
         socket.off('notification:new', socketHandler);
       }
       socketHandler = (payload) => {
-        // Avoid double banners when the app is backgrounded (FCM already shows).
         if (AppState.currentState !== 'active') return;
-        displaySystemPush({
+        present({
           title: payload?.title,
           body: payload?.body,
           type: payload?.type || payload?.data?.type,
           notificationId: payload?.id || payload?.data?.notificationId,
           data: payload?.data || {},
-        }).catch(() => {});
+        });
       };
       socket.on('notification:new', socketHandler);
     };
@@ -49,7 +83,7 @@ const NotificationHost = () => {
         await ensurePushChannel();
         const messaging = getMessaging();
         unsubMessage = onMessage(messaging, async (remoteMessage) => {
-          await displaySystemPush({
+          present({
             title: remoteMessage?.notification?.title || remoteMessage?.data?.title,
             body: remoteMessage?.notification?.body || remoteMessage?.data?.body,
             type: remoteMessage?.data?.type,
@@ -57,10 +91,13 @@ const NotificationHost = () => {
             data: remoteMessage?.data || {},
           });
         });
-        unsubOpened = onNotificationOpenedApp(messaging, () => {});
-        await getInitialNotification(messaging);
+        unsubOpened = onNotificationOpenedApp(messaging, (remoteMessage) => {
+          openFromPushData(remoteMessage?.data || {});
+        });
+        const initial = await getInitialNotification(messaging);
+        if (initial?.data) openFromPushData(initial.data);
       } catch (_) {
-        // Firebase may be unavailable in some builds; socket system pushes still work.
+        // Firebase optional
       }
       await attachSocket();
     })();
@@ -79,7 +116,7 @@ const NotificationHost = () => {
       const live = getSocket();
       if (live && socketHandler) live.off('notification:new', socketHandler);
     };
-  }, []);
+  }, [present]);
 
   return null;
 };

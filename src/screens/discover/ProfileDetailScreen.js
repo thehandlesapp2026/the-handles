@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -10,9 +10,11 @@ import {
 } from 'react-native';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
-import AppToast from '../../components/AppToast';
+import SuccessMoment from '../../components/SuccessMoment';
+import FloatingHearts from '../../components/FloatingHearts';
 import { IconChat, IconHeart } from '../../components/icons/SvgIcon';
 import { getDiscoverProfile, likeProfile } from '../../services/accountService';
+import { fetchMe } from '../../services/authService';
 import { startConversation } from '../../services/chatService';
 import { getMyProfile } from '../../services/profileService';
 import { ACCENT, INK, INK_MUTED } from '../../theme/brand';
@@ -36,8 +38,43 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [myAvatar, setMyAvatar] = useState(route.params?.myAvatar || null);
-  const [toast, setToast] = useState({ visible: false, title: '', message: '' });
+  const [errorText, setErrorText] = useState('');
+  const [success, setSuccess] = useState({ visible: false, title: '', message: '' });
+  const [floatHearts, setFloatHearts] = useState(false);
+  const [me, setMe] = useState(null);
   const heartScale = useRef(new Animated.Value(1)).current;
+  const openGreeting = Boolean(route.params?.openGreeting);
+
+  const unverified = Boolean(
+    me?.user && (!me.user.emailVerified || !me.user.faceVerified),
+  );
+
+  useEffect(() => {
+    if (!openGreeting) return undefined;
+    setSuccess({
+      visible: true,
+      title: 'Say hi',
+      message: 'Like them from here — chat unlocks when you both match.',
+    });
+    return undefined;
+  }, [openGreeting]);
+
+  useEffect(() => {
+    fetchMe()
+      .then((data) => setMe(data))
+      .catch(() => {});
+  }, []);
+
+  const goVerification = useCallback(() => {
+    if (!me?.user?.emailVerified) {
+      navigation.getParent()?.navigate('Auth', {
+        screen: 'SignupWizard',
+        params: { verifyOnly: true, draft: { email: me?.user?.email } },
+      });
+      return;
+    }
+    navigation.navigate('FaceVerify');
+  }, [me?.user?.email, me?.user?.emailVerified, navigation]);
 
   useEffect(() => {
     let mounted = true;
@@ -56,11 +93,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
       })
       .catch((error) => {
         if (mounted) {
-          setToast({
-            visible: true,
-            title: 'Could not load',
-            message: error?.response?.data?.message || 'Try again.',
-          });
+          setErrorText(error?.response?.data?.message || 'Could not load profile.');
         }
       })
       .finally(() => {
@@ -81,8 +114,13 @@ const ProfileDetailScreen = ({ navigation, route }) => {
 
   const onLike = async () => {
     if (!userId || busy || profile?.likedByMe) return;
+    if (unverified) {
+      goVerification();
+      return;
+    }
     setBusy(true);
     pulseHeart();
+    setFloatHearts(true);
     try {
       const result = await likeProfile(userId);
       setProfile((prev) =>
@@ -95,7 +133,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
             }
           : prev,
       );
-      setToast({
+      setSuccess({
         visible: true,
         title: result?.matched ? 'It’s a match!' : 'Like sent',
         message: result?.matched
@@ -104,31 +142,27 @@ const ProfileDetailScreen = ({ navigation, route }) => {
       });
     } catch (error) {
       const code = error?.response?.data?.data?.code;
-      if (code === 'FACE_REQUIRED') {
-        navigation.navigate('FaceVerify');
+      if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
+        goVerification();
         return;
       }
       if (code === 'LIKES_EXHAUSTED') {
         navigation.navigate('Subscription');
         return;
       }
-      setToast({
-        visible: true,
-        title: 'Like not sent',
-        message: error?.response?.data?.message || 'Try again.',
-      });
+      setErrorText(error?.response?.data?.message || 'Like not sent. Try again.');
     } finally {
       setBusy(false);
     }
   };
 
   const onChat = async () => {
+    if (unverified) {
+      goVerification();
+      return;
+    }
     if (!profile?.canChat) {
-      setToast({
-        visible: true,
-        title: 'Chat locked',
-        message: 'Both of you must like each other before you can chat.',
-      });
+      setErrorText('Both of you must like each other before you can chat.');
       return;
     }
     setBusy(true);
@@ -168,6 +202,14 @@ const ProfileDetailScreen = ({ navigation, route }) => {
 
   return (
     <InkScaffold title={profile?.name || 'Profile'} onBack={() => navigation.goBack()}>
+      {unverified ? (
+        <Pressable style={styles.verifyBanner} onPress={goVerification}>
+          <AppText style={styles.verifyBannerText}>Update your verification</AppText>
+          <AppText style={styles.verifyBannerCta}>
+            {!me?.user?.emailVerified ? 'Verify email' : 'Verify face'}
+          </AppText>
+        </Pressable>
+      ) : null}
       {loading && !profile ? (
         <ActivityIndicator color={ACCENT} style={{ marginTop: 40 }} />
       ) : (
@@ -225,6 +267,8 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         </ScrollView>
       )}
 
+      <FloatingHearts active={floatHearts} onDone={() => setFloatHearts(false)} />
+
       <View style={styles.footer}>
         <Pressable
           disabled={busy || profile?.likedByMe}
@@ -232,11 +276,16 @@ const ProfileDetailScreen = ({ navigation, route }) => {
           style={({ pressed }) => [
             styles.actionBtn,
             styles.likeBtn,
-            { opacity: busy || profile?.likedByMe ? 0.55 : pressed ? 0.88 : 1 },
+            profile?.likedByMe && styles.likeBtnLiked,
+            { opacity: busy || profile?.likedByMe ? 0.9 : pressed ? 0.88 : 1 },
           ]}
         >
           <Animated.View style={{ transform: [{ scale: heartScale }] }}>
-            <IconHeart color={HEART_RED} size={28} filled={Boolean(profile?.likedByMe)} />
+            <IconHeart
+              color={profile?.likedByMe || floatHearts ? HEART_RED : '#FFFFFF'}
+              size={28}
+              filled
+            />
           </Animated.View>
           <AppText style={styles.likeLabel}>{profile?.likedByMe ? 'Liked' : 'Like'}</AppText>
         </Pressable>
@@ -257,17 +306,42 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         </Pressable>
       </View>
 
-      <AppToast
-        visible={toast.visible}
-        title={toast.title}
-        message={toast.message}
-        onClose={() => setToast((prev) => ({ ...prev, visible: false }))}
+      {errorText ? (
+        <AppText align="center" style={{ color: '#E4574C', marginBottom: 8, paddingHorizontal: 16 }}>
+          {errorText}
+        </AppText>
+      ) : null}
+      <SuccessMoment
+        visible={success.visible}
+        title={success.title}
+        message={success.message}
+        onDone={() => {
+          const matched = success.title.includes('match');
+          setSuccess({ visible: false, title: '', message: '' });
+          if (matched) navigation.navigate('Matches');
+        }}
       />
     </InkScaffold>
   );
 };
 
 const styles = StyleSheet.create({
+  verifyBanner: {
+    marginHorizontal: 16,
+    marginTop: 4,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,171,187,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(0,171,187,0.35)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  verifyBannerText: { color: INK, fontSize: 13, fontWeight: '600', flex: 1 },
+  verifyBannerCta: { color: ACCENT, fontSize: 13, fontWeight: '700', marginLeft: 8 },
   content: { paddingBottom: 110 },
   hero: { width: 340, height: 400, borderRadius: 16, backgroundColor: '#E8EEF0' },
   heroEmpty: { alignSelf: 'center' },
@@ -304,11 +378,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   likeBtn: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: HEART_RED,
+    backgroundColor: ACCENT,
+    borderWidth: 0,
   },
-  likeLabel: { color: HEART_RED, fontWeight: '700', fontSize: 16 },
+  likeBtnLiked: {
+    backgroundColor: '#E8E8E8',
+  },
+  likeLabel: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },
   chatBtn: { backgroundColor: ACCENT },
   chatBtnLocked: { backgroundColor: '#9BB8BC' },
   chatLabel: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },

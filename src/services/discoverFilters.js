@@ -1,13 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const KEY = 'handles.discoverFilters.v1';
+const KEY = 'handles.discoverFilters.v2';
 
 export const DEFAULT_FILTERS = {
   distanceKm: 100,
   ageMin: 18,
-  ageMax: 50,
+  ageMax: 55,
   ageDealbreaker: false,
-  gender: 'preferred', // preferred | Women | Men | Non-binary | Everyone
+  gender: 'Everyone', // preferred | Women | Men | Non-binary | Everyone
   intention: 'Any',
 };
 

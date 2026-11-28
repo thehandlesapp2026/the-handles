@@ -28,7 +28,7 @@
         tools:replace="android:resource" />
       <meta-data
         android:name="com.google.firebase.messaging.default_notification_channel_id"
-        android:value="handles_default"
+        android:value="handles_branded"
         tools:replace="android:value" />
       <activity
         android:name=".MainActivity"

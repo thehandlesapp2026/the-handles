@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Native cold-start matches Figma: teal + white mark -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/splash_background" />
     <item
-        android:width="120dp"
-        android:height="120dp"
-        android:gravity="center">
-        <bitmap
-            android:gravity="fill"
-            android:src="@drawable/splash_logo" />
-    </item>
+        android:width="148dp"
+        android:height="158dp"
+        android:gravity="center"
+        android:drawable="@drawable/splash_mark" />
 </layer-list>

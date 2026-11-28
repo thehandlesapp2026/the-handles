@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import AppText from '../AppText';
 import {
@@ -56,6 +56,11 @@ const SelectionGrid = ({
 const GridCell = ({ option, active, columns, onPress }) => {
   const [failed, setFailed] = useState(false);
   const source = resolveSource(option.image);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [option.id, option.image]);
+
   const showPhoto = Boolean(source) && !failed;
   const Icon = GENDER_ICONS[option.icon];
   const showGlyph = Boolean(option.glyph) && !showPhoto && !Icon;
@@ -89,6 +94,7 @@ const GridCell = ({ option, active, columns, onPress }) => {
           showGlyph && !active && styles.tileOutlineIdle,
           showGlyph && active && styles.tileFilled,
           showPhoto && active && styles.tileActive,
+          showPhoto && styles.tilePhoto,
         ]}
       >
         {showPhoto ? (
@@ -97,6 +103,7 @@ const GridCell = ({ option, active, columns, onPress }) => {
             style={styles.image}
             resizeMode="cover"
             onError={() => setFailed(true)}
+            accessibilityIgnoresInvertColors
           />
         ) : showGlyph ? (
           <AppText
@@ -199,6 +206,12 @@ const styles = StyleSheet.create({
   tileActive: {
     borderColor: ACCENT,
     borderWidth: 2,
+  },
+  tilePhoto: {
+    alignItems: 'stretch',
+    justifyContent: 'flex-start',
+    paddingHorizontal: 0,
+    backgroundColor: '#DDE5E8',
   },
   tileFilled: {
     backgroundColor: '#00ABBB',

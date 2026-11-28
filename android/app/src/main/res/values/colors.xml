@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="splash_background">#FFFFFF</color>
+    <!-- Match Figma open sequence start: teal field + white mark -->
+    <color name="splash_background">#00ABBB</color>
     <color name="handles_accent">#00ABBB</color>
+    <color name="ic_launcher_background">#00ABBB</color>
 </resources>

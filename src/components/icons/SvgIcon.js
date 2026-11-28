@@ -7,13 +7,14 @@ const SvgIcon = ({ children, size = 22, ...rest }) => (
   </Svg>
 );
 
+/** Full heart (Figma-aligned). Filled = solid; outline = stroke only — no broken look. */
 export const IconHeart = ({ color = '#1A1C24', size = 22, filled = false }) => (
   <SvgIcon size={size}>
     <Path
-      d="M12 21s-6.7-4.35-9.33-8.1C.4 9.9 1.1 6.2 4.05 4.7 6.1 3.65 8.55 4.2 10 5.85 11.45 4.2 13.9 3.65 15.95 4.7c2.95 1.5 3.65 5.2 1.38 8.2C18.7 16.65 12 21 12 21z"
-      stroke={color}
-      strokeWidth={1.8}
+      d="M12.001 20.727c-.28 0-.55-.1-.76-.29L3.96 13.05C1.55 10.55 1.69 6.55 4.28 4.27c1.98-1.74 4.9-1.5 6.72.42l1 1.08 1-1.08c1.82-1.92 4.74-2.16 6.72-.42 2.59 2.28 2.73 6.28.32 8.78l-7.28 7.39c-.21.19-.48.29-.76.29z"
       fill={filled ? color : 'none'}
+      stroke={color}
+      strokeWidth={filled ? 0 : 1.7}
       strokeLinejoin="round"
     />
   </SvgIcon>
@@ -22,6 +23,39 @@ export const IconHeart = ({ color = '#1A1C24', size = 22, filled = false }) => (
 export const IconClose = ({ color = '#1A1C24', size = 22 }) => (
   <SvgIcon size={size}>
     <Path d="M6 6l12 12M18 6L6 18" stroke={color} strokeWidth={2} strokeLinecap="round" />
+  </SvgIcon>
+);
+
+/** Envelope — verify email affordance. */
+export const IconEmail = ({ color = '#00ABBB', size = 22 }) => (
+  <SvgIcon size={size}>
+    <Path
+      d="M4 6.5A2.5 2.5 0 016.5 4h11A2.5 2.5 0 0120 6.5v11a2.5 2.5 0 01-2.5 2.5h-11A2.5 2.5 0 014 17.5v-11z"
+      stroke={color}
+      strokeWidth={1.7}
+    />
+    <Path
+      d="M5.2 7.2L12 12.2l6.8-5"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </SvgIcon>
+);
+
+/** Circle question mark — unverified / help info. */
+export const IconQuestion = ({ color = '#00ABBB', size = 22 }) => (
+  <SvgIcon size={size}>
+    <Circle cx={12} cy={12} r={9} stroke={color} strokeWidth={1.7} />
+    <Path
+      d="M9.6 9.2a2.5 2.5 0 014.7.9c0 1.5-1.5 2-1.9 2.4-.3.3-.4.6-.4 1.1"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Circle cx={12} cy={17} r={1.1} fill={color} />
   </SvgIcon>
 );
 
@@ -80,15 +114,12 @@ export const IconVerified = ({ color = '#00ABBB', size = 18 }) => (
   </Svg>
 );
 
-export const IconDiscoverMark = ({ color = '#F9FEFF', size = 22 }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24">
-    <Rect x="3" y="3" width="18" height="18" rx="5" stroke={color} strokeWidth={1.8} />
+/** Handles H mark for Discover tab (not the old “Pa” monogram). */
+export const IconDiscoverMark = ({ color = '#00ABBB', size = 26 }) => (
+  <Svg width={size} height={size} viewBox="0 0 56 60" fill="none">
     <Path
-      d="M8 16V8h2.2c1.7 0 2.8 1 2.8 2.4S11.9 13 10.2 13H8.8M13.8 16l2.8-8h.2l2.8 8M14.6 13.4h3.4"
-      stroke={color}
-      strokeWidth={1.6}
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      d="M15.6516 27.6159L16.7566 21.6782C13.7081 19.9602 11.6495 17.8436 10.9011 14.3048C9.49386 7.64989 14.9712 1.24279 21.8027 2.01957C23.8598 2.25321 25.7525 3.22011 27.2514 4.61439C31.2655 8.34779 31.7056 15.0934 27.9266 19.1774C26.4976 20.7216 24.7082 21.6238 22.7276 22.2456L21.4539 27.4642L42.0595 27.0114C43.3392 22.4414 44.4168 17.801 45.5674 13.1971C46.2393 10.5092 47.1406 7.80495 47.5617 5.06837C46.5927 5.54895 44.6833 6.89396 43.6143 6.7909C43.2773 6.75856 42.9753 6.53277 42.6867 6.3756C42.6308 5.85936 42.6132 5.45283 42.6918 4.94233C43.7993 4.18943 49.4275 -0.0901335 50.3085 0.00144829C51.1385 0.0872874 51.6553 1.07776 52.0093 1.73425C52.7791 3.16147 53.7509 4.58749 54.6513 5.94369C55.0158 6.49258 55.5643 7.0874 55.6892 7.74752C55.7563 8.10327 55.6091 8.44179 55.3673 8.6984C54.2979 9.83486 53.322 8.14558 52.6371 7.44859C52.1069 6.90908 51.6535 6.18337 51.1666 5.5955L44.9451 39.6428C47.8216 41.8444 49.8742 44.1738 50.1278 47.9834C50.6129 55.27 43.76 60.742 36.8031 58.3617C35.2066 57.8156 33.8326 56.6767 32.7605 55.4166C27.4125 49.1322 31.1038 39.8084 39.16 38.5235L40.5171 33.1214L20.176 32.2667C19.1281 36.5453 17.9934 40.8043 16.9201 45.0775C16.2174 47.8758 15.6184 50.7323 14.7902 53.4955C14.348 54.972 14.0158 57.8736 13.1662 59.0451C12.9362 59.3619 12.4417 59.5816 12.0588 59.6031C11.4597 59.6366 10.8966 59.2355 10.3864 58.9801C10.2909 58.6468 10.1401 58.2847 10.1295 57.9325C10.1098 57.2739 10.355 56.5739 10.4632 55.9274C10.7585 54.1668 11.11 52.415 11.4328 50.6589C12.5789 44.4286 13.7758 38.2056 14.863 31.9644C10.9764 31.9644 7.10729 31.5249 3.22458 31.5113C1.97689 31.5071 -0.149738 31.4083 0.00833882 29.6401C0.184551 27.6688 2.26373 27.9188 3.72118 27.9182C7.69638 27.9161 11.674 27.6159 15.6516 27.6159ZM17.0474 11.8067C16.7092 16.9069 23.8918 17.4289 24.2171 12.329C24.4549 8.59503 19.7834 7.05264 17.6948 10.0863C17.3321 10.6132 17.0912 11.1487 17.0474 11.8067ZM36.6254 48.3802C36.0577 53.1476 43.2319 54.1308 43.8098 48.9714C44.3379 44.2578 37.219 43.3979 36.6254 48.3802Z"
+      fill={color}
     />
   </Svg>
 );
@@ -159,6 +190,19 @@ export const IconPeople = ({ color = '#6B7280', size = 18 }) => (
   </SvgIcon>
 );
 
+/** Single person silhouette — Figma Profile tab */
+export const IconProfile = ({ color = '#1A1C24', size = 22 }) => (
+  <SvgIcon size={size}>
+    <Circle cx="12" cy="8" r="3.4" stroke={color} strokeWidth={1.7} />
+    <Path
+      d="M5 19.2c0-3.4 3.1-5.2 7-5.2s7 1.8 7 5.2"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinecap="round"
+    />
+  </SvgIcon>
+);
+
 export const IconSchool = ({ color = '#6B7280', size = 18 }) => (
   <SvgIcon size={size}>
     <Path d="M3 10l9-5 9 5-9 5-9-5zM7 12.5V17c0 1 2.2 2.5 5 2.5s5-1.5 5-2.5v-4.5" stroke={color} strokeWidth={1.5} strokeLinejoin="round" />
@@ -174,6 +218,30 @@ export const IconPlay = ({ color = '#F9FEFF', size = 16 }) => (
 export const IconBolt = ({ color = '#1A1C24', size = 16 }) => (
   <SvgIcon size={size}>
     <Path d="M13 2L4 14h6l-1 8 10-14h-6l0-6z" fill={color} />
+  </SvgIcon>
+);
+
+export const IconEye = ({ color = '#1A1C24', size = 22 }) => (
+  <SvgIcon size={size}>
+    <Path
+      d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinejoin="round"
+    />
+    <Circle cx="12" cy="12" r="3" stroke={color} strokeWidth={1.7} />
+  </SvgIcon>
+);
+
+export const IconEyeOff = ({ color = '#1A1C24', size = 22 }) => (
+  <SvgIcon size={size}>
+    <Path
+      d="M3 3l18 18M10.6 10.6a2.5 2.5 0 003.4 3.4M7.5 7.7C5.7 8.8 4.2 10.4 3 12c1.5 2.7 5 7 9 7 1.2 0 2.3-.3 3.3-.8M15.7 15.7C14.5 16.3 13.3 16.6 12 16.6c-4 0-7.5-4.3-9-7 .7-1.2 1.7-2.5 3-3.6"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   </SvgIcon>
 );
 

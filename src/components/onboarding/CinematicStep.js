@@ -18,9 +18,11 @@ import Geolocation from '@react-native-community/geolocation';
 import AppText from '../AppText';
 import SelectionGrid from './SelectionGrid';
 import BirthdayPicker from './BirthdayPicker';
-import { IconBack } from '../icons/SvgIcon';
-import { CANVAS, INK } from '../../theme/brand';
+import HeightPicker from './HeightPicker';
+import { IconBack, IconEye, IconEyeOff } from '../icons/SvgIcon';
+import { ACCENT, CANVAS, INK } from '../../theme/brand';
 import HandlesLockup from './HandlesLockup';
+import { DEFAULT_COUNTRY, findCountryByDial } from '../../constants/countryDialCodes';
 
 const SCREEN = '#FFFFFF';
 const TEAL = '#00ABBB';
@@ -147,6 +149,8 @@ const CinematicStep = ({
   multiSelect = false,
   selectedChoices = [],
   onToggleChoice,
+  allowCustomChoice = false,
+  onAddCustomChoice,
   gridOptions,
   gridMulti = false,
   gridColumns = 2,
@@ -155,6 +159,13 @@ const CinematicStep = ({
   cityMode = false,
   dateValue,
   onChangeDate,
+  heightMode = false,
+  heightValue,
+  onChangeHeight,
+  phoneMode = false,
+  dialCode = DEFAULT_COUNTRY.dial,
+  onChangeDialCode,
+  onOpenCountryPicker,
   onBack,
   onContinue,
   onSkip,
@@ -169,6 +180,20 @@ const CinematicStep = ({
   const [cityQuery, setCityQuery] = useState('');
   const [locating, setLocating] = useState(false);
   const [locNote, setLocNote] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [dialDraft, setDialDraft] = useState(String(dialCode || DEFAULT_COUNTRY.dial));
+  const [addingCustom, setAddingCustom] = useState(false);
+  const [customDraft, setCustomDraft] = useState('');
+
+  useEffect(() => {
+    setDialDraft(String(dialCode || DEFAULT_COUNTRY.dial));
+  }, [dialCode]);
+
+  const activeCountry = useMemo(() => findCountryByDial(dialDraft), [dialDraft]);
+
+  useEffect(() => {
+    setPasswordVisible(false);
+  }, [title]);
 
   useEffect(() => {
     enter.setValue(0);
@@ -187,7 +212,7 @@ const CinematicStep = ({
     } else if (cityMode) {
       setCityQuery('');
     }
-  }, [title, cityMode]);
+  }, [title, cityMode, selectedGrid]);
 
   const translateY = enter.interpolate({
     inputRange: [0, 1],
@@ -497,7 +522,10 @@ const CinematicStep = ({
               />
             ) : choices && multiSelect ? (
               <View style={styles.chips}>
-                {choices.map((choice) => {
+                {[
+                  ...choices,
+                  ...selectedChoices.filter((c) => !choices.includes(c)),
+                ].map((choice) => {
                   const active = selectedChoices.includes(choice);
                   return (
                     <Pressable
@@ -514,6 +542,47 @@ const CinematicStep = ({
                     </Pressable>
                   );
                 })}
+                {allowCustomChoice ? (
+                  addingCustom ? (
+                    <View style={styles.chipAddField}>
+                      <TextInput
+                        value={customDraft}
+                        onChangeText={setCustomDraft}
+                        placeholder="Your talent"
+                        placeholderTextColor={PLACEHOLDER}
+                        autoFocus
+                        maxLength={24}
+                        selectionColor={TEAL}
+                        style={styles.chipAddInput}
+                        onSubmitEditing={() => {
+                          const next = customDraft.trim();
+                          if (!next) return;
+                          onAddCustomChoice?.(next);
+                          setCustomDraft('');
+                          setAddingCustom(false);
+                        }}
+                      />
+                      <Pressable
+                        onPress={() => {
+                          const next = customDraft.trim();
+                          if (next) onAddCustomChoice?.(next);
+                          setCustomDraft('');
+                          setAddingCustom(false);
+                        }}
+                        style={styles.chipAddConfirm}
+                      >
+                        <AppText style={styles.chipAddConfirmText}>Add</AppText>
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <Pressable
+                      onPress={() => setAddingCustom(true)}
+                      style={styles.chipAdd}
+                    >
+                      <AppText style={styles.chipAddText}>+ Add</AppText>
+                    </Pressable>
+                  )
+                ) : null}
               </View>
             ) : choices ? (
               <View style={styles.list}>
@@ -543,9 +612,53 @@ const CinematicStep = ({
                   );
                 })}
               </View>
+            ) : heightMode ? (
+              <HeightPicker value={heightValue} onChange={onChangeHeight} />
+            ) : phoneMode ? (
+              <View style={styles.phoneRow}>
+                <Pressable
+                  onPress={() => onOpenCountryPicker?.()}
+                  style={styles.countryChip}
+                  accessibilityRole="button"
+                  accessibilityLabel="Choose country code"
+                >
+                  <AppText style={styles.flagEmoji}>{activeCountry.flag}</AppText>
+                  <AppText style={styles.countryChipInput}>{dialDraft}</AppText>
+                </Pressable>
+                <View style={[styles.fieldShell, styles.phoneField]}>
+                  <View style={styles.fieldBox}>
+                    <TextInput
+                      value={value}
+                      onChangeText={(text) => {
+                        const maxLen = activeCountry.code === 'IN' ? 10 : 15;
+                        onChangeText?.(text.replace(/\D/g, '').slice(0, maxLen));
+                      }}
+                      placeholder={placeholder || '9876543210'}
+                      placeholderTextColor={PLACEHOLDER}
+                      keyboardType="phone-pad"
+                      autoCapitalize="none"
+                      autoFocus
+                      maxLength={activeCountry.code === 'IN' ? 10 : 15}
+                      selectionColor={TEAL}
+                      style={styles.input}
+                    />
+                  </View>
+                  {fieldLabel ? (
+                    <View style={styles.fieldNotch} pointerEvents="none">
+                      <AppText style={styles.fieldLabel}>{fieldLabel}</AppText>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
             ) : (
               <View style={styles.fieldShell}>
-                <View style={[styles.fieldBox, multiline && styles.fieldBoxMulti]}>
+                <View
+                  style={[
+                    styles.fieldBox,
+                    multiline && styles.fieldBoxMulti,
+                    secureTextEntry && styles.fieldBoxSecure,
+                  ]}
+                >
                   <TextInput
                     value={value}
                     onChangeText={onChangeText}
@@ -555,10 +668,27 @@ const CinematicStep = ({
                     autoCapitalize={autoCapitalize}
                     autoFocus
                     multiline={multiline}
-                    secureTextEntry={secureTextEntry}
+                    secureTextEntry={secureTextEntry && !passwordVisible}
                     selectionColor={TEAL}
                     style={[styles.input, multiline && styles.inputMulti]}
                   />
+                  {secureTextEntry ? (
+                    <Pressable
+                      onPress={() => setPasswordVisible((v) => !v)}
+                      hitSlop={10}
+                      style={styles.eyeBtn}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        passwordVisible ? 'Hide password' : 'Show password'
+                      }
+                    >
+                      {passwordVisible ? (
+                        <IconEyeOff color="#5F5F5F" size={22} />
+                      ) : (
+                        <IconEye color="#5F5F5F" size={22} />
+                      )}
+                    </Pressable>
+                  ) : null}
                 </View>
                 {fieldLabel ? (
                   <View style={styles.fieldNotch} pointerEvents="none">
@@ -799,7 +929,99 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F6',
   },
   chipActive: {
-    backgroundColor: INK,
+    backgroundColor: ACCENT,
+  },
+  chipAdd: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: TEAL,
+    borderStyle: 'dashed',
+    backgroundColor: '#FFFFFF',
+  },
+  chipAddText: {
+    color: TEAL,
+    fontWeight: '700',
+    fontSize: 15,
+  },
+  chipAddField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minWidth: 160,
+    maxWidth: '100%',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: TEAL,
+    backgroundColor: '#FFFFFF',
+    paddingLeft: 14,
+    paddingRight: 6,
+    paddingVertical: 4,
+    gap: 6,
+  },
+  chipAddInput: {
+    flex: 1,
+    minWidth: 90,
+    fontSize: 15,
+    fontWeight: '600',
+    color: INK_DARK,
+    paddingVertical: 8,
+  },
+  chipAddConfirm: {
+    backgroundColor: TEAL,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  chipAddConfirmText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  phoneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 4,
+  },
+  countryChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 12,
+    paddingRight: 10,
+    height: 72,
+    borderRadius: 28,
+    borderWidth: 2,
+    borderColor: FIELD_LINE,
+    backgroundColor: '#FFFFFF',
+    alignSelf: 'center',
+    gap: 4,
+  },
+  flagEmoji: {
+    fontSize: 22,
+    lineHeight: 28,
+  },
+  countryChipInput: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: INK_DARK,
+    letterSpacing: -0.5,
+  },
+  phoneField: {
+    flex: 1,
+    marginTop: 0,
+    justifyContent: 'center',
+  },
+  fieldBoxSecure: {
+    paddingRight: 48,
+    position: 'relative',
+  },
+  eyeBtn: {
+    position: 'absolute',
+    right: 16,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
   },
   chipText: {
     fontWeight: '600',
