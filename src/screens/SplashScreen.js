@@ -22,11 +22,12 @@ import {
 } from '../theme/brandLayout';
 
 const TEAL = '#00ABBB';
-const LIGHT = '#F5F5F5';
+const LIGHT = '#FFFFFF';
 const { height: SCREEN_H, width: SCREEN_W } = Dimensions.get('window');
 
-const MARK_BIG = 168;
-const MARK_ASPECT = 1.07;
+/** Match Figma frame-1 vector size so splash→Welcome has no size jump. */
+const MARK_BIG = 183;
+const MARK_ASPECT = 196.06 / 183.24;
 const MARK_H = MARK_BIG * MARK_ASPECT;
 const RING = 44;
 
@@ -202,24 +203,33 @@ const SplashScreen = ({ navigation }) => {
       const end = ends[kind];
       setDest(kind);
 
+      // Welcome: keep teal loading pulses only — hand off centered H to Welcome
+      // frames 1→4 (no slow fly-to-top dock).
+      if (kind === 'welcome') {
+        setPhase('light');
+        await new Promise((r) => setTimeout(r, 120));
+        if (!cancelled) goNext();
+        return;
+      }
+
+      setPhase('light');
+      const settleEasing = Easing.bezier(0.22, 0.61, 0.16, 1);
+
       dx.setValue(end.left - centerLeft);
       dy.setValue(end.top - centerTop);
       endScale.setValue(end.scale);
 
-      setPhase('light');
-
-      const settleEasing = Easing.bezier(0.22, 0.61, 0.16, 1);
       await new Promise((resolve) => {
         Animated.parallel([
           Animated.timing(fly, {
             toValue: 1,
-            duration: 2200,
+            duration: 1400,
             easing: settleEasing,
             useNativeDriver: true,
           }),
           Animated.timing(blobs, {
-            toValue: kind === 'welcome' ? 1 : 0,
-            duration: 1800,
+            toValue: 0,
+            duration: 900,
             easing: settleEasing,
             useNativeDriver: true,
           }),
@@ -227,25 +237,23 @@ const SplashScreen = ({ navigation }) => {
       });
       if (cancelled) return;
 
-      // Dock pause — flying H sits on the header mark slot.
-      await new Promise((r) => setTimeout(r, 180));
+      await new Promise((r) => setTimeout(r, 120));
       if (cancelled) return;
 
-      // Hide flying H first so it never stacks with the lockup H (no double/mixed mark).
       markFade.setValue(0);
       setShowLockup(true);
       lockupOpacity.setValue(0);
       await new Promise((resolve) => {
         Animated.timing(lockupOpacity, {
           toValue: 1,
-          duration: 480,
+          duration: 360,
           easing: settleEasing,
           useNativeDriver: true,
         }).start(({ finished }) => resolve(finished));
       });
       if (cancelled) return;
 
-      await new Promise((r) => setTimeout(r, 260));
+      await new Promise((r) => setTimeout(r, 180));
       if (!cancelled) goNext();
     };
 
@@ -319,7 +327,11 @@ const SplashScreen = ({ navigation }) => {
             },
           ]}
         >
-          <HandlesLockup size={dest === 'main' ? 'header' : 'hero'} />
+          {/* H only here — “andles” joins on Welcome (landing), not during loading. */}
+          <HandlesLockup
+            size={dest === 'main' ? 'header' : 'hero'}
+            hideWord={dest === 'welcome'}
+          />
         </Animated.View>
       ) : null}
 

@@ -2,14 +2,12 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { HANDLES_H, HANDLES_H_HEADER } from '../../assets/figma/svgs';
+import { BrandFont } from '../../theme/fonts';
 
 const TEAL = '#00ABBB';
 
-/**
- * Figma wordmark: drawn H mark + “andles” (same as splash / previous landing).
- * Do not use the circular PNG badge here — that is for the app icon only.
- */
-const HandlesLockup = ({ size = 'header' }) => {
+/** Figma wordmark: H + “andles” (Shantell Sans). */
+const HandlesLockup = ({ size = 'header', hideWord = false }) => {
   const large = size === 'hero';
   const xml = large ? HANDLES_H : HANDLES_H_HEADER;
   const markW = large ? 54 : 38;
@@ -17,42 +15,34 @@ const HandlesLockup = ({ size = 'header' }) => {
   return (
     <View style={styles.row} accessibilityRole="header">
       <SvgXml xml={xml} width={markW} height={markH} />
-      <Text
-        style={[
-          styles.word,
-          large ? styles.wordHero : styles.wordHeader,
-        ]}
-      >
-        andles
-      </Text>
+      {hideWord ? null : (
+        <Text style={[styles.word, large ? styles.wordHero : styles.wordHeader]}>
+          andles
+        </Text>
+      )}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
+  row: { flexDirection: 'row', alignItems: 'center' },
   word: {
     color: TEAL,
+    fontFamily: BrandFont.wordmark,
     fontWeight: '500',
     marginLeft: -2,
-    // Keep “andles” on the same optical midline as the H mark (no upward float).
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
   wordHero: {
     fontSize: 52,
-    letterSpacing: -3.2,
+    letterSpacing: -0.06 * 52,
     lineHeight: 58,
-    marginTop: 0,
   },
   wordHeader: {
     fontSize: 34,
-    letterSpacing: -2,
+    letterSpacing: -0.06 * 34,
     lineHeight: 40,
-    marginTop: 0,
   },
 });
 

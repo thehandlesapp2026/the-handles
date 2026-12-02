@@ -1,0 +1,41 @@
+{
+  "migIndex": 1,
+  "data": [
+    {
+      "path": "src/assets/fonts/Comfortaa-Medium.ttf",
+      "sha1": "7988a7e34911083e9e388e2d81485d058de9ff8b"
+    },
+    {
+      "path": "src/assets/fonts/Comfortaa-SemiBold.ttf",
+      "sha1": "ecb975fd15b40b1537c87302aa21ef3a7a57910f"
+    },
+    {
+      "path": "src/assets/fonts/Fraunces-400.ttf",
+      "sha1": "57d39c468bb241290ceb0a6803d8f562b1e26f37"
+    },
+    {
+      "path": "src/assets/fonts/Gabarito-400.ttf",
+      "sha1": "e69166a79b8475a64e0cba27e1e05d71dd196016"
+    },
+    {
+      "path": "src/assets/fonts/Gabarito-600.ttf",
+      "sha1": "9f200cb69d008b75b47de15e4e9859ae73c615b5"
+    },
+    {
+      "path": "src/assets/fonts/Quicksand-Medium.ttf",
+      "sha1": "6dc4e319aa6095c7a58be53e2c46ea23ab3a439e"
+    },
+    {
+      "path": "src/assets/fonts/Quicksand-SemiBold.ttf",
+      "sha1": "03cf255e61281ff0ba85aac1ea612ca1ca3a7c6b"
+    },
+    {
+      "path": "src/assets/fonts/ShantellSans-Medium.ttf",
+      "sha1": "186dddcc34beb25598aaafeef0e66187aa411bcb"
+    },
+    {
+      "path": "src/assets/fonts/ShantellSans-SemiBold.ttf",
+      "sha1": "15492918ac0c1a4f3363f62d42651e415d482c82"
+    }
+  ]
+}
