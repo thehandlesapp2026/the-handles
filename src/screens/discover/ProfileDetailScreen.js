@@ -17,12 +17,11 @@ import PollPromptCard from '../../components/dating/PollPromptCard';
 import VoicePromptCard from '../../components/dating/VoicePromptCard';
 import LikeComposerSheet from '../../components/dating/LikeComposerSheet';
 import LoadingSkeleton from '../../components/dating/LoadingSkeleton';
-import { IconChat, IconHeart } from '../../components/icons/SvgIcon';
+import { IconPremiumPlus, IconVerified } from '../../components/icons/SvgIcon';
 import { getDiscoverProfile, likeProfile } from '../../services/accountService';
 import { fetchMe } from '../../services/authService';
-import { startConversation } from '../../services/chatService';
-import { getMyProfile } from '../../services/profileService';
 import { ACCENT, INK, INK_MUTED } from '../../theme/brand';
+import { BrandFont } from '../../theme/fonts';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const PHOTO_H = Math.round((SCREEN_W - 32) * (5 / 4)); // Hinge 4:5
@@ -95,7 +94,6 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   const [profile, setProfile] = useState(route.params?.preview || null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [myAvatar, setMyAvatar] = useState(route.params?.myAvatar || null);
   const [errorText, setErrorText] = useState('');
   const [success, setSuccess] = useState({ visible: false, title: '', message: '' });
   const [floatHearts, setFloatHearts] = useState(false);
@@ -136,11 +134,6 @@ const ProfileDetailScreen = ({ navigation, route }) => {
 
   useEffect(() => {
     let mounted = true;
-    getMyProfile()
-      .then((mine) => {
-        if (mounted) setMyAvatar(mine?.photos?.[0] || null);
-      })
-      .catch(() => {});
     if (!userId) {
       setLoading(false);
       return undefined;
@@ -225,46 +218,8 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     }
   };
 
-  const onChat = async () => {
-    if (unverified) {
-      goVerification();
-      return;
-    }
-    if (!profile?.canChat) {
-      setErrorText('Both of you must like each other before you can chat.');
-      return;
-    }
-    setBusy(true);
-    try {
-      let conversationId = profile.conversationId;
-      if (!conversationId) {
-        const conversation = await startConversation(userId);
-        conversationId = conversation?.id || conversation?._id;
-      }
-      navigation.navigate('Matches', {
-        screen: 'Chat',
-        params: {
-          conversationId,
-          threadId: conversationId,
-          name: profile.name,
-          avatar: profile.photos?.[0],
-          otherAvatar: profile.photos?.[0],
-          myAvatar,
-        },
-      });
-    } catch (error) {
-      const code = error?.response?.data?.data?.code;
-      setErrorText(
-        code === 'MATCH_REQUIRED'
-          ? 'Both of you must like each other first.'
-          : error?.response?.data?.message || 'Try again.',
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const canLikeItems = !profile?.likedByMe;
+  const showPlus = Boolean(profile?.isPremium || profile?.isPopular);
 
   return (
     <InkScaffold title="" onBack={() => navigation.goBack()}>
@@ -287,13 +242,32 @@ const ProfileDetailScreen = ({ navigation, route }) => {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.headerBlock}>
-            <AppText style={styles.name}>
-              {profile?.name || 'Member'}
-              {profile?.age ? `, ${profile.age}` : ''}
-            </AppText>
+            <View style={styles.nameRow}>
+              <AppText style={styles.name}>
+                {profile?.name || 'Member'}
+              </AppText>
+              {profile?.faceVerified ? (
+                <View style={styles.badgeIcon} accessibilityLabel="Face verified">
+                  <IconVerified color={ACCENT} size={20} />
+                </View>
+              ) : null}
+              {showPlus ? (
+                <View
+                  style={styles.badgeIcon}
+                  accessibilityLabel={
+                    profile?.isPremium ? 'Premium member' : 'Popular profile'
+                  }
+                >
+                  <IconPremiumPlus color={ACCENT} size={20} />
+                </View>
+              ) : null}
+            </View>
             <View style={styles.metaRow}>
               {profile?.faceVerified ? (
                 <AppText style={styles.badge}>Face verified</AppText>
+              ) : null}
+              {profile?.isPremium ? (
+                <AppText style={styles.badge}>Premium</AppText>
               ) : null}
               <AppText style={styles.meta}>
                 {[profile?.active || 'Active recently', profile?.city].filter(Boolean).join(' · ')}
@@ -405,48 +379,6 @@ const ProfileDetailScreen = ({ navigation, route }) => {
 
       <FloatingHearts active={floatHearts} onDone={() => setFloatHearts(false)} />
 
-      <View style={styles.footer}>
-        {profile?.likedByMe ? (
-          <View style={[styles.actionBtn, styles.likedPill]}>
-            <IconHeart color="#FF2D55" size={22} filled />
-            <AppText style={styles.likedLabel}>Liked</AppText>
-          </View>
-        ) : (
-          <Pressable
-            disabled={busy}
-            onPress={() =>
-              openLike({
-                type: 'photo',
-                uri: profile?.photos?.[0],
-              })
-            }
-            style={({ pressed }) => [
-              styles.actionBtn,
-              styles.likeBtn,
-              { opacity: busy ? 0.9 : pressed ? 0.88 : 1 },
-            ]}
-          >
-            <IconHeart color="#FFFFFF" size={24} filled />
-            <AppText style={styles.likeLabel}>Like</AppText>
-          </Pressable>
-        )}
-        <Pressable
-          disabled={busy}
-          onPress={onChat}
-          style={({ pressed }) => [
-            styles.actionBtn,
-            styles.chatBtn,
-            !profile?.canChat && styles.chatBtnLocked,
-            { opacity: pressed ? 0.88 : 1 },
-          ]}
-        >
-          <IconChat color="#FFFFFF" size={22} />
-          <AppText style={styles.chatLabel}>
-            {profile?.canChat ? 'Chat' : 'Chat locked'}
-          </AppText>
-        </Pressable>
-      </View>
-
       {errorText ? (
         <AppText align="center" style={styles.error}>
           {errorText}
@@ -495,17 +427,27 @@ const styles = StyleSheet.create({
   pad: { paddingHorizontal: 16, paddingTop: 8 },
   content: {
     paddingHorizontal: 16,
-    paddingBottom: 120,
+    paddingBottom: 40,
   },
   headerBlock: {
     marginBottom: 16,
     paddingTop: 4,
   },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
   name: {
     fontSize: 32,
-    fontWeight: '700',
+    fontWeight: '600',
     color: INK,
-    letterSpacing: -0.5,
+    letterSpacing: -0.4,
+    fontFamily: BrandFont.uiBold,
+  },
+  badgeIcon: {
+    marginTop: 4,
   },
   metaRow: {
     marginTop: 8,
@@ -546,34 +488,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
-  footer: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    bottom: 18,
-    flexDirection: 'row',
-    gap: 10,
-  },
-  actionBtn: {
-    flex: 1,
-    height: 56,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 8,
-  },
-  likeBtn: {
-    backgroundColor: ACCENT,
-  },
-  likedPill: {
-    backgroundColor: '#F3F3F3',
-  },
-  likeLabel: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },
-  likedLabel: { color: INK, fontWeight: '700', fontSize: 16 },
-  chatBtn: { backgroundColor: ACCENT },
-  chatBtnLocked: { backgroundColor: '#9BB8BC' },
-  chatLabel: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },
   error: { color: '#E4574C', marginBottom: 8, paddingHorizontal: 16 },
 });
 

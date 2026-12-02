@@ -25,6 +25,11 @@ export const likeStatus = async () => {
   return data?.data;
 };
 
+export const listReceivedLikes = async () => {
+  const { data } = await apiClient.get('/likes/received');
+  return data?.data?.likes || [];
+};
+
 export const likeProfile = async (toUserId) => {
   const { data } = await apiClient.post('/likes', { toUserId });
   return data?.data;

@@ -1,145 +1,55 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
   Image,
-  PermissionsAndroid,
-  Platform,
   Pressable,
   StatusBar,
   StyleSheet,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WebView } from 'react-native-webview';
-import { launchCamera } from 'react-native-image-picker';
 import AppText from '../../components/AppText';
-import { IconBack } from '../../components/icons/SvgIcon';
+import { BrandFont } from '../../theme/fonts';
 import { skipFace, verifyFace } from '../../services/accountService';
 
-const TEAL = '#00ABBB';
 const INK = '#1C1C1C';
-const SCAN_MS = 4200;
-const guidePhoto = require('../../assets/face/face-verify-guide.jpg');
-
-const GUIDELINES = [
-  'Face the phone straight on — eyes visible.',
-  'Use good light; avoid strong backlight.',
-  'Remove sunglasses, masks, or hats that hide your face.',
-  'Hold still while the scan line runs.',
-];
-
-const cameraHtml = `<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-<style>
-  html, body { margin:0; padding:0; width:100%; height:100%; background:#111; overflow:hidden; }
-  video { width:100%; height:100%; object-fit:cover; transform: scaleX(-1); background:#111; }
-  .err { color:#fff; font: 14px/1.4 -apple-system,sans-serif; padding:24px; text-align:center; }
-</style>
-</head>
-<body>
-<video id="v" autoplay playsinline muted></video>
-<script>
-(function () {
-  function fail(msg) {
-    document.body.innerHTML = '<div class="err">' + (msg || 'Camera unavailable') + '</div>';
-    if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage('error:' + (msg || 'unavailable'));
-  }
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    fail('Camera not supported');
-    return;
-  }
-  navigator.mediaDevices.getUserMedia({
-    audio: false,
-    video: { facingMode: { ideal: 'user' }, width: { ideal: 720 }, height: { ideal: 720 } }
-  }).then(function (stream) {
-    var v = document.getElementById('v');
-    v.srcObject = stream;
-    v.play().catch(function () {});
-    if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage('ready');
-  }).catch(function (e) {
-    fail(e && e.message ? e.message : 'Permission denied');
-  });
-})();
-</script>
-</body>
-</html>`;
+const MUTED = '#5F5F5F';
+const BTN = '#4A4A4A';
+const SCREEN = '#F3F3F3';
+const SCAN_MS = 2800;
+const idealPhoto = require('../../assets/face/face-verify-guide.jpg');
 
 /**
- * 1) Guidelines + checkbox (no camera yet)
- * 2) Live front camera in the circle → scan → save (scanOnly)
+ * Hinge-style face verify — ready → scan → success/retry.
+ * No system camera / WebView camera — UI-only oval + scanOnly API.
  */
 const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
   const insets = useSafeAreaInsets();
-  const scanLine = useRef(new Animated.Value(0)).current;
-  const successRing = useRef(new Animated.Value(0)).current;
-  const successPop = useRef(new Animated.Value(0)).current;
+  const scanPulse = useRef(new Animated.Value(0)).current;
   const scanStarted = useRef(false);
-  const fallbackTried = useRef(false);
-
-  const [stage, setStage] = useState('guide'); // guide | preparing | scanning | success
-  const [agreed, setAgreed] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [errorText, setErrorText] = useState('');
-  const [cameraReady, setCameraReady] = useState(false);
-  const [useWebCamera, setUseWebCamera] = useState(true);
-  const [selfieUri, setSelfieUri] = useState(null);
-  const [webKey, setWebKey] = useState(0);
   const mustVerify = Boolean(required || onDone);
 
-  const requestCamera = useCallback(async () => {
-    if (Platform.OS !== 'android') return true;
-    const result = await PermissionsAndroid.request(
-      PermissionsAndroid.PERMISSIONS.CAMERA,
-      {
-        title: 'Camera access',
-        message: 'Handles needs the front camera to scan your face.',
-        buttonPositive: 'Allow',
-        buttonNegative: 'Deny',
-      },
-    );
-    return result === PermissionsAndroid.RESULTS.GRANTED;
-  }, []);
+  const [stage, setStage] = useState('ready'); // ready | scanning | retry | success
+  const [loading, setLoading] = useState(false);
+  const [errorText, setErrorText] = useState('');
 
-  const captureFallbackSelfie = useCallback(async () => {
-    if (fallbackTried.current) return null;
-    fallbackTried.current = true;
-    setUseWebCamera(false);
-    const allowed = await requestCamera();
-    if (!allowed) {
-      setErrorText('Camera permission is required to verify your face.');
-      return null;
+  const finish = useCallback(() => {
+    if (onDone) {
+      onDone();
+      return;
     }
-    return new Promise((resolve) => {
-      launchCamera(
-        {
-          mediaType: 'photo',
-          cameraType: 'front',
-          quality: 0.7,
-          maxWidth: 900,
-          maxHeight: 900,
-          includeBase64: false,
-          saveToPhotos: false,
-        },
-        (result) => {
-          if (result.didCancel || result.errorCode) {
-            setErrorText('Camera closed before we could scan. Try again.');
-            resolve(null);
-            return;
-          }
-          const uri = result.assets?.[0]?.uri || null;
-          if (uri) {
-            setSelfieUri(uri);
-            setCameraReady(true);
-          }
-          resolve(uri);
-        },
-      );
-    });
-  }, [requestCamera]);
+    navigation.goBack();
+  }, [navigation, onDone]);
+
+  const close = useCallback(() => {
+    if (mustVerify && stage !== 'success') {
+      setErrorText('Complete face verification to continue.');
+      return;
+    }
+    if (onSkip) onSkip();
+    else navigation.goBack();
+  }, [mustVerify, navigation, onSkip, stage]);
 
   const runScan = useCallback(async () => {
     if (scanStarted.current) return;
@@ -153,71 +63,45 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
       setStage('success');
     } catch (error) {
       scanStarted.current = false;
+      setStage('retry');
       setErrorText(
         error?.response?.data?.message ||
           error?.message ||
-          'Scan failed. Please try again.',
+          'Avoid glare or extreme lighting',
       );
+    } finally {
       setLoading(false);
-      return;
     }
-    setLoading(false);
   }, []);
 
-  const startScanFlow = useCallback(async () => {
-    if (!agreed) {
-      setErrorText('Tick the guidelines checkbox to continue.');
-      return;
-    }
-    setErrorText('');
-    setStage('preparing');
-    setCameraReady(false);
-    setSelfieUri(null);
-    setUseWebCamera(true);
+  const onReady = () => {
     scanStarted.current = false;
-    fallbackTried.current = false;
-    setWebKey((k) => k + 1);
+    runScan();
+  };
 
-    const allowed = await requestCamera();
-    if (!allowed) {
-      await captureFallbackSelfie();
-    }
-  }, [agreed, captureFallbackSelfie, requestCamera]);
-
-  // If live camera never ready, fall back to a front selfie.
-  useEffect(() => {
-    if (stage !== 'preparing' || cameraReady || selfieUri) return undefined;
-    const timer = setTimeout(() => {
-      if (!cameraReady && !selfieUri) {
-        captureFallbackSelfie();
-      }
-    }, 5000);
-    return () => clearTimeout(timer);
-  }, [cameraReady, captureFallbackSelfie, selfieUri, stage]);
-
-  useEffect(() => {
-    if (cameraReady && (stage === 'preparing' || stage === 'scanning') && !scanStarted.current) {
-      runScan();
-    }
-  }, [cameraReady, runScan, stage]);
+  const onTryAgain = () => {
+    scanStarted.current = false;
+    setErrorText('');
+    setStage('ready');
+  };
 
   useEffect(() => {
     if (stage !== 'scanning') {
-      scanLine.stopAnimation();
-      scanLine.setValue(0);
+      scanPulse.stopAnimation();
+      scanPulse.setValue(0);
       return undefined;
     }
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(scanLine, {
+        Animated.timing(scanPulse, {
           toValue: 1,
-          duration: 1100,
+          duration: 900,
           easing: Easing.inOut(Easing.quad),
           useNativeDriver: true,
         }),
-        Animated.timing(scanLine, {
+        Animated.timing(scanPulse, {
           toValue: 0,
-          duration: 1100,
+          duration: 900,
           easing: Easing.inOut(Easing.quad),
           useNativeDriver: true,
         }),
@@ -225,45 +109,16 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
     );
     loop.start();
     return () => loop.stop();
-  }, [scanLine, stage]);
+  }, [scanPulse, stage]);
 
   useEffect(() => {
     if (stage !== 'success') return undefined;
-    successRing.setValue(0);
-    successPop.setValue(0);
-    Animated.parallel([
-      Animated.timing(successRing, {
-        toValue: 1,
-        duration: 700,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.spring(successPop, {
-        toValue: 1,
-        friction: 5,
-        tension: 90,
-        useNativeDriver: true,
-      }),
-    ]).start();
-    return undefined;
-  }, [stage, successPop, successRing]);
-
-  const finish = useCallback(() => {
-    if (onDone) {
-      onDone();
-      return;
-    }
-    navigation.goBack();
-  }, [navigation, onDone]);
-
-  useEffect(() => {
-    if (stage !== 'success') return undefined;
-    const t = setTimeout(() => finish(), 2200);
+    const t = setTimeout(() => finish(), 1600);
     return () => clearTimeout(t);
   }, [finish, stage]);
 
   const skip = async () => {
-    if (required) {
+    if (mustVerify) {
       setErrorText('Complete the face scan before opening Home.');
       return;
     }
@@ -276,352 +131,349 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
     }
   };
 
-  const lineY = scanLine.interpolate({
-    inputRange: [0, 1],
-    outputRange: [24, 220],
-  });
-
-  const webSource = useMemo(() => ({ html: cameraHtml }), []);
-
-  if (stage === 'guide') {
-    return (
-      <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 18 }]}>
-        <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-        <View style={styles.topBar}>
-          {!mustVerify ? (
-            <Pressable onPress={() => navigation.goBack()} hitSlop={12} style={styles.side}>
-              <IconBack color={INK} size={22} />
-            </Pressable>
-          ) : (
-            <View style={styles.side} />
-          )}
-          <AppText style={styles.topTitle}>Face verification</AppText>
-          <View style={styles.side} />
-        </View>
-
-        <AppText align="center" style={styles.headline}>
-          How to show your face
-        </AppText>
-        <AppText align="center" style={styles.sub}>
-          Follow these tips, then agree to start the scan. Camera opens only after you continue.
-        </AppText>
-
-        <View style={styles.guidePreview}>
-          <Image source={guidePhoto} style={styles.guidePreviewImg} resizeMode="cover" />
-        </View>
-
-        <View style={styles.guideList}>
-          {GUIDELINES.map((line) => (
-            <View key={line} style={styles.guideRow}>
-              <View style={styles.bullet} />
-              <AppText style={styles.guideText}>{line}</AppText>
-            </View>
-          ))}
-        </View>
-
-        <Pressable
-          onPress={() => {
-            setAgreed((v) => !v);
-            setErrorText('');
-          }}
-          style={styles.checkRow}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: agreed }}
-        >
-          <View style={[styles.checkbox, agreed && styles.checkboxOn]}>
-            {agreed ? <AppText style={styles.checkMark}>✓</AppText> : null}
-          </View>
-          <AppText style={styles.checkLabel}>
-            I have read the guidelines and agree to face verification.
-          </AppText>
-        </Pressable>
-
-        {errorText ? (
-          <AppText align="center" style={styles.error}>
-            {errorText}
-          </AppText>
-        ) : null}
-
-        <Pressable
-          onPress={startScanFlow}
-          disabled={!agreed}
-          style={[styles.cta, agreed ? styles.ctaFilled : styles.ctaOutline]}
-        >
-          <AppText style={[styles.ctaText, agreed ? styles.ctaTextFilled : styles.ctaTextOutline]}>
-            Start face scan
-          </AppText>
-        </Pressable>
-
-        {!mustVerify ? (
-          <Pressable onPress={skip} style={styles.skip}>
-            <AppText style={styles.skipText}>Skip for now</AppText>
-          </Pressable>
-        ) : null}
-      </View>
-    );
-  }
+  const ovalGlow = {
+    opacity: scanPulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.85] }),
+  };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 18 }]}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+    <View style={[styles.root, { paddingTop: insets.top + 6, paddingBottom: insets.bottom + 16 }]}>
+      <StatusBar barStyle="dark-content" backgroundColor={SCREEN} />
+
       <View style={styles.topBar}>
-        {!mustVerify ? (
-          <Pressable
-            onPress={() => {
-              scanStarted.current = false;
-              setStage('guide');
-              setCameraReady(false);
-              setSelfieUri(null);
-            }}
-            hitSlop={12}
-            style={styles.side}
-          >
-            <IconBack color={INK} size={22} />
-          </Pressable>
-        ) : (
-          <View style={styles.side} />
-        )}
-        <AppText style={styles.topTitle}>Face verification</AppText>
         <View style={styles.side} />
-      </View>
-
-      <AppText align="center" style={styles.headline}>
-        {stage === 'success' ? 'You’re verified' : 'Scanning your face'}
-      </AppText>
-      <AppText align="center" style={styles.sub}>
-        {stage === 'success'
-          ? 'Your face verification is saved. Likes unlock next.'
-          : 'Hold still — your live camera feed is used for this scan.'}
-      </AppText>
-
-      <View style={styles.frame}>
-        {useWebCamera && !selfieUri ? (
-          <WebView
-            key={webKey}
-            source={webSource}
-            style={styles.camera}
-            originWhitelist={['*']}
-            mediaPlaybackRequiresUserAction={false}
-            allowsInlineMediaPlayback
-            javaScriptEnabled
-            domStorageEnabled
-            mediaCapturePermissionGrantType="grant"
-            allowsFullscreenVideo={false}
-            scrollEnabled={false}
-            bounces={false}
-            onMessage={(event) => {
-              const data = String(event?.nativeEvent?.data || '');
-              if (data === 'ready') {
-                setCameraReady(true);
-                return;
-              }
-              if (data.startsWith('error:')) {
-                captureFallbackSelfie();
-              }
-            }}
-          />
-        ) : selfieUri ? (
-          <Image source={{ uri: selfieUri }} style={styles.camera} resizeMode="cover" />
-        ) : (
-          <View style={styles.cameraPlaceholder}>
-            <AppText style={styles.placeholderText}>Starting camera…</AppText>
-          </View>
-        )}
-
-        {stage === 'scanning' ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.scanLine, { transform: [{ translateY: lineY }] }]}
-          />
-        ) : null}
-        {stage === 'success' ? (
-          <View style={styles.successWrap} pointerEvents="none">
-            <Animated.View
-              style={[
-                styles.successRing,
-                {
-                  opacity: successRing,
-                  transform: [
-                    {
-                      scale: successRing.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0.7, 1],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            />
-            <Animated.View style={{ transform: [{ scale: successPop }] }}>
-              <AppText style={styles.tick}>✓</AppText>
-            </Animated.View>
-          </View>
-        ) : null}
-      </View>
-
-      {errorText ? (
-        <AppText align="center" style={styles.error}>
-          {errorText}
-        </AppText>
-      ) : null}
-
-      {errorText ? (
-        <Pressable onPress={startScanFlow} style={styles.retryBtn}>
-          <AppText style={styles.retryText}>{loading ? 'Scanning…' : 'Retry scan'}</AppText>
+        <Pressable onPress={close} hitSlop={14} style={styles.closeBtn} accessibilityLabel="Close">
+          <AppText style={styles.closeX}>✕</AppText>
         </Pressable>
+      </View>
+
+      {stage === 'ready' ? (
+        <>
+          <AppText align="center" style={styles.title}>
+            Get ready to take a quick video
+          </AppText>
+
+          <View style={styles.ovalWrap}>
+            <View style={styles.oval}>
+              <View style={styles.ovalInner} />
+            </View>
+          </View>
+
+          <AppText align="center" style={styles.hint}>
+            {'Frame your face in the oval, press I’m ready\n& move closer'}
+          </AppText>
+
+          {errorText ? (
+            <AppText align="center" style={styles.error}>
+              {errorText}
+            </AppText>
+          ) : null}
+
+          <Pressable
+            onPress={onReady}
+            disabled={loading}
+            style={({ pressed }) => [styles.cta, { opacity: pressed || loading ? 0.85 : 1 }]}
+          >
+            <AppText style={styles.ctaText}>I’m ready</AppText>
+          </Pressable>
+        </>
       ) : null}
 
-      {!mustVerify ? (
+      {stage === 'scanning' ? (
+        <>
+          <View style={styles.ovalWrapTall}>
+            <View style={styles.ovalActive}>
+              <View style={styles.ovalFeed}>
+                <Animated.View style={[styles.scanGlow, ovalGlow]} />
+              </View>
+              <View style={styles.frameBadge}>
+                <AppText style={styles.frameBadgeText}>Frame your face</AppText>
+              </View>
+            </View>
+          </View>
+          <AppText align="center" style={styles.scanningHint}>
+            Hold still…
+          </AppText>
+        </>
+      ) : null}
+
+      {stage === 'retry' ? (
+        <>
+          <AppText align="center" style={styles.title}>
+            Let’s try that again
+          </AppText>
+
+          <View style={styles.compareRow}>
+            <View style={styles.compareCol}>
+              <View style={[styles.compareFrame, styles.compareBad]}>
+                <View style={styles.glare} />
+              </View>
+              <AppText align="center" style={styles.compareLabel}>
+                Your video
+              </AppText>
+            </View>
+            <View style={styles.compareCol}>
+              <View style={styles.compareFrame}>
+                <Image source={idealPhoto} style={styles.compareImg} resizeMode="cover" />
+                <View style={styles.idealOval} pointerEvents="none" />
+              </View>
+              <AppText align="center" style={styles.compareLabel}>
+                Ideal video
+              </AppText>
+            </View>
+          </View>
+
+          <AppText align="center" style={styles.retryHint}>
+            {errorText || 'Avoid glare or extreme lighting'}
+          </AppText>
+
+          <Pressable
+            onPress={onTryAgain}
+            style={({ pressed }) => [styles.cta, { opacity: pressed ? 0.85 : 1 }]}
+          >
+            <AppText style={styles.ctaText}>Try again</AppText>
+          </Pressable>
+        </>
+      ) : null}
+
+      {stage === 'success' ? (
+        <View style={styles.successWrap}>
+          <View style={styles.successRing}>
+            <AppText style={styles.successCheck}>✓</AppText>
+          </View>
+          <AppText align="center" style={styles.title}>
+            You’re verified
+          </AppText>
+          <AppText align="center" style={styles.hint}>
+            Face check complete. Taking you in…
+          </AppText>
+        </View>
+      ) : null}
+
+      {!mustVerify && stage === 'ready' ? (
         <Pressable onPress={skip} style={styles.skip}>
           <AppText style={styles.skipText}>Skip for now</AppText>
         </Pressable>
-      ) : null}
+      ) : (
+        <View style={styles.skipSpacer} />
+      )}
+
+      <AppText align="center" style={styles.brand}>
+        Handles
+      </AppText>
     </View>
   );
 };
 
+const OVAL_W = 260;
+const OVAL_H = 340;
+
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FFFFFF', paddingHorizontal: 24 },
+  root: {
+    flex: 1,
+    backgroundColor: SCREEN,
+    paddingHorizontal: 28,
+  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 44,
+    justifyContent: 'flex-end',
+    minHeight: 36,
+    marginBottom: 8,
   },
-  side: { width: 40, height: 40, justifyContent: 'center' },
-  topTitle: { color: INK, fontSize: 16, fontWeight: '600' },
-  headline: {
-    marginTop: 18,
-    fontSize: 28,
-    fontWeight: '700',
+  side: { width: 40 },
+  closeBtn: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeX: {
+    color: MUTED,
+    fontSize: 18,
+    fontWeight: '500',
+  },
+  title: {
     color: INK,
-    letterSpacing: -0.4,
-  },
-  sub: {
-    marginTop: 8,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '600',
+    fontFamily: BrandFont.ui,
     marginBottom: 18,
-    fontSize: 14,
-    lineHeight: 20,
-    color: '#5F5F5F',
+    paddingHorizontal: 12,
   },
-  guidePreview: {
-    alignSelf: 'center',
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: TEAL,
-    marginBottom: 18,
-  },
-  guidePreviewImg: { width: '100%', height: '100%' },
-  guideList: { gap: 12, marginBottom: 20 },
-  guideRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  bullet: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: TEAL,
-    marginTop: 6,
-  },
-  guideText: { flex: 1, color: INK, fontSize: 15, lineHeight: 22 },
-  checkRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    marginBottom: 16,
-  },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: '#C7C7C7',
+  ovalWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-    marginTop: 2,
+    marginTop: 12,
+    marginBottom: 22,
   },
-  checkboxOn: {
-    borderColor: TEAL,
-    backgroundColor: TEAL,
-  },
-  checkMark: { color: '#FFFFFF', fontSize: 14, fontWeight: '700', lineHeight: 16 },
-  checkLabel: { flex: 1, color: INK, fontSize: 14, lineHeight: 20, fontWeight: '500' },
-  cta: {
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 8,
-  },
-  ctaFilled: { backgroundColor: INK },
-  ctaOutline: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2,
-    borderColor: '#C7C7C7',
-  },
-  ctaText: { fontSize: 17, fontWeight: '700' },
-  ctaTextFilled: { color: '#FFFFFF' },
-  ctaTextOutline: { color: '#8A8A8A' },
-  frame: {
-    alignSelf: 'center',
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    overflow: 'hidden',
-    borderWidth: 3,
-    borderColor: TEAL,
-    backgroundColor: '#111111',
-  },
-  camera: { width: '100%', height: '100%', backgroundColor: '#111' },
-  cameraPlaceholder: {
+  ovalWrapTall: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  oval: {
+    width: OVAL_W,
+    height: OVAL_H,
+    borderRadius: OVAL_W,
+    borderWidth: 2,
+    borderColor: '#6E6E6E',
+    overflow: 'hidden',
+    backgroundColor: '#2A2A2A',
+  },
+  ovalInner: {
+    flex: 1,
+    backgroundColor: '#1C1C1C',
+    opacity: 0.55,
+  },
+  ovalActive: {
+    width: OVAL_W + 20,
+    height: OVAL_H + 40,
+    borderRadius: (OVAL_W + 20) / 1.1,
+    borderWidth: 2,
+    borderColor: '#5A5A5A',
+    overflow: 'hidden',
     backgroundColor: '#1A1A1A',
+    alignItems: 'center',
   },
-  placeholderText: { color: 'rgba(255,255,255,0.7)', fontSize: 13 },
-  scanLine: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: TEAL,
-    shadowColor: TEAL,
-    shadowOpacity: 0.8,
-    shadowRadius: 8,
-  },
-  successWrap: {
+  ovalFeed: {
     ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#222',
+  },
+  scanGlow: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: '28%',
+    height: 90,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  frameBadge: {
+    marginTop: 28,
+    backgroundColor: INK,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 4,
+    zIndex: 2,
+  },
+  frameBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  hint: {
+    color: MUTED,
+    fontSize: 15,
+    lineHeight: 21,
+    marginBottom: 22,
+  },
+  scanningHint: {
+    color: MUTED,
+    fontSize: 15,
+    marginBottom: 24,
+  },
+  cta: {
+    alignSelf: 'center',
+    minWidth: 220,
+    height: 52,
+    borderRadius: 28,
+    backgroundColor: BTN,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0,171,187,0.28)',
+    paddingHorizontal: 28,
+    marginTop: 8,
+  },
+  ctaText: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '600',
+    fontFamily: BrandFont.ui,
+  },
+  compareRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 16,
+    marginTop: 12,
+    marginBottom: 18,
+  },
+  compareCol: { width: 132, alignItems: 'center' },
+  compareFrame: {
+    width: 132,
+    height: 176,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: '#2A2A2A',
+  },
+  compareBad: {
+    backgroundColor: '#5A5A5A',
+  },
+  glare: {
+    position: 'absolute',
+    top: -20,
+    left: -10,
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    backgroundColor: 'rgba(255,255,255,0.55)',
+  },
+  compareImg: { width: '100%', height: '100%' },
+  idealOval: {
+    position: 'absolute',
+    alignSelf: 'center',
+    top: 18,
+    width: 88,
+    height: 120,
+    borderRadius: 60,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.85)',
+  },
+  compareLabel: {
+    marginTop: 8,
+    color: MUTED,
+    fontSize: 13,
+  },
+  retryHint: {
+    color: INK,
+    fontSize: 16,
+    fontWeight: '500',
+    marginBottom: 20,
+  },
+  successWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
   },
   successRing: {
-    position: 'absolute',
     width: 88,
     height: 88,
     borderRadius: 44,
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-  },
-  tick: { color: '#FFFFFF', fontSize: 48, fontWeight: '700' },
-  error: { marginTop: 16, color: '#D64545', fontSize: 13, lineHeight: 18 },
-  retryBtn: {
-    marginTop: 14,
-    alignSelf: 'center',
-    paddingHorizontal: 22,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: TEAL,
+    backgroundColor: '#00ABBB',
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 8,
   },
-  retryText: { color: '#FFFFFF', fontWeight: '700' },
-  skip: { marginTop: 'auto', alignItems: 'center', paddingVertical: 12 },
-  skipText: { color: '#8A8A8A', fontSize: 14, fontWeight: '500' },
+  successCheck: { color: '#FFFFFF', fontSize: 40, fontWeight: '700' },
+  error: {
+    color: '#C0392B',
+    fontSize: 13,
+    marginBottom: 10,
+  },
+  skip: {
+    marginTop: 16,
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  skipSpacer: { height: 24 },
+  skipText: { color: MUTED, fontSize: 14 },
+  brand: {
+    marginTop: 'auto',
+    paddingTop: 18,
+    color: INK,
+    fontSize: 22,
+    fontFamily: BrandFont.quote,
+    fontWeight: '500',
+  },
 });
 
 export default FaceVerifyScreen;

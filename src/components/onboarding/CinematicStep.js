@@ -160,6 +160,8 @@ const CinematicStep = ({
   gridColumns = 2,
   selectedGrid,
   onSelectGrid,
+  preferNotLabel,
+  onPreferNot,
   cityMode = false,
   dateValue,
   onChangeDate,
@@ -518,19 +520,38 @@ const CinematicStep = ({
             {dateValue !== undefined ? (
               <BirthdayPicker value={dateValue} onChange={onChangeDate} />
             ) : gridOptions ? (
-              <SelectionGrid
-                options={cityMode ? filteredCities || [] : gridOptions}
-                selected={selectedGrid}
-                multi={gridMulti}
-                columns={gridColumns}
-                onSelect={(option) => {
-                  if (cityMode) {
-                    setCityQuery(option.label);
-                    setLocNote('');
-                  }
-                  onSelectGrid?.(option);
-                }}
-              />
+              <View>
+                <SelectionGrid
+                  options={cityMode ? filteredCities || [] : gridOptions}
+                  selected={selectedGrid}
+                  multi={gridMulti}
+                  columns={gridColumns}
+                  onSelect={(option) => {
+                    if (cityMode) {
+                      setCityQuery(option.label);
+                      setLocNote('');
+                    }
+                    onSelectGrid?.(option);
+                  }}
+                />
+                {preferNotLabel ? (
+                  <Pressable
+                    onPress={onPreferNot}
+                    style={styles.preferNotBtn}
+                    hitSlop={8}
+                  >
+                    <AppText
+                      align="center"
+                      style={[
+                        styles.preferNotText,
+                        selectedGrid === preferNotLabel && styles.preferNotTextActive,
+                      ]}
+                    >
+                      {preferNotLabel}
+                    </AppText>
+                  </Pressable>
+                ) : null}
+              </View>
             ) : choices && multiSelect ? (
               <View style={styles.chips}>
                 {[
@@ -812,6 +833,25 @@ const styles = StyleSheet.create({
   },
   body: { flex: 1 },
   scrollBody: { flexGrow: 1, paddingBottom: 20, paddingTop: 28 },
+  preferNotBtn: {
+    marginTop: 18,
+    marginBottom: 8,
+    alignSelf: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  preferNotText: {
+    color: '#5F5F5F',
+    fontSize: 16,
+    lineHeight: 20,
+    fontFamily: BrandFont.uiRegular,
+    fontWeight: '400',
+  },
+  preferNotTextActive: {
+    color: TEAL,
+    fontFamily: BrandFont.ui,
+    fontWeight: '600',
+  },
   title: {
     letterSpacing: -0.4,
     marginBottom: 28,

@@ -114,6 +114,19 @@ export const IconVerified = ({ color = '#00ABBB', size = 18 }) => (
   </Svg>
 );
 
+/** Premium / high-likes badge — circle with plus. */
+export const IconPremiumPlus = ({ color = '#00ABBB', size = 18 }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Circle cx="12" cy="12" r="10" fill={color} />
+    <Path
+      d="M12 7.5v9M7.5 12h9"
+      stroke="#F9FEFF"
+      strokeWidth={2}
+      strokeLinecap="round"
+    />
+  </Svg>
+);
+
 /** Handles H mark for Discover tab (not the old “Pa” monogram). */
 export const IconDiscoverMark = ({ color = '#00ABBB', size = 26 }) => (
   <Svg width={size} height={size} viewBox="0 0 56 60" fill="none">

@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SvgXml } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Stop, Rect, Path, SvgXml } from 'react-native-svg';
 import AppText from '../../components/AppText';
 import SuccessMoment from '../../components/SuccessMoment';
 import FloatingHearts from '../../components/FloatingHearts';
@@ -21,6 +21,8 @@ import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import {
   IconEmail,
   IconHeart,
+  IconPremiumPlus,
+  IconVerified,
 } from '../../components/icons/SvgIcon';
 import { BrandFont } from '../../theme/fonts';
 import {
@@ -35,24 +37,66 @@ import { fetchMe } from '../../services/authService';
 import { ACCENT, INK } from '../../theme/brand';
 
 const HEART_RED = '#FF2D55';
-/** Teal identity strip height inside the photo card (Figma). */
-const INFO_H = 64;
-const SEG_H = 14;
-const HINT_H = 40;
-/** Space between photo bottom and FABs so they sit above the info strip. */
-const FAB_CLEARANCE = INFO_H + 16;
+/** Figma card width baseline; height fills ~90% of the Discover stage. */
+const FIGMA_CARD_W = 372;
+/** Figma Rectangle 2558 — teal info tab height 61. */
+const INFO_H = 61;
+const FIGMA_FAB_BOTTOM = 18;
+const SEG_H = 12;
+const HINT_H = 28;
+
+const PhotoShade = () => (
+  <Svg
+    pointerEvents="none"
+    style={StyleSheet.absoluteFill}
+    width="100%"
+    height="100%"
+    preserveAspectRatio="none"
+  >
+    <Defs>
+      <LinearGradient id="shadeSoft" x1="0" y1="0" x2="0" y2="1">
+        <Stop offset="0.54" stopColor="rgb(68,68,68)" stopOpacity="0" />
+        <Stop offset="1" stopColor="rgb(43,43,43)" stopOpacity="0.78" />
+      </LinearGradient>
+      <LinearGradient id="shadeHard" x1="0" y1="0" x2="0" y2="1">
+        <Stop offset="0.67" stopColor="rgb(68,68,68)" stopOpacity="0" />
+        <Stop offset="1" stopColor="#000000" stopOpacity="1" />
+      </LinearGradient>
+    </Defs>
+    <Rect x="0" y="0" width="100%" height="100%" fill="url(#shadeSoft)" />
+    <Rect x="0" y="0" width="100%" height="100%" fill="url(#shadeHard)" opacity="0.55" />
+  </Svg>
+);
+
+const HintChevron = () => (
+  <Svg width={14} height={10} viewBox="0 0 14 10">
+    <Path
+      d="M1 1.5 L7 7.5 L13 1.5"
+      stroke="#B4B4B4"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      fill="none"
+    />
+  </Svg>
+);
 
 const DiscoverScreen = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
-  const { width: SCREEN_W } = useWindowDimensions();
+  const { width: SCREEN_W, height: SCREEN_H } = useWindowDimensions();
   const fromSplash = Boolean(route?.params?.fromSplash);
-  // Figma card ~372 on 430-wide frame.
-  const cardW = Math.min(SCREEN_W - 58, Math.round(SCREEN_W * 0.865));
+  // Wide card; photo height eats most of the stage (~90%).
+  const cardW = Math.min(SCREEN_W - 40, Math.round(SCREEN_W * 0.9));
+  const scale = cardW / FIGMA_CARD_W;
   const [stageH, setStageH] = useState(0);
-  // Photo card fills stage; info strip is inside the card. Hint sits below.
+  const infoH = INFO_H;
+  const fabBottom = Math.round(FIGMA_FAB_BOTTOM * scale);
+  const reserved = SEG_H + infoH + HINT_H + 4;
   const cardH = Math.max(
-    360,
-    stageH > 0 ? stageH - SEG_H - HINT_H - 8 : SCREEN_W * 1.2,
+    380,
+    stageH > 0
+      ? Math.round(Math.max(stageH - reserved, stageH * 0.9 - infoH))
+      : Math.round(SCREEN_H * 0.72),
   );
   const [profiles, setProfiles] = useState([]);
   const [filters, setFilters] = useState(null);
@@ -385,7 +429,9 @@ const DiscoverScreen = ({ navigation, route }) => {
           },
         ]}
       >
-        <HandlesLockup size="header" />
+        <View style={styles.headerLeft}>
+          <HandlesLockup size="header" />
+        </View>
         <View style={styles.headerCenter} pointerEvents="box-none">
           <AppText style={styles.headerTitle}>Discover</AppText>
           <AppText style={styles.headerCity}>
@@ -460,82 +506,85 @@ const DiscoverScreen = ({ navigation, route }) => {
             ))}
           </View>
 
-          <Animated.View style={{ opacity: cardOpacity, width: cardW }}>
-            <Pressable
-              style={[styles.card, { width: cardW, height: cardH }]}
-              onPress={onCardPress}
-            >
-              {activePhoto ? (
-                <Image source={{ uri: activePhoto }} style={styles.photo} resizeMode="cover" />
-              ) : (
-                <View style={[styles.photo, styles.photoEmpty]}>
-                  <AppText style={styles.photoEmptyText}>No photo yet</AppText>
-                </View>
-              )}
-              <FloatingHearts active={burst === 'like'} />
-
-              {burst === 'reject' ? (
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    styles.burst,
-                    { opacity: burstOpacity, transform: [{ scale: burstScale }] },
-                  ]}
-                >
-                  <View style={styles.rejectBurst}>
-                    <AppText style={styles.rejectX}>✕</AppText>
+          {/* One Figma stack: photo → teal strip flush → hint */}
+          <Animated.View style={{ opacity: cardOpacity, width: cardW, alignItems: 'center' }}>
+            <View style={[styles.cardStack, { width: cardW }]}>
+              <Pressable
+                style={[styles.card, { width: cardW, height: cardH }]}
+                onPress={onCardPress}
+              >
+                {activePhoto ? (
+                  <Image source={{ uri: activePhoto }} style={styles.photo} resizeMode="cover" />
+                ) : (
+                  <View style={[styles.photo, styles.photoEmpty]}>
+                    <AppText style={styles.photoEmptyText}>No photo yet</AppText>
                   </View>
-                </Animated.View>
-              ) : null}
+                )}
+                {activePhoto ? <PhotoShade /> : null}
+                <FloatingHearts active={burst === 'like'} />
 
-              {canUndo ? (
-                <Pressable
-                  style={styles.undoOnCard}
-                  onPress={undoLast}
-                  accessibilityLabel="Undo last pass"
-                >
-                  <AppText style={styles.undoGlyph}>↩</AppText>
-                </Pressable>
-              ) : null}
+                {burst === 'reject' ? (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.burst,
+                      { opacity: burstOpacity, transform: [{ scale: burstScale }] },
+                    ]}
+                  >
+                    <View style={styles.rejectBurst}>
+                      <AppText style={styles.rejectX}>✕</AppText>
+                    </View>
+                  </Animated.View>
+                ) : null}
 
-              {/* Figma: pass · like · open profile — above the teal strip */}
-              <View style={[styles.actions, { bottom: FAB_CLEARANCE }]}>
-                <Pressable
-                  style={sending ? styles.fabDisabled : null}
-                  onPress={reject}
-                  disabled={sending}
-                  accessibilityLabel="Pass"
-                >
-                  <SvgXml xml={DISCOVER_CROSS} width={60} height={60} />
-                </Pressable>
-                <Pressable
-                  onPress={sendLike}
-                  disabled={sending}
-                  style={({ pressed }) => [
-                    styles.likeFab,
-                    likedFlash && styles.likeFabLiked,
-                    { opacity: pressed || sending ? 0.85 : 1 },
-                  ]}
-                  accessibilityLabel="Like"
-                >
-                  <IconHeart
-                    color={likedFlash ? HEART_RED : '#FFFFFF'}
-                    size={34}
-                    filled
-                  />
-                </Pressable>
-                <Pressable
-                  style={sending ? styles.fabDisabled : null}
-                  onPress={() => openProfile()}
-                  disabled={sending}
-                  accessibilityLabel="Open profile"
-                >
-                  <SvgXml xml={DISCOVER_BOOKMARK} width={60} height={60} />
-                </Pressable>
-              </View>
+                {canUndo ? (
+                  <Pressable
+                    style={styles.undoOnCard}
+                    onPress={undoLast}
+                    accessibilityLabel="Undo last pass"
+                  >
+                    <AppText style={styles.undoGlyph}>↩</AppText>
+                  </Pressable>
+                ) : null}
 
-              {/* Teal identity strip lives inside the card (Figma), not crushed under it */}
-              <View style={styles.infoBar} pointerEvents="none">
+                <View style={[styles.actions, { bottom: fabBottom }]}>
+                  <Pressable
+                    style={sending ? styles.fabDisabled : null}
+                    onPress={reject}
+                    disabled={sending}
+                    accessibilityLabel="Pass"
+                  >
+                    <SvgXml xml={DISCOVER_CROSS} width={60} height={60} />
+                  </Pressable>
+                  <Pressable
+                    onPress={sendLike}
+                    disabled={sending}
+                    style={({ pressed }) => [
+                      styles.likeFab,
+                      likedFlash && styles.likeFabLiked,
+                      { opacity: pressed || sending ? 0.85 : 1 },
+                    ]}
+                    accessibilityLabel="Like"
+                  >
+                    <IconHeart
+                      color={likedFlash ? HEART_RED : '#FFFFFF'}
+                      size={34}
+                      filled
+                    />
+                  </Pressable>
+                  <Pressable
+                    style={sending ? styles.fabDisabled : null}
+                    onPress={() => openProfile()}
+                    disabled={sending}
+                    accessibilityLabel="Open profile"
+                  >
+                    <SvgXml xml={DISCOVER_BOOKMARK} width={60} height={60} />
+                  </Pressable>
+                </View>
+              </Pressable>
+
+              {/* Compact teal strip — tight under photo so card can own the screen */}
+              <View style={[styles.infoBar, { width: cardW, height: infoH }]}>
                 <View style={styles.distance}>
                   <SvgXml xml={DISCOVER_PIN} width={10} height={12} />
                   <AppText style={styles.distanceText}>
@@ -543,10 +592,28 @@ const DiscoverScreen = ({ navigation, route }) => {
                   </AppText>
                 </View>
                 <View style={styles.nameCol}>
-                  <AppText style={styles.name} numberOfLines={1}>
-                    {profile?.name || 'Member'}
-                    {profile?.age ? `, ${profile.age}` : ''}
-                  </AppText>
+                  <View style={styles.nameRow}>
+                    <AppText
+                      style={[
+                        styles.name,
+                        {
+                          fontSize: Math.round(29 * Math.min(scale, 1.05)),
+                          lineHeight: Math.round(36 * Math.min(scale, 1.05)),
+                        },
+                      ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.7}
+                    >
+                      {profile?.name || 'Member'}
+                    </AppText>
+                    {profile?.faceVerified ? (
+                      <IconVerified color="#FFFFFF" size={16} />
+                    ) : null}
+                    {profile?.isPremium || profile?.isPopular ? (
+                      <IconPremiumPlus color="#FFFFFF" size={16} />
+                    ) : null}
+                  </View>
                 </View>
                 <View style={styles.metaDivider} />
                 <View style={styles.metaCol}>
@@ -558,33 +625,30 @@ const DiscoverScreen = ({ navigation, route }) => {
                   </AppText>
                 </View>
               </View>
+            </View>
+
+            <Pressable
+              onPress={() => openProfile()}
+              style={styles.detailHint}
+              accessibilityLabel="Open profile details"
+            >
+              <Animated.View
+                style={{
+                  transform: [
+                    {
+                      translateY: scrollHint.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, 4],
+                      }),
+                    },
+                  ],
+                }}
+              >
+                <HintChevron />
+              </Animated.View>
+              <AppText style={styles.hint}>Swipe or click for details</AppText>
             </Pressable>
           </Animated.View>
-
-          <Pressable
-            onPress={() => openProfile()}
-            style={styles.detailHint}
-            accessibilityLabel="Open profile details"
-          >
-            <Animated.View
-              style={{
-                transform: [
-                  {
-                    translateY: scrollHint.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0, 5],
-                    }),
-                  },
-                ],
-              }}
-            >
-              <View style={styles.hintChevron}>
-                <View style={styles.hintChevronLine} />
-                <View style={[styles.hintChevronLine, styles.hintChevronLineLower]} />
-              </View>
-            </Animated.View>
-            <AppText style={styles.hint}>Swipe or click for details</AppText>
-          </Pressable>
         </View>
       )}
 
@@ -643,16 +707,29 @@ const styles = StyleSheet.create({
     minHeight: 44,
     marginBottom: 4,
   },
+  headerLeft: {
+    zIndex: 2,
+    minWidth: 96,
+    alignItems: 'flex-start',
+  },
   headerCenter: {
     position: 'absolute',
     left: 0,
     right: 0,
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 1,
   },
   headerTitle: { color: INK, fontSize: 20, fontWeight: '500' },
   headerCity: { color: '#9B9B9B', fontSize: 12, fontWeight: '300', marginTop: 1 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },
+  headerRight: {
+    zIndex: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+    minWidth: 96,
+  },
   verifyIconBtn: {
     width: 40,
     height: 40,
@@ -785,13 +862,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-start',
     paddingHorizontal: 0,
-    paddingBottom: 6,
+    paddingBottom: 2,
+  },
+  cardStack: {
+    alignItems: 'center',
+    width: '100%',
   },
   card: {
     borderRadius: 20,
     overflow: 'hidden',
     backgroundColor: '#D9D9D9',
-    borderWidth: 5,
+    borderWidth: 4,
     borderColor: '#FFFFFF',
     elevation: 8,
     shadowColor: '#000',
@@ -800,7 +881,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 4, height: 4 },
   },
   photo: { width: '100%', height: '100%' },
-  photoEmpty: { backgroundColor: '#C8C8C8', alignItems: 'center', justifyContent: 'center' },
+  photoEmpty: { backgroundColor: '#D9D9D9', alignItems: 'center', justifyContent: 'center' },
   photoEmptyText: { color: '#666', fontWeight: '600' },
   burst: {
     ...StyleSheet.absoluteFillObject,
@@ -828,9 +909,9 @@ const styles = StyleSheet.create({
   },
   fabDisabled: { opacity: 0.7 },
   likeFab: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     backgroundColor: ACCENT,
     alignItems: 'center',
     justifyContent: 'center',
@@ -845,46 +926,27 @@ const styles = StyleSheet.create({
     shadowColor: HEART_RED,
   },
   detailHint: {
-    minHeight: HINT_H,
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    paddingTop: 6,
-    gap: 2,
-  },
-  hintChevron: {
-    width: 18,
-    height: 12,
+    height: HINT_H,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  hintChevronLine: {
-    width: 10,
-    height: 10,
-    borderBottomWidth: 2,
-    borderRightWidth: 2,
-    borderColor: '#B4B4B4',
-    transform: [{ rotate: '45deg' }],
-    marginTop: -6,
-  },
-  hintChevronLineLower: {
-    marginTop: -8,
-    opacity: 0.55,
+    gap: 2,
   },
   infoBar: {
-    position: 'absolute',
-    left: 8,
-    right: 8,
-    bottom: 8,
-    height: INFO_H,
+    marginTop: 6,
     borderRadius: 15,
-    backgroundColor: 'rgba(0,171,187,0.82)',
+    backgroundColor: 'rgba(0,171,187,0.8)',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     gap: 8,
-    zIndex: 4,
   },
-  nameCol: { flexShrink: 1, maxWidth: '42%', minWidth: 0 },
+  nameCol: { flexShrink: 1, maxWidth: '46%', minWidth: 0 },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minWidth: 0,
+  },
   distance: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -893,27 +955,27 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     paddingHorizontal: 6,
     height: 24,
-    opacity: 0.55,
+    opacity: 0.5,
   },
   distanceText: { color: '#424964', fontSize: 10, fontWeight: '500' },
   name: {
     color: '#FFFFFF',
-    fontSize: 22,
-    lineHeight: 26,
+    fontSize: 29,
+    lineHeight: 36,
     fontWeight: '600',
-    fontFamily: BrandFont.quote,
+    fontFamily: BrandFont.uiBold,
   },
   metaDivider: {
     width: 2,
-    height: 28,
+    height: 31,
     borderRadius: 20,
     backgroundColor: 'rgba(255,255,255,0.3)',
   },
   metaCol: { flex: 1, minWidth: 0 },
-  pronouns: { color: 'rgba(255,255,255,0.55)', fontSize: 10, fontWeight: '600' },
+  pronouns: { color: 'rgba(255,255,255,0.4)', fontSize: 10, fontWeight: '600' },
   job: {
     color: '#FFFFFF',
-    fontSize: 13,
+    fontSize: 14,
     marginTop: 2,
     fontFamily: BrandFont.quote,
     fontWeight: '400',
@@ -921,9 +983,9 @@ const styles = StyleSheet.create({
   hint: {
     color: '#B4B4B4',
     fontSize: 10,
+    lineHeight: 12,
     fontWeight: '600',
     textAlign: 'center',
-    marginTop: 2,
   },
 });
 

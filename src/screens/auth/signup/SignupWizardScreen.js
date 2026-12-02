@@ -19,13 +19,16 @@ import {
   INTEREST_OPTIONS,
   LANGUAGE_OPTIONS,
   MEET_OPTIONS,
+  RELIGION_OPTIONS,
 } from '../../../data/onboardingOptions';
 import { DEFAULT_COUNTRY } from '../../../constants/countryDialCodes';
 import { useKeyboardHeight } from '../../../hooks/useKeyboardHeight';
 
+const PREFERENCE_CHOICES = ['Yes', 'Sometimes', 'No', 'Prefer not to say'];
+const RELIGION_GRID = RELIGION_OPTIONS.filter((row) => row.id !== 'Prefer not to say');
+
 /**
- * Onboarding steps — email / drinking / smoking / religion moved to Edit Profile.
- * Phone is collected first; password second.
+ * Onboarding steps — phone first, then profile. Drink / smoke / religion match Figma.
  */
 const STEPS = [
   {
@@ -129,6 +132,28 @@ const STEPS = [
     type: 'grid-multi',
     options: LANGUAGE_OPTIONS,
     columns: 3,
+  },
+  {
+    key: 'drinking',
+    title: 'Do you drink?',
+    type: 'choice',
+    choices: PREFERENCE_CHOICES,
+  },
+  {
+    key: 'smoking',
+    title: 'Do you smoke?',
+    type: 'choice',
+    choices: PREFERENCE_CHOICES,
+  },
+  {
+    key: 'religion',
+    title: 'Any religious belief?',
+    subtitle: 'Optional - tap the symbol that fits you',
+    type: 'grid',
+    options: RELIGION_GRID,
+    columns: 2,
+    skippable: true,
+    preferNotLabel: 'Prefer not to say',
   },
   {
     key: 'interests',
@@ -267,6 +292,9 @@ const SignupWizardScreen = ({ navigation, route }) => {
     education: '',
     occupation: '',
     languages: [],
+    drinking: '',
+    smoking: '',
+    religion: '',
     interests: [],
     bio: '',
     photos: [null, null, null, null],
@@ -347,6 +375,9 @@ const SignupWizardScreen = ({ navigation, route }) => {
         education: nextDraft.education,
         occupation: nextDraft.occupation,
         languages: nextDraft.languages,
+        drinking: nextDraft.drinking,
+        smoking: nextDraft.smoking,
+        religion: nextDraft.religion,
         interests: nextDraft.interests,
         bio: nextDraft.bio,
         photos: (nextDraft.photos || []).filter(Boolean),
@@ -783,6 +814,12 @@ const SignupWizardScreen = ({ navigation, route }) => {
             : undefined
         }
         onSelectGrid={onSelectGrid}
+        preferNotLabel={step.preferNotLabel}
+        onPreferNot={
+          step.preferNotLabel
+            ? () => setField(step.key, step.preferNotLabel)
+            : undefined
+        }
         dateValue={step.type === 'date' ? draft.birthday || '1998-01-15' : undefined}
         onChangeDate={(value) => setField('birthday', value)}
         canContinue={canContinue}
