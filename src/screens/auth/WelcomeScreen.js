@@ -181,36 +181,7 @@ const WelcomeScreen = ({ navigation, route }) => {
     <View style={styles.root}>
       <StatusBar barStyle="dark-content" backgroundColor={LIGHT} />
 
-      {/* Soft corner ellipses (58/59) */}
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.softEllipse,
-          {
-            width: 346 * sx,
-            height: 367 * sx,
-            borderRadius: 200 * sx,
-            left: 238 * sx,
-            top: -169 * sy,
-            opacity: softBlob,
-          },
-        ]}
-      />
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.softEllipse,
-          {
-            width: 346 * sx,
-            height: 367 * sx,
-            borderRadius: 200 * sx,
-            left: -92 * sx,
-            top: 832 * sy,
-            opacity: softBlob,
-          },
-        ]}
-      />
-
+      {/* Blue blob shapes only — no top-right / bottom-left circles */}
       <Animated.View pointerEvents="none" style={[styles.blobTop, { opacity: softBlob }]}>
         <SvgXml xml={BLOB_5} width={360} height={250} />
       </Animated.View>
@@ -353,10 +324,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: LIGHT,
     overflow: 'hidden',
-  },
-  softEllipse: {
-    position: 'absolute',
-    backgroundColor: 'rgba(0,171,187,0.2)',
   },
   blobTop: {
     position: 'absolute',
