@@ -56,8 +56,8 @@ const STEPS = [
   },
   {
     key: 'birthday',
-    title: 'When’s your birthday?',
-    subtitle: 'We use this to show your age. You must be 18+.',
+    title: 'When’s your birthday',
+    subtitle: 'We use this to show your age. You must be 18+',
     type: 'date',
   },
   {
@@ -92,15 +92,15 @@ const STEPS = [
     choices: [
       'Life partner',
       'Long-term relationship',
-      'Short-term',
+      'Short - term',
       'Figuring it out',
       'New friends',
     ],
   },
   {
     key: 'height',
-    title: "What's your height?",
-    subtitle: 'Scroll to pick — switch FT or CM anytime.',
+    title: 'How tall are you?',
+    subtitle: 'Optional, but many people filter by height.',
     type: 'height',
     skippable: true,
   },
@@ -133,25 +133,24 @@ const STEPS = [
   {
     key: 'interests',
     title: 'What are you into?',
-    subtitle: 'Pick a few or tap + Add for your own talent.',
+    subtitle: 'Pick a few - they help spark conversation.',
     type: 'multi',
     choices: INTEREST_OPTIONS,
     allowCustom: true,
   },
   {
-    key: 'bio',
-    title: 'Answer',
-    subtitle: 'Share something that sparks a conversation.',
-    label: 'Answer',
-    type: 'text',
-    placeholder: 'Coffee snob. Weekend runner.',
-    multiline: true,
-    skippable: true,
+    key: 'photos',
+    title: 'Upload your image',
+    type: 'photos',
   },
   {
-    key: 'photos',
-    title: 'Upload your Image.',
-    type: 'photos',
+    key: 'bio',
+    title: 'A Short bio',
+    label: 'Answer',
+    type: 'text',
+    placeholder: 'Coffee lover, weekend runner...',
+    multiline: true,
+    skippable: true,
   },
 ];
 
@@ -699,7 +698,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
           onChangePhotos={(next) => setField('photos', next)}
           stepIndex={index}
           stepCount={STEPS.length}
-          continueLabel={index === STEPS.length - 1 ? 'Enter Handles' : 'Upload'}
+          continueLabel="Upload"
           canContinue={canContinue}
           loading={loading}
           onBack={goBack}
@@ -709,6 +708,10 @@ const SignupWizardScreen = ({ navigation, route }) => {
       </View>
     );
   }
+
+  const isLastStep = index === STEPS.length - 1;
+  const continueLabel =
+    step.key === 'bio' || isLastStep ? 'Handle' : 'Continue';
 
   return (
     <View style={{ flex: 1 }}>
@@ -756,6 +759,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
         selectedChoices={step.type === 'multi' ? draft[step.key] || [] : []}
         onToggleChoice={(choice) => toggleMulti(step.key, choice)}
         allowCustomChoice={step.type === 'multi' && Boolean(step.allowCustom)}
+        customChoiceLabel="Others+"
         onAddCustomChoice={(label) => {
           const cleaned = String(label || '').trim();
           if (!cleaned) return;
@@ -783,7 +787,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
         onChangeDate={(value) => setField('birthday', value)}
         canContinue={canContinue}
         loading={loading}
-        continueLabel={index === STEPS.length - 1 ? 'Enter Handles' : 'Continue'}
+        continueLabel={continueLabel}
         onSkip={step.skippable ? () => goNext() : undefined}
         onBack={goBack}
         onContinue={() => goNext()}

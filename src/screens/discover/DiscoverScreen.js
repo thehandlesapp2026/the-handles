@@ -35,11 +35,12 @@ import { fetchMe } from '../../services/authService';
 import { ACCENT, INK } from '../../theme/brand';
 
 const HEART_RED = '#FF2D55';
-const INFO_H = 56;
-const SEG_H = 13;
-const HINT_H = 28;
-/** Info bar sits under the photo and overlaps it slightly (Figma). */
-const INFO_OVERLAP = 14;
+/** Teal identity strip height inside the photo card (Figma). */
+const INFO_H = 64;
+const SEG_H = 14;
+const HINT_H = 40;
+/** Space between photo bottom and FABs so they sit above the info strip. */
+const FAB_CLEARANCE = INFO_H + 16;
 
 const DiscoverScreen = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
@@ -48,12 +49,10 @@ const DiscoverScreen = ({ navigation, route }) => {
   // Figma card ~372 on 430-wide frame.
   const cardW = Math.min(SCREEN_W - 58, Math.round(SCREEN_W * 0.865));
   const [stageH, setStageH] = useState(0);
-  // Photo height leaves room for info bar + hint below the card.
+  // Photo card fills stage; info strip is inside the card. Hint sits below.
   const cardH = Math.max(
     360,
-    stageH > 0
-      ? stageH - SEG_H - (INFO_H - INFO_OVERLAP) - HINT_H - 4
-      : SCREEN_W * 1.2,
+    stageH > 0 ? stageH - SEG_H - HINT_H - 8 : SCREEN_W * 1.2,
   );
   const [profiles, setProfiles] = useState([]);
   const [filters, setFilters] = useState(null);
@@ -499,8 +498,8 @@ const DiscoverScreen = ({ navigation, route }) => {
                 </Pressable>
               ) : null}
 
-              {/* Figma: pass · like · open profile */}
-              <View style={styles.actions}>
+              {/* Figma: pass · like · open profile — above the teal strip */}
+              <View style={[styles.actions, { bottom: FAB_CLEARANCE }]}>
                 <Pressable
                   style={sending ? styles.fabDisabled : null}
                   onPress={reject}
@@ -534,47 +533,55 @@ const DiscoverScreen = ({ navigation, route }) => {
                   <SvgXml xml={DISCOVER_BOOKMARK} width={60} height={60} />
                 </Pressable>
               </View>
-            </Pressable>
 
-            <View style={[styles.infoBar, { width: cardW }]}>
-              <View style={styles.distance}>
-                <SvgXml xml={DISCOVER_PIN} width={10} height={12} />
-                <AppText style={styles.distanceText}>
-                  {profile?.distanceKm ?? profile?.distance ?? '—'} km
-                </AppText>
+              {/* Teal identity strip lives inside the card (Figma), not crushed under it */}
+              <View style={styles.infoBar} pointerEvents="none">
+                <View style={styles.distance}>
+                  <SvgXml xml={DISCOVER_PIN} width={10} height={12} />
+                  <AppText style={styles.distanceText}>
+                    {profile?.distanceKm ?? profile?.distance ?? '—'} km
+                  </AppText>
+                </View>
+                <View style={styles.nameCol}>
+                  <AppText style={styles.name} numberOfLines={1}>
+                    {profile?.name || 'Member'}
+                    {profile?.age ? `, ${profile.age}` : ''}
+                  </AppText>
+                </View>
+                <View style={styles.metaDivider} />
+                <View style={styles.metaCol}>
+                  <AppText style={styles.pronouns} numberOfLines={1}>
+                    {profile?.pronouns || profile?.gender || 'Member'}
+                  </AppText>
+                  <AppText style={styles.job} numberOfLines={1}>
+                    {profile?.occupation || 'Open to connect'}
+                  </AppText>
+                </View>
               </View>
-              <View style={styles.nameCol}>
-                <AppText style={styles.name} numberOfLines={1}>
-                  {profile?.name || 'Member'}
-                  {profile?.age ? `, ${profile.age}` : ''}
-                </AppText>
-              </View>
-              <View style={styles.metaDivider} />
-              <View style={styles.metaCol}>
-                <AppText style={styles.pronouns} numberOfLines={1}>
-                  {profile?.pronouns || profile?.gender || 'Member'}
-                </AppText>
-                <AppText style={styles.job} numberOfLines={1}>
-                  {profile?.occupation || 'Open to connect'}
-                </AppText>
-              </View>
-            </View>
+            </Pressable>
           </Animated.View>
 
-          <Pressable onPress={() => openProfile()} style={styles.detailHint}>
+          <Pressable
+            onPress={() => openProfile()}
+            style={styles.detailHint}
+            accessibilityLabel="Open profile details"
+          >
             <Animated.View
               style={{
                 transform: [
                   {
                     translateY: scrollHint.interpolate({
                       inputRange: [0, 1],
-                      outputRange: [-3, 4],
+                      outputRange: [0, 5],
                     }),
                   },
                 ],
               }}
             >
-              <AppText style={styles.hintArrow}>↕</AppText>
+              <View style={styles.hintChevron}>
+                <View style={styles.hintChevronLine} />
+                <View style={[styles.hintChevronLine, styles.hintChevronLineLower]} />
+              </View>
             </Animated.View>
             <AppText style={styles.hint}>Swipe or click for details</AppText>
           </Pressable>
@@ -778,7 +785,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-start',
     paddingHorizontal: 0,
-    paddingBottom: 2,
+    paddingBottom: 6,
   },
   card: {
     borderRadius: 20,
@@ -813,11 +820,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: 28,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
+    zIndex: 5,
   },
   fabDisabled: { opacity: 0.7 },
   likeFab: {
@@ -838,32 +845,46 @@ const styles = StyleSheet.create({
     shadowColor: HEART_RED,
   },
   detailHint: {
-    height: HINT_H,
+    minHeight: HINT_H,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    paddingTop: 6,
+    gap: 2,
+  },
+  hintChevron: {
+    width: 18,
+    height: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 0,
-    marginTop: 4,
   },
-  hintArrow: {
-    color: '#B4B4B4',
-    fontSize: 12,
-    fontWeight: '700',
-    lineHeight: 14,
+  hintChevronLine: {
+    width: 10,
+    height: 10,
+    borderBottomWidth: 2,
+    borderRightWidth: 2,
+    borderColor: '#B4B4B4',
+    transform: [{ rotate: '45deg' }],
+    marginTop: -6,
+  },
+  hintChevronLineLower: {
+    marginTop: -8,
+    opacity: 0.55,
   },
   infoBar: {
-    marginTop: -INFO_OVERLAP,
-    minHeight: 61,
+    position: 'absolute',
+    left: 8,
+    right: 8,
+    bottom: 8,
+    height: INFO_H,
     borderRadius: 15,
-    backgroundColor: 'rgba(0,171,187,0.8)',
+    backgroundColor: 'rgba(0,171,187,0.82)',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 10,
     gap: 8,
     zIndex: 4,
-    elevation: 6,
   },
-  nameCol: { flexShrink: 1, maxWidth: '46%' },
+  nameCol: { flexShrink: 1, maxWidth: '42%', minWidth: 0 },
   distance: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -872,13 +893,13 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     paddingHorizontal: 6,
     height: 24,
-    opacity: 0.5,
+    opacity: 0.55,
   },
   distanceText: { color: '#424964', fontSize: 10, fontWeight: '500' },
   name: {
     color: '#FFFFFF',
-    fontSize: 26,
-    lineHeight: 32,
+    fontSize: 22,
+    lineHeight: 26,
     fontWeight: '600',
     fontFamily: BrandFont.quote,
   },
@@ -889,10 +910,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.3)',
   },
   metaCol: { flex: 1, minWidth: 0 },
-  pronouns: { color: 'rgba(255,255,255,0.4)', fontSize: 10, fontWeight: '600' },
+  pronouns: { color: 'rgba(255,255,255,0.55)', fontSize: 10, fontWeight: '600' },
   job: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 13,
     marginTop: 2,
     fontFamily: BrandFont.quote,
     fontWeight: '400',
@@ -902,6 +923,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '600',
     textAlign: 'center',
+    marginTop: 2,
   },
 });
 

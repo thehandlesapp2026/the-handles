@@ -31,7 +31,7 @@ const PREFERENCE_CHOICES = ['Yes', 'Sometimes', 'No', 'Prefer not to say'];
 const INTENTION_CHOICES = [
   'Life partner',
   'Long-term relationship',
-  'Short-term',
+  'Short - term',
   'Figuring it out',
   'New friends',
 ];

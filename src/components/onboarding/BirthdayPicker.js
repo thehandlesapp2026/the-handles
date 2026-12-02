@@ -14,7 +14,7 @@ const MONTHS = [
 const pad = (n) => String(n).padStart(2, '0');
 const daysInMonth = (year, monthIndex) => new Date(year, monthIndex + 1, 0).getDate();
 
-/** Clean centered wheel — no white boxes; selected row is bold + dark. */
+/** Same wheel style as HeightPicker — grey tray, center guides, faded neighbors. */
 const Wheel = ({ data, value, onChange }) => {
   const ref = useRef(null);
   const index = Math.max(0, data.indexOf(value));
@@ -105,15 +105,6 @@ const BirthdayPicker = ({ value, onChange }) => {
 
   const safeDay = Math.min(day, days.length);
 
-  const age = useMemo(() => {
-    const birth = new Date(year, monthIndex, safeDay);
-    const now = new Date();
-    let next = now.getFullYear() - birth.getFullYear();
-    const m = now.getMonth() - birth.getMonth();
-    if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) next -= 1;
-    return next;
-  }, [year, monthIndex, safeDay]);
-
   useEffect(() => {
     if (day > days.length) setDay(days.length);
   }, [day, days.length]);
@@ -125,9 +116,7 @@ const BirthdayPicker = ({ value, onChange }) => {
 
   return (
     <View style={styles.shell}>
-      <Text style={styles.ageHint}>{age} years old</Text>
       <View style={styles.pickerArea}>
-        {/* Shared center guide lines — no boxes */}
         <View pointerEvents="none" style={styles.centerGuide} />
         <View style={styles.wheels}>
           <Wheel data={days} value={safeDay} onChange={setDay} />
@@ -143,12 +132,6 @@ const styles = StyleSheet.create({
   shell: {
     marginTop: 8,
     alignItems: 'center',
-  },
-  ageHint: {
-    marginBottom: 14,
-    fontSize: 15,
-    color: 'rgba(0,0,0,0.4)',
-    fontFamily: BrandFont.uiRegular,
   },
   pickerArea: {
     width: '100%',

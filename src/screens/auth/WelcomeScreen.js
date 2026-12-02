@@ -425,7 +425,7 @@ const styles = StyleSheet.create({
     letterSpacing: -1.2,
     paddingHorizontal: 24,
   },
-  actionsStatic: { gap: 13, paddingHorizontal: 0, paddingBottom: 8 },
+  actionsStatic: { gap: 13, paddingHorizontal: 37, paddingBottom: 8 },
   legalStatic: {
     marginTop: 10,
     textAlign: 'center',

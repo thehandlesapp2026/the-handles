@@ -153,6 +153,7 @@ const CinematicStep = ({
   selectedChoices = [],
   onToggleChoice,
   allowCustomChoice = false,
+  customChoiceLabel = 'Others+',
   onAddCustomChoice,
   gridOptions,
   gridMulti = false,
@@ -430,11 +431,17 @@ const CinematicStep = ({
             <IconBack color="#424242" size={24} />
           </Pressable>
           <View style={styles.brandLockup} pointerEvents="none">
-            <HandlesLockup size={phoneMode ? 'signup' : 'header'} />
+            <HandlesLockup size="signup" />
           </View>
           {onSkip ? (
-            <Pressable onPress={onSkip} hitSlop={10} style={[styles.sideSlot, styles.sideEnd]}>
-              <AppText style={styles.skip}>{skipLabel}</AppText>
+            <Pressable
+              onPress={onSkip}
+              hitSlop={10}
+              style={[styles.sideSlot, styles.sideEnd, styles.sideSlotWide]}
+            >
+              <AppText style={styles.skip} numberOfLines={1}>
+                {skipLabel}
+              </AppText>
             </Pressable>
           ) : (
             <View style={styles.sideSlot} />
@@ -583,38 +590,40 @@ const CinematicStep = ({
                       onPress={() => setAddingCustom(true)}
                       style={styles.chipAdd}
                     >
-                      <AppText style={styles.chipAddText}>+ Add</AppText>
+                      <AppText style={styles.chipAddText}>{customChoiceLabel}</AppText>
                     </Pressable>
                   )
                 ) : null}
               </View>
             ) : choices ? (
-              <View style={styles.list}>
-                {choices.map((choice, i) => {
-                  const active = selectedChoice === choice;
-                  return (
-                    <Pressable
-                      key={choice}
-                      onPress={() => onSelectChoice?.(choice)}
-                      style={[
-                        styles.listRow,
-                        i === choices.length - 1 && styles.listRowLast,
-                      ]}
-                    >
-                      <AppText
-                        color={INK}
-                        style={[styles.listText, active && styles.listTextActive]}
+              <View style={styles.listWrap}>
+                <View style={styles.list}>
+                  {choices.map((choice, i) => {
+                    const active = selectedChoice === choice;
+                    return (
+                      <Pressable
+                        key={choice}
+                        onPress={() => onSelectChoice?.(choice)}
+                        style={[
+                          styles.listRow,
+                          i === choices.length - 1 && styles.listRowLast,
+                        ]}
                       >
-                        {choice}
-                      </AppText>
-                      <View
-                        style={[styles.radio, active && styles.radioActive]}
-                      >
-                        {active ? <View style={styles.radioDot} /> : null}
-                      </View>
-                    </Pressable>
-                  );
-                })}
+                        <AppText
+                          color={INK}
+                          style={[styles.listText, active && styles.listTextActive]}
+                        >
+                          {choice}
+                        </AppText>
+                        <View
+                          style={[styles.radio, active && styles.radioActive]}
+                        >
+                          {active ? <View style={styles.radioDot} /> : null}
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </View>
             ) : heightMode ? (
               <HeightPicker value={heightValue} onChange={onChangeHeight} />
@@ -740,9 +749,13 @@ const styles = StyleSheet.create({
     minHeight: 60,
   },
   sideSlot: {
-    width: 40,
+    minWidth: 44,
     height: 40,
     justifyContent: 'center',
+  },
+  sideSlotWide: {
+    minWidth: 72,
+    paddingLeft: 8,
   },
   sideStart: {
     alignItems: 'flex-start',
@@ -752,16 +765,19 @@ const styles = StyleSheet.create({
   },
   brandLockup: {
     position: 'absolute',
-    left: 40,
-    right: 40,
+    left: 56,
+    right: 72,
     alignItems: 'center',
     justifyContent: 'center',
   },
   skip: {
-    color: '#5F5F5F',
-    fontSize: 15,
+    color: '#424242',
+    fontSize: 16,
+    lineHeight: 20,
     fontFamily: BrandFont.uiRegular,
-    fontWeight: '500',
+    fontWeight: '400',
+    letterSpacing: -0.06 * 16,
+    flexShrink: 0,
   },
   progressRow: {
     flexDirection: 'row',
@@ -799,10 +815,10 @@ const styles = StyleSheet.create({
   title: {
     letterSpacing: -0.4,
     marginBottom: 28,
-    fontSize: 38,
-    lineHeight: 46,
-    fontFamily: BrandFont.ui,
-    fontWeight: '700',
+    fontSize: 34,
+    lineHeight: 41,
+    fontFamily: BrandFont.uiBold,
+    fontWeight: '600',
     color: INK_DARK,
     textAlign: 'center',
   },
@@ -944,36 +960,47 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
   },
+  listWrap: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    width: '100%',
+    paddingHorizontal: 4,
+  },
   list: {
     marginTop: 6,
-    borderTopWidth: 2,
-    borderTopColor: '#E5E5E5',
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 360,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#D0D0D0',
   },
   listRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 16,
-    borderBottomWidth: 2,
-    borderBottomColor: '#E5E5E5',
+    paddingVertical: 18,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#D0D0D0',
   },
   listRowLast: {},
   listText: {
     fontSize: 18,
     fontWeight: '600',
+    fontFamily: BrandFont.ui,
     letterSpacing: -0.2,
     flex: 1,
     paddingRight: 16,
-    color: 'rgba(0,0,0,0.8)',
+    color: INK_DARK,
+    textAlign: 'left',
   },
   listTextActive: {
-    fontWeight: '700',
+    fontWeight: '600',
     color: INK_DARK,
   },
   radio: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     borderWidth: 1.5,
     borderColor: '#B0B0B0',
     alignItems: 'center',
@@ -985,14 +1012,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   radioDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
     backgroundColor: TEAL,
   },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    justifyContent: 'center',
     gap: 10,
   },
   chip: {
@@ -1008,14 +1036,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: TEAL,
-    borderStyle: 'dashed',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F1F5F6',
   },
   chipAddText: {
-    color: TEAL,
-    fontWeight: '700',
+    color: INK_DARK,
+    fontWeight: '600',
+    fontFamily: BrandFont.ui,
     fontSize: 15,
   },
   chipAddField: {

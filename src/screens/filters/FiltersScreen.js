@@ -28,7 +28,7 @@ const INTENTIONS = [
   'Any',
   'Life partner',
   'Long-term relationship',
-  'Short-term',
+  'Short - term',
   'Figuring it out',
   'New friends',
 ];

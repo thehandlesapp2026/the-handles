@@ -12,9 +12,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { launchImageLibrary } from 'react-native-image-picker';
 import AppText from '../AppText';
 import { IconBack } from '../icons/SvgIcon';
+import { BrandFont } from '../../theme/fonts';
 import HandlesLockup from './HandlesLockup';
 
-const SCREEN = '#F3F3F3';
+const SCREEN = '#FFFFFF';
 const TEAL = '#00ABBB';
 const INK = '#1C1C1C';
 const MAX_BYTES_NOTE = 1_500_000;
@@ -124,7 +125,7 @@ const PhotoUploadStep = ({
           <IconBack color={INK} size={22} />
         </Pressable>
         <View style={styles.brand} pointerEvents="none">
-          <HandlesLockup />
+          <HandlesLockup size="signup" />
         </View>
         <View style={styles.side} />
       </View>
@@ -145,10 +146,7 @@ const PhotoUploadStep = ({
         adjustsFontSizeToFit
         minimumFontScale={0.85}
       >
-        Upload your Image.
-      </AppText>
-      <AppText align="center" style={styles.subtitle}>
-        Add a clear face photo. Tap a slot to pick from your gallery.
+        Upload your image
       </AppText>
 
       {pickWarning ? (
@@ -157,47 +155,49 @@ const PhotoUploadStep = ({
         </AppText>
       ) : null}
 
-      <Pressable
-        onPress={() => (slots[0] ? onReplace(0) : onEmptyPress(0))}
-        style={styles.primary}
-        disabled={busy}
-      >
-        {slots[0] ? (
-          <>
-            <Image source={{ uri: slots[0] }} style={styles.primaryImage} />
-            {renderSlotOverlay(0, true)}
-          </>
-        ) : (
-          <AppText style={styles.plus}>+</AppText>
-        )}
-      </Pressable>
+      <View style={styles.stage}>
+        <Pressable
+          onPress={() => (slots[0] ? onReplace(0) : onEmptyPress(0))}
+          style={styles.primary}
+          disabled={busy}
+        >
+          {slots[0] ? (
+            <>
+              <Image source={{ uri: slots[0] }} style={styles.primaryImage} />
+              {renderSlotOverlay(0, true)}
+            </>
+          ) : (
+            <AppText style={styles.plus}>+</AppText>
+          )}
+        </Pressable>
 
-      <View style={styles.row}>
-        {[1, 2, 3].map((index) => (
-          <Pressable
-            key={index}
-            onPress={() => (slots[index] ? onReplace(index) : onEmptyPress(index))}
-            style={styles.slot}
-            disabled={busy}
-          >
-            {slots[index] ? (
-              <>
-                <Image source={{ uri: slots[index] }} style={styles.slotImage} />
-                {renderSlotOverlay(index, false)}
-              </>
-            ) : (
-              <AppText style={styles.plusSmall}>+</AppText>
-            )}
-          </Pressable>
-        ))}
-      </View>
-
-      {busy ? (
-        <View style={styles.uploadingRow}>
-          <ActivityIndicator color={TEAL} />
-          <AppText style={styles.uploadingText}>Uploading photos…</AppText>
+        <View style={styles.row}>
+          {[1, 2, 3].map((index) => (
+            <Pressable
+              key={index}
+              onPress={() => (slots[index] ? onReplace(index) : onEmptyPress(index))}
+              style={styles.slot}
+              disabled={busy}
+            >
+              {slots[index] ? (
+                <>
+                  <Image source={{ uri: slots[index] }} style={styles.slotImage} />
+                  {renderSlotOverlay(index, false)}
+                </>
+              ) : (
+                <AppText style={styles.plusSmall}>+</AppText>
+              )}
+            </Pressable>
+          ))}
         </View>
-      ) : null}
+
+        {busy ? (
+          <View style={styles.uploadingRow}>
+            <ActivityIndicator color={TEAL} />
+            <AppText style={styles.uploadingText}>Uploading photos…</AppText>
+          </View>
+        ) : null}
+      </View>
 
       <Pressable
         disabled={!filled || busy || !canContinue}
@@ -222,7 +222,7 @@ const PhotoUploadStep = ({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: SCREEN,
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 24,
   },
   topBar: {
@@ -264,24 +264,37 @@ const styles = StyleSheet.create({
   },
   title: {
     marginTop: 28,
-    fontSize: 26,
-    fontWeight: '700',
+    marginBottom: 8,
+    fontSize: 34,
+    lineHeight: 41,
+    fontFamily: BrandFont.uiBold,
+    fontWeight: '600',
     color: INK,
     paddingHorizontal: 4,
-    lineHeight: 32,
+    textAlign: 'center',
   },
   subtitle: {
     marginTop: 8,
     marginBottom: 22,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 19,
+    fontFamily: BrandFont.uiRegular,
+    fontWeight: '400',
     color: '#5F5F5F',
+    letterSpacing: -0.06 * 16,
+    textAlign: 'center',
   },
   warn: {
     marginBottom: 8,
     fontSize: 12,
     color: '#B25E00',
     lineHeight: 16,
+  },
+  stage: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
   },
   primary: {
     alignSelf: 'center',
@@ -300,14 +313,16 @@ const styles = StyleSheet.create({
   row: {
     marginTop: 24,
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
+    justifyContent: 'center',
+    alignSelf: 'center',
+    gap: 14,
+    width: '100%',
+    maxWidth: 320,
   },
   slot: {
-    flex: 1,
-    aspectRatio: 1,
-    maxWidth: 96,
-    borderRadius: 999,
+    width: 88,
+    height: 88,
+    borderRadius: 18,
     borderWidth: 2,
     borderColor: '#BDBDBD',
     alignItems: 'center',

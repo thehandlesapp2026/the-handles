@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
+import { navigationRef } from '../../navigation/navigationRef';
 import { INK, INK_MUTED, LINE } from '../../theme/brand';
 import { logout } from '../../services/authService';
 
@@ -48,10 +49,13 @@ const SettingsScreen = ({ navigation }) => (
         style={styles.logout}
         onPress={async () => {
           await logout();
-          navigation.getParent()?.getParent()?.reset({
-            index: 0,
-            routes: [{ name: 'Welcome' }],
-          });
+          // Climbing parents from ProfileStack → MainTabs is wrong; reset the root stack.
+          if (navigationRef.isReady()) {
+            navigationRef.reset({
+              index: 0,
+              routes: [{ name: 'Splash' }],
+            });
+          }
         }}
       >
         <AppText align="center" color="#F07178">
