@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import AppText from '../AppText';
-import { INK, INK_LINE, INK_MUTED } from '../../theme/brand';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BrandFont } from '../../theme/fonts';
 
-const ITEM_H = 40;
+const ITEM_H = 48;
 const VISIBLE = 5;
 const PAD = ITEM_H * Math.floor(VISIBLE / 2);
 const YEARS = Array.from({ length: 60 }, (_, i) => new Date().getFullYear() - 18 - i);
@@ -15,20 +14,24 @@ const MONTHS = [
 const pad = (n) => String(n).padStart(2, '0');
 const daysInMonth = (year, monthIndex) => new Date(year, monthIndex + 1, 0).getDate();
 
+/** Clean centered wheel — no white boxes; selected row is bold + dark. */
 const Wheel = ({ data, value, onChange }) => {
   const ref = useRef(null);
   const index = Math.max(0, data.indexOf(value));
+  const scrolling = useRef(false);
 
   useEffect(() => {
+    if (scrolling.current) return undefined;
     const timer = setTimeout(() => {
       ref.current?.scrollTo({ y: index * ITEM_H, animated: false });
-    }, 16);
+    }, 40);
     return () => clearTimeout(timer);
   }, [index, data]);
 
   const commit = (y) => {
     const next = Math.round(y / ITEM_H);
     const clamped = Math.min(Math.max(next, 0), data.length - 1);
+    scrolling.current = false;
     onChange(data[clamped]);
   };
 
@@ -40,28 +43,42 @@ const Wheel = ({ data, value, onChange }) => {
         snapToInterval={ITEM_H}
         decelerationRate="fast"
         nestedScrollEnabled
+        disableIntervalMomentum
+        onScrollBeginDrag={() => {
+          scrolling.current = true;
+        }}
         onMomentumScrollEnd={(e) => commit(e.nativeEvent.contentOffset.y)}
-        onScrollEndDrag={(e) => commit(e.nativeEvent.contentOffset.y)}
+        onScrollEndDrag={(e) => {
+          const y = e.nativeEvent.contentOffset.y;
+          if (!e.nativeEvent.velocity || Math.abs(e.nativeEvent.velocity.y) < 0.05) {
+            commit(y);
+          }
+        }}
         contentContainerStyle={{ paddingVertical: PAD }}
       >
         {data.map((item, i) => {
-          const active = i === index;
+          const dist = Math.abs(i - index);
+          const active = dist === 0;
+          const opacity = active ? 1 : Math.max(0.22, 1 - dist * 0.35);
           return (
             <Pressable
               key={`${item}-${i}`}
               onPress={() => {
                 onChange(item);
-                ref.current?.scrollTo({ y: i * ITEM_H, animated: false });
+                scrolling.current = false;
+                ref.current?.scrollTo({ y: i * ITEM_H, animated: true });
               }}
               style={styles.item}
             >
-              <AppText
-                align="center"
-                color={active ? INK : INK_MUTED}
-                style={[styles.itemText, active && styles.itemTextActive]}
+              <Text
+                style={[
+                  styles.itemText,
+                  { opacity },
+                  active && styles.itemTextActive,
+                ]}
               >
                 {item}
-              </AppText>
+              </Text>
             </Pressable>
           );
         })}
@@ -108,22 +125,10 @@ const BirthdayPicker = ({ value, onChange }) => {
 
   return (
     <View style={styles.shell}>
-      <View style={styles.preview}>
-        <AppText color={INK} style={styles.previewDate}>
-          {pad(safeDay)} {month} {year}
-        </AppText>
-        <AppText color={INK_MUTED} style={styles.ageText}>
-          {age} years old
-        </AppText>
-      </View>
-
-      <View style={styles.pickerCard}>
-        <View pointerEvents="none" style={styles.selectionBand} />
-        <View style={styles.columnLabels}>
-          <AppText style={styles.columnLabel} color={INK_MUTED}>Day</AppText>
-          <AppText style={styles.columnLabel} color={INK_MUTED}>Month</AppText>
-          <AppText style={styles.columnLabel} color={INK_MUTED}>Year</AppText>
-        </View>
+      <Text style={styles.ageHint}>{age} years old</Text>
+      <View style={styles.pickerArea}>
+        {/* Shared center guide lines — no boxes */}
+        <View pointerEvents="none" style={styles.centerGuide} />
         <View style={styles.wheels}>
           <Wheel data={days} value={safeDay} onChange={setDay} />
           <Wheel data={MONTHS} value={month} onChange={setMonth} />
@@ -135,73 +140,61 @@ const BirthdayPicker = ({ value, onChange }) => {
 };
 
 const styles = StyleSheet.create({
-  shell: { marginTop: 4 },
-  preview: {
-    alignItems: 'flex-start',
-    marginBottom: 16,
-    paddingBottom: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: INK_LINE,
+  shell: {
+    marginTop: 8,
+    alignItems: 'center',
   },
-  previewDate: {
-    fontSize: 26,
-    fontWeight: '600',
-    letterSpacing: -0.4,
-    marginBottom: 4,
+  ageHint: {
+    marginBottom: 14,
+    fontSize: 15,
+    color: 'rgba(0,0,0,0.4)',
+    fontFamily: BrandFont.uiRegular,
   },
-  ageText: {
-    fontWeight: '500',
-    fontSize: 14,
-  },
-  pickerCard: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: INK_LINE,
+  pickerArea: {
+    width: '100%',
+    borderRadius: 16,
+    backgroundColor: 'rgba(0,0,0,0.03)',
     overflow: 'hidden',
     position: 'relative',
   },
-  columnLabels: {
-    flexDirection: 'row',
-    paddingTop: 10,
-    paddingBottom: 4,
-  },
-  columnLabel: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
+  centerGuide: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    top: PAD,
+    height: ITEM_H,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0,0,0,0.12)',
+    zIndex: 1,
   },
   wheels: {
     height: ITEM_H * VISIBLE,
     flexDirection: 'row',
+    width: '100%',
+    zIndex: 2,
   },
-  wheel: { flex: 1 },
+  wheel: {
+    flex: 1,
+  },
   item: {
     height: ITEM_H,
     justifyContent: 'center',
+    alignItems: 'center',
   },
   itemText: {
-    fontSize: 17,
-    fontWeight: '400',
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '500',
+    color: '#1C1C1C',
+    fontFamily: BrandFont.uiRegular,
+    textAlign: 'center',
   },
   itemTextActive: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  selectionBand: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    // labels (~28) + PAD so band sits on the center row
-    top: 28 + PAD,
-    height: ITEM_H,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: INK_LINE,
-    backgroundColor: 'rgba(0,171,187,0.06)',
-    zIndex: 0,
+    fontSize: 24,
+    fontWeight: '700',
+    fontFamily: BrandFont.ui,
+    color: '#1C1C1C',
   },
 });
 

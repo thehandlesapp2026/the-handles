@@ -1,31 +1,34 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
+  ScrollView,
   StatusBar,
   StyleSheet,
+  Text,
   TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import AppText from '../../components/AppText';
 import AppToast from '../../components/AppToast';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import { IconBack, IconEye, IconEyeOff } from '../../components/icons/SvgIcon';
+import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { login } from '../../services/authService';
+import { BrandFont } from '../../theme/fonts';
 
 const INK = '#1C1C1C';
 const TEAL = '#00ABBB';
-const FIELD_LINE = '#C7C7C7';
+const FIELD_LINE = '#CECECE';
+const PLACEHOLDER = 'rgba(95, 95, 95, 0.3)';
 
 const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
 const looksLikePhone = (value) => /^\d{10}$/.test(String(value || '').replace(/\D/g, ''));
 
 const LoginScreen = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
+  const keyboardH = useKeyboardHeight();
   const [identifier, setIdentifier] = useState(
     String(route?.params?.email || route?.params?.phone || ''),
   );
@@ -55,7 +58,20 @@ const LoginScreen = ({ navigation, route }) => {
     }).start();
   }, [enter]);
 
+  const clearError = useCallback(() => setErrorText(''), []);
+
+  const onIdentifierChange = (text) => {
+    if (errorText) setErrorText('');
+    setIdentifier(text);
+  };
+
+  const onPasswordChange = (text) => {
+    if (errorText) setErrorText('');
+    setPassword(text);
+  };
+
   const submit = async () => {
+    if (!canSubmit || loading) return;
     setLoading(true);
     setErrorText('');
     try {
@@ -66,37 +82,43 @@ const LoginScreen = ({ navigation, route }) => {
       });
       navigation.replace('LoginSuccess', { result, email: isEmail ? trimmedId : undefined });
     } catch (error) {
+      const network =
+        !error?.response &&
+        (error?.message === 'Network Error' || error?.code === 'ECONNABORTED');
       setErrorText(
-        error?.response?.data?.message ||
-          error?.message ||
-          'Check your email or phone, password, or API connection.',
+        network
+          ? 'Cannot reach the API. Check that the server is running and adb reverse is set.'
+          : error?.response?.data?.message ||
+              error?.message ||
+              'Check your email or phone, password, or API connection.',
       );
     } finally {
       setLoading(false);
     }
   };
 
+  const bottomPad = Math.max(insets.bottom, 12) + 6 + (keyboardH > 0 ? keyboardH - insets.bottom : 0);
+
   return (
-    <View
-      style={[
-        styles.root,
-        { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 18 },
-      ]}
-    >
+    <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: bottomPad }]}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+
       <View style={styles.topBar}>
-        <Pressable onPress={() => navigation.goBack()} style={styles.back}>
-          <IconBack color={INK} size={24} />
+        <Pressable onPress={() => navigation.goBack()} hitSlop={12} style={styles.back}>
+          <IconBack color="#424242" size={24} />
         </Pressable>
         <View style={styles.lockup} pointerEvents="none">
-          <HandlesLockup />
+          <HandlesLockup size="signup" />
         </View>
         <View style={styles.back} />
       </View>
 
-      <KeyboardAvoidingView
+      <ScrollView
         style={styles.body}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
       >
         <Animated.View
           style={{
@@ -111,61 +133,62 @@ const LoginScreen = ({ navigation, route }) => {
             ],
           }}
         >
-          <AppText align="center" style={styles.title}>
-            Welcome back
-          </AppText>
-          <AppText align="center" style={styles.sub}>
-            Sign in to continue discovering people
-          </AppText>
+          <Text style={styles.title}>Welcome back</Text>
+          <Text style={styles.sub}>Sign in to continue discovering people</Text>
 
           <View style={styles.fieldShell}>
             <View style={styles.fieldBox}>
               <TextInput
                 value={identifier}
-                onChangeText={setIdentifier}
+                onChangeText={onIdentifierChange}
                 autoCapitalize="none"
-                keyboardType={isPhone ? 'phone-pad' : 'email-address'}
-                placeholder="Email or phone"
-                placeholderTextColor="rgba(95,95,95,0.3)"
+                autoCorrect={false}
+                keyboardType="email-address"
+                placeholder="name@example.com"
+                placeholderTextColor={PLACEHOLDER}
                 selectionColor={TEAL}
                 style={styles.input}
+                returnKeyType="next"
               />
             </View>
             <View style={styles.fieldNotch} pointerEvents="none">
-              <AppText style={styles.fieldLabel}>Email or phone</AppText>
+              <Text style={styles.fieldLabel}>Email</Text>
             </View>
           </View>
 
-          <View style={[styles.fieldShell, { marginTop: 18 }]}>
-            <View style={styles.fieldBox}>
+          <View style={[styles.fieldShell, styles.fieldGap]}>
+            <View style={[styles.fieldBox, styles.fieldBoxSecure]}>
               <TextInput
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={onPasswordChange}
                 secureTextEntry={!showPassword}
                 placeholder="********"
-                placeholderTextColor="rgba(95,95,95,0.3)"
+                placeholderTextColor={PLACEHOLDER}
                 selectionColor={TEAL}
                 style={[styles.input, styles.inputWithToggle]}
+                returnKeyType="done"
+                onSubmitEditing={submit}
               />
               <Pressable
                 onPress={() => setShowPassword((v) => !v)}
                 style={styles.eyeBtn}
                 hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? (
-                  <IconEyeOff color={INK} size={22} />
+                  <IconEyeOff color="rgba(0,0,0,0.5)" size={22} />
                 ) : (
-                  <IconEye color={INK} size={22} />
+                  <IconEye color="rgba(0,0,0,0.5)" size={22} />
                 )}
               </Pressable>
             </View>
             <View style={styles.fieldNotch} pointerEvents="none">
-              <AppText style={styles.fieldLabel}>Password</AppText>
+              <Text style={styles.fieldLabel}>Password</Text>
             </View>
           </View>
-
         </Animated.View>
-      </KeyboardAvoidingView>
+      </ScrollView>
 
       <Pressable
         disabled={loading || !canSubmit}
@@ -176,19 +199,23 @@ const LoginScreen = ({ navigation, route }) => {
           { opacity: pressed && canSubmit ? 0.88 : 1 },
         ]}
       >
-        <AppText
-          align="center"
-          style={[styles.ctaText, canSubmit && !loading ? styles.ctaTextFilled : styles.ctaTextOutline]}
+        <Text
+          style={[
+            styles.ctaText,
+            canSubmit && !loading ? styles.ctaTextFilled : styles.ctaTextOutline,
+          ]}
         >
           {loading ? 'Signing in…' : 'Sign in'}
-        </AppText>
+        </Text>
       </Pressable>
+
       <AppToast
         visible={Boolean(errorText)}
         tone="error"
         title="Sign in failed"
         message={errorText}
-        onClose={() => setErrorText('')}
+        onClose={clearError}
+        keyboardOffset={keyboardH}
       />
     </View>
   );
@@ -198,12 +225,13 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 28,
+    paddingHorizontal: 32,
   },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 44,
+    minHeight: 60,
+    marginTop: 8,
   },
   back: {
     width: 40,
@@ -213,49 +241,72 @@ const styles = StyleSheet.create({
   lockup: {
     flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  body: { flex: 1, justifyContent: 'center' },
+  body: { flex: 1 },
+  scrollContent: {
+    flexGrow: 1,
+    paddingTop: 36,
+    paddingBottom: 20,
+  },
   title: {
     color: INK,
-    fontSize: 32,
-    lineHeight: 38,
+    fontFamily: BrandFont.ui,
+    fontSize: 38,
+    lineHeight: 46,
     fontWeight: '700',
-    marginBottom: 10,
+    textAlign: 'center',
+    marginBottom: 12,
   },
   sub: {
     color: '#5F5F5F',
+    fontFamily: BrandFont.uiRegular,
     fontSize: 16,
-    marginBottom: 36,
+    lineHeight: 19,
+    fontWeight: '400',
+    letterSpacing: -0.06 * 16,
+    textAlign: 'center',
+    marginBottom: 40,
   },
   fieldShell: {
-    marginTop: 4,
+    position: 'relative',
+  },
+  fieldGap: {
+    marginTop: 19,
   },
   fieldBox: {
-    borderWidth: 2,
+    borderWidth: 1.6,
     borderColor: FIELD_LINE,
-    borderRadius: 28,
-    paddingHorizontal: 18,
-    paddingTop: 20,
-    paddingBottom: 16,
+    borderRadius: 20,
+    paddingHorizontal: 22,
     minHeight: 72,
     justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  fieldBoxSecure: {
+    position: 'relative',
   },
   fieldNotch: {
     position: 'absolute',
     top: -10,
-    left: 28,
+    left: 24,
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 8,
   },
   fieldLabel: {
     color: '#A1A1A1',
+    fontFamily: BrandFont.label,
     fontSize: 16,
+    lineHeight: 24,
     fontWeight: '500',
   },
   input: {
+    fontFamily: BrandFont.uiRegular,
     fontSize: 20,
+    lineHeight: 24,
+    fontWeight: '400',
     color: INK,
-    letterSpacing: -1,
+    letterSpacing: -0.06 * 20,
     paddingVertical: 0,
   },
   inputWithToggle: {
@@ -273,30 +324,29 @@ const styles = StyleSheet.create({
     borderRadius: 55,
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 6,
   },
   ctaFilled: {
     backgroundColor: INK,
+    borderWidth: 0,
   },
   ctaOutline: {
     backgroundColor: '#FFFFFF',
     borderWidth: 2,
-    borderColor: FIELD_LINE,
+    borderColor: '#C7C7C7',
   },
   ctaText: {
+    fontFamily: BrandFont.ui,
     fontSize: 18,
+    lineHeight: 22,
     fontWeight: '600',
+    textTransform: 'capitalize',
   },
   ctaTextFilled: {
     color: '#FFFFFF',
   },
   ctaTextOutline: {
     color: INK,
-  },
-  errorInline: {
-    marginTop: 18,
-    color: '#E4574C',
-    fontSize: 13,
-    lineHeight: 18,
   },
 });
 

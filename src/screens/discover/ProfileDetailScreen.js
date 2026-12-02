@@ -1,8 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
-  Animated,
-  Image,
+  Dimensions,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +10,13 @@ import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
 import SuccessMoment from '../../components/SuccessMoment';
 import FloatingHearts from '../../components/FloatingHearts';
+import ProfilePhotoBlock from '../../components/dating/ProfilePhotoBlock';
+import ProfilePromptCard from '../../components/dating/ProfilePromptCard';
+import ProfileBasicsCard from '../../components/dating/ProfileBasicsCard';
+import PollPromptCard from '../../components/dating/PollPromptCard';
+import VoicePromptCard from '../../components/dating/VoicePromptCard';
+import LikeComposerSheet from '../../components/dating/LikeComposerSheet';
+import LoadingSkeleton from '../../components/dating/LoadingSkeleton';
 import { IconChat, IconHeart } from '../../components/icons/SvgIcon';
 import { getDiscoverProfile, likeProfile } from '../../services/accountService';
 import { fetchMe } from '../../services/authService';
@@ -19,17 +24,70 @@ import { startConversation } from '../../services/chatService';
 import { getMyProfile } from '../../services/profileService';
 import { ACCENT, INK, INK_MUTED } from '../../theme/brand';
 
-const HEART_RED = '#FF2D55';
+const { width: SCREEN_W } = Dimensions.get('window');
+const PHOTO_H = Math.round((SCREEN_W - 32) * (5 / 4)); // Hinge 4:5
 
-const Row = ({ label, value }) => {
-  if (!value || (Array.isArray(value) && !value.length)) return null;
-  const text = Array.isArray(value) ? value.join(', ') : String(value);
-  return (
-    <View style={styles.row}>
-      <AppText style={styles.rowLabel}>{label}</AppText>
-      <AppText style={styles.rowValue}>{text}</AppText>
-    </View>
-  );
+const normalizeBasics = (profile) => {
+  if (profile?.basics?.length) {
+    return profile.basics.map((item) => ({
+      ...item,
+      icon: item.icon === 'city' ? 'location' : item.icon,
+    }));
+  }
+  return [
+    profile?.age ? { icon: 'age', label: String(profile.age) } : null,
+    profile?.height ? { icon: 'height', label: profile.height } : null,
+    profile?.occupation ? { icon: 'job', label: profile.occupation } : null,
+    profile?.education ? { icon: 'education', label: profile.education } : null,
+    profile?.intention ? { icon: 'intention', label: profile.intention } : null,
+    profile?.city ? { icon: 'location', label: profile.city } : null,
+  ].filter(Boolean);
+};
+
+const normalizePrompts = (profile) => {
+  if (profile?.prompts?.length) return profile.prompts;
+  return [
+    profile?.prompt ? { prompt: 'Prompt', answer: profile.prompt } : null,
+    profile?.bio ? { prompt: 'About me', answer: profile.bio } : null,
+  ].filter(Boolean);
+};
+
+/** Build Hinge-style sections: photo → prompt → photo → … with basics mid-scroll. */
+const buildSections = (profile) => {
+  const photos = profile?.photos?.length ? profile.photos : [];
+  const prompts = normalizePrompts(profile);
+  const basics = normalizeBasics(profile);
+  const sections = [];
+  const max = Math.max(photos.length, prompts.length, 1);
+
+  for (let i = 0; i < max; i += 1) {
+    if (photos[i]) {
+      sections.push({ kind: 'photo', key: `photo-${i}`, uri: photos[i], index: i });
+    }
+    if (i === 0 && basics.length) {
+      sections.push({ kind: 'basics', key: 'basics', items: basics });
+    }
+    if (i === 0 && profile?.poll?.options?.length) {
+      sections.push({ kind: 'poll', key: 'poll', poll: profile.poll });
+    }
+    if (i === 0 && profile?.voicePrompt) {
+      sections.push({
+        kind: 'voice',
+        key: 'voice',
+        prompt: profile.voicePrompt,
+      });
+    }
+    if (prompts[i]) {
+      sections.push({
+        kind: 'prompt',
+        key: `prompt-${i}`,
+        prompt: prompts[i].prompt,
+        answer: prompts[i].answer,
+      });
+    }
+  }
+
+  return sections;
 };
 
 const ProfileDetailScreen = ({ navigation, route }) => {
@@ -42,7 +100,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   const [success, setSuccess] = useState({ visible: false, title: '', message: '' });
   const [floatHearts, setFloatHearts] = useState(false);
   const [me, setMe] = useState(null);
-  const heartScale = useRef(new Animated.Value(1)).current;
+  const [likeTarget, setLikeTarget] = useState(null);
   const openGreeting = Boolean(route.params?.openGreeting);
 
   const unverified = Boolean(
@@ -54,7 +112,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     setSuccess({
       visible: true,
       title: 'Say hi',
-      message: 'Like them from here — chat unlocks when you both match.',
+      message: 'Like a photo or prompt — chat unlocks when you both match.',
     });
     return undefined;
   }, [openGreeting]);
@@ -79,8 +137,8 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   useEffect(() => {
     let mounted = true;
     getMyProfile()
-      .then((me) => {
-        if (mounted) setMyAvatar(me?.photos?.[0] || null);
+      .then((mine) => {
+        if (mounted) setMyAvatar(mine?.photos?.[0] || null);
       })
       .catch(() => {});
     if (!userId) {
@@ -104,25 +162,36 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     };
   }, [userId]);
 
-  const pulseHeart = () => {
-    heartScale.setValue(0.35);
-    Animated.sequence([
-      Animated.spring(heartScale, { toValue: 1.25, friction: 4, useNativeDriver: true }),
-      Animated.timing(heartScale, { toValue: 1, duration: 120, useNativeDriver: true }),
-    ]).start();
-  };
+  const sections = useMemo(() => buildSections(profile), [profile]);
 
-  const onLike = async () => {
+  const openLike = useCallback(
+    (item) => {
+      if (!userId || profile?.likedByMe) return;
+      if (unverified) {
+        goVerification();
+        return;
+      }
+      setLikeTarget({
+        ...item,
+        name: profile?.name || 'them',
+      });
+    },
+    [goVerification, profile?.likedByMe, profile?.name, unverified, userId],
+  );
+
+  const sendLike = async ({ comment } = {}) => {
     if (!userId || busy || profile?.likedByMe) return;
     if (unverified) {
       goVerification();
       return;
     }
     setBusy(true);
-    pulseHeart();
     setFloatHearts(true);
     try {
+      // Backend like is profile-level today; comment kept for UX / future API.
       const result = await likeProfile(userId);
+      void comment;
+      setLikeTarget(null);
       setProfile((prev) =>
         prev
           ? {
@@ -185,23 +254,20 @@ const ProfileDetailScreen = ({ navigation, route }) => {
       });
     } catch (error) {
       const code = error?.response?.data?.data?.code;
-      setToast({
-        visible: true,
-        title: 'Chat unavailable',
-        message:
-          code === 'MATCH_REQUIRED'
-            ? 'Both of you must like each other first.'
-            : error?.response?.data?.message || 'Try again.',
-      });
+      setErrorText(
+        code === 'MATCH_REQUIRED'
+          ? 'Both of you must like each other first.'
+          : error?.response?.data?.message || 'Try again.',
+      );
     } finally {
       setBusy(false);
     }
   };
 
-  const photos = profile?.photos?.length ? profile.photos : [];
+  const canLikeItems = !profile?.likedByMe;
 
   return (
-    <InkScaffold title={profile?.name || 'Profile'} onBack={() => navigation.goBack()}>
+    <InkScaffold title="" onBack={() => navigation.goBack()}>
       {unverified ? (
         <Pressable style={styles.verifyBanner} onPress={goVerification}>
           <AppText style={styles.verifyBannerText}>Update your verification</AppText>
@@ -210,59 +276,129 @@ const ProfileDetailScreen = ({ navigation, route }) => {
           </AppText>
         </Pressable>
       ) : null}
+
       {loading && !profile ? (
-        <ActivityIndicator color={ACCENT} style={{ marginTop: 40 }} />
+        <View style={styles.pad}>
+          <LoadingSkeleton />
+        </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
-            {photos.length ? (
-              photos.map((uri) => <Image key={uri} source={{ uri }} style={styles.hero} />)
-            ) : (
-              <View style={[styles.hero, styles.heroEmpty]} />
-            )}
-          </ScrollView>
-
-          <AppText style={styles.name}>
-            {profile?.name || 'Member'}
-            {profile?.age ? `, ${profile.age}` : ''}
-          </AppText>
-          <AppText style={styles.meta}>
-            {[profile?.city, profile?.occupation].filter(Boolean).join(' · ') || 'Nearby'}
-          </AppText>
-          {profile?.faceVerified ? (
-            <AppText style={styles.verified}>Face verified</AppText>
-          ) : null}
-
-          {profile?.bio ? (
-            <View style={styles.block}>
-              <AppText style={styles.blockTitle}>About</AppText>
-              <AppText style={styles.blockBody}>{profile.bio}</AppText>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.headerBlock}>
+            <AppText style={styles.name}>
+              {profile?.name || 'Member'}
+              {profile?.age ? `, ${profile.age}` : ''}
+            </AppText>
+            <View style={styles.metaRow}>
+              {profile?.faceVerified ? (
+                <AppText style={styles.badge}>Face verified</AppText>
+              ) : null}
+              <AppText style={styles.meta}>
+                {[profile?.active || 'Active recently', profile?.city].filter(Boolean).join(' · ')}
+              </AppText>
             </View>
-          ) : null}
-          {profile?.prompt ? (
-            <View style={styles.block}>
-              <AppText style={styles.blockTitle}>Prompt</AppText>
-              <AppText style={styles.blockBody}>{profile.prompt}</AppText>
-            </View>
-          ) : null}
-
-          <View style={styles.block}>
-            <AppText style={styles.blockTitle}>Details</AppText>
-            <Row label="Gender" value={profile?.gender} />
-            <Row label="Looking for" value={profile?.interestedIn} />
-            <Row label="Intention" value={profile?.intention} />
-            <Row label="Height" value={profile?.height} />
-            <Row label="Education" value={profile?.education} />
-            <Row label="Job" value={profile?.occupation} />
-            <Row label="Religion" value={profile?.religion} />
-            <Row label="Languages" value={profile?.languages} />
-            <Row label="Interests" value={profile?.interests} />
           </View>
+
+          {sections.map((section) => {
+            if (section.kind === 'photo') {
+              return (
+                <ProfilePhotoBlock
+                  key={section.key}
+                  uri={section.uri}
+                  height={PHOTO_H}
+                  onLike={
+                    canLikeItems
+                      ? () =>
+                          openLike({
+                            type: 'photo',
+                            uri: section.uri,
+                            index: section.index,
+                          })
+                      : undefined
+                  }
+                />
+              );
+            }
+            if (section.kind === 'prompt') {
+              return (
+                <ProfilePromptCard
+                  key={section.key}
+                  prompt={section.prompt}
+                  answer={section.answer}
+                  onLike={
+                    canLikeItems
+                      ? () =>
+                          openLike({
+                            type: 'prompt',
+                            prompt: section.prompt,
+                            answer: section.answer,
+                          })
+                      : undefined
+                  }
+                />
+              );
+            }
+            if (section.kind === 'basics') {
+              return <ProfileBasicsCard key={section.key} items={section.items} />;
+            }
+            if (section.kind === 'poll') {
+              return (
+                <PollPromptCard
+                  key={section.key}
+                  prompt={section.poll.prompt}
+                  options={section.poll.options}
+                  onLikeOption={
+                    canLikeItems
+                      ? (option) =>
+                          openLike({
+                            type: 'poll',
+                            prompt: section.poll.prompt,
+                            answer: option.label,
+                          })
+                      : undefined
+                  }
+                />
+              );
+            }
+            if (section.kind === 'voice') {
+              return (
+                <VoicePromptCard
+                  key={section.key}
+                  prompt={section.prompt}
+                  onLike={
+                    canLikeItems
+                      ? () => openLike({ type: 'voice', prompt: section.prompt })
+                      : undefined
+                  }
+                />
+              );
+            }
+            return null;
+          })}
+
+          {(profile?.interests?.length || profile?.languages?.length) ? (
+            <View style={styles.extraBlock}>
+              {profile?.interests?.length ? (
+                <>
+                  <AppText style={styles.extraTitle}>Interests</AppText>
+                  <AppText style={styles.extraBody}>{profile.interests.join(', ')}</AppText>
+                </>
+              ) : null}
+              {profile?.languages?.length ? (
+                <>
+                  <AppText style={[styles.extraTitle, { marginTop: 14 }]}>Languages</AppText>
+                  <AppText style={styles.extraBody}>{profile.languages.join(', ')}</AppText>
+                </>
+              ) : null}
+            </View>
+          ) : null}
 
           <AppText style={styles.chatNote}>
             {profile?.canChat
               ? 'You’re a match — chat is open for both of you.'
-              : 'Chat unlocks only after you both like each other. Text messages only (no photos or documents).'}
+              : 'Tap a heart on a photo or prompt to like with a note. Chat unlocks when you both like each other.'}
           </AppText>
         </ScrollView>
       )}
@@ -270,25 +406,30 @@ const ProfileDetailScreen = ({ navigation, route }) => {
       <FloatingHearts active={floatHearts} onDone={() => setFloatHearts(false)} />
 
       <View style={styles.footer}>
-        <Pressable
-          disabled={busy || profile?.likedByMe}
-          onPress={onLike}
-          style={({ pressed }) => [
-            styles.actionBtn,
-            styles.likeBtn,
-            profile?.likedByMe && styles.likeBtnLiked,
-            { opacity: busy || profile?.likedByMe ? 0.9 : pressed ? 0.88 : 1 },
-          ]}
-        >
-          <Animated.View style={{ transform: [{ scale: heartScale }] }}>
-            <IconHeart
-              color={profile?.likedByMe || floatHearts ? HEART_RED : '#FFFFFF'}
-              size={28}
-              filled
-            />
-          </Animated.View>
-          <AppText style={styles.likeLabel}>{profile?.likedByMe ? 'Liked' : 'Like'}</AppText>
-        </Pressable>
+        {profile?.likedByMe ? (
+          <View style={[styles.actionBtn, styles.likedPill]}>
+            <IconHeart color="#FF2D55" size={22} filled />
+            <AppText style={styles.likedLabel}>Liked</AppText>
+          </View>
+        ) : (
+          <Pressable
+            disabled={busy}
+            onPress={() =>
+              openLike({
+                type: 'photo',
+                uri: profile?.photos?.[0],
+              })
+            }
+            style={({ pressed }) => [
+              styles.actionBtn,
+              styles.likeBtn,
+              { opacity: busy ? 0.9 : pressed ? 0.88 : 1 },
+            ]}
+          >
+            <IconHeart color="#FFFFFF" size={24} filled />
+            <AppText style={styles.likeLabel}>Like</AppText>
+          </Pressable>
+        )}
         <Pressable
           disabled={busy}
           onPress={onChat}
@@ -299,7 +440,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
             { opacity: pressed ? 0.88 : 1 },
           ]}
         >
-          <IconChat color="#FFFFFF" size={24} />
+          <IconChat color="#FFFFFF" size={22} />
           <AppText style={styles.chatLabel}>
             {profile?.canChat ? 'Chat' : 'Chat locked'}
           </AppText>
@@ -307,10 +448,19 @@ const ProfileDetailScreen = ({ navigation, route }) => {
       </View>
 
       {errorText ? (
-        <AppText align="center" style={{ color: '#E4574C', marginBottom: 8, paddingHorizontal: 16 }}>
+        <AppText align="center" style={styles.error}>
           {errorText}
         </AppText>
       ) : null}
+
+      <LikeComposerSheet
+        visible={Boolean(likeTarget)}
+        item={likeTarget}
+        loading={busy}
+        onClose={() => setLikeTarget(null)}
+        onSend={sendLike}
+      />
+
       <SuccessMoment
         visible={success.visible}
         title={success.title}
@@ -342,24 +492,60 @@ const styles = StyleSheet.create({
   },
   verifyBannerText: { color: INK, fontSize: 13, fontWeight: '600', flex: 1 },
   verifyBannerCta: { color: ACCENT, fontSize: 13, fontWeight: '700', marginLeft: 8 },
-  content: { paddingBottom: 110 },
-  hero: { width: 340, height: 400, borderRadius: 16, backgroundColor: '#E8EEF0' },
-  heroEmpty: { alignSelf: 'center' },
-  name: { marginTop: 18, fontSize: 28, fontWeight: '700', color: INK },
-  meta: { marginTop: 6, color: INK_MUTED, fontSize: 15 },
-  verified: { marginTop: 8, color: ACCENT, fontWeight: '700', fontSize: 13 },
-  block: {
-    marginTop: 22,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(0,0,0,0.08)',
+  pad: { paddingHorizontal: 16, paddingTop: 8 },
+  content: {
+    paddingHorizontal: 16,
+    paddingBottom: 120,
   },
-  blockTitle: { fontSize: 16, fontWeight: '700', color: INK, marginBottom: 8 },
-  blockBody: { fontSize: 15, lineHeight: 22, color: '#444' },
-  row: { marginBottom: 10 },
-  rowLabel: { fontSize: 12, color: INK_MUTED, marginBottom: 2 },
-  rowValue: { fontSize: 15, color: INK, fontWeight: '500' },
-  chatNote: { marginTop: 18, marginBottom: 8, color: INK_MUTED, fontSize: 13, lineHeight: 18 },
+  headerBlock: {
+    marginBottom: 16,
+    paddingTop: 4,
+  },
+  name: {
+    fontSize: 32,
+    fontWeight: '700',
+    color: INK,
+    letterSpacing: -0.5,
+  },
+  metaRow: {
+    marginTop: 8,
+    gap: 6,
+  },
+  badge: {
+    color: ACCENT,
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  meta: {
+    color: INK_MUTED,
+    fontSize: 14,
+  },
+  extraBlock: {
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.08)',
+    borderRadius: 18,
+    padding: 18,
+    marginBottom: 16,
+    backgroundColor: '#FFFFFF',
+  },
+  extraTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: INK_MUTED,
+    marginBottom: 6,
+  },
+  extraBody: {
+    fontSize: 16,
+    lineHeight: 22,
+    color: INK,
+  },
+  chatNote: {
+    marginTop: 4,
+    marginBottom: 8,
+    color: INK_MUTED,
+    fontSize: 13,
+    lineHeight: 18,
+  },
   footer: {
     position: 'absolute',
     left: 16,
@@ -379,15 +565,16 @@ const styles = StyleSheet.create({
   },
   likeBtn: {
     backgroundColor: ACCENT,
-    borderWidth: 0,
   },
-  likeBtnLiked: {
-    backgroundColor: '#E8E8E8',
+  likedPill: {
+    backgroundColor: '#F3F3F3',
   },
   likeLabel: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },
+  likedLabel: { color: INK, fontWeight: '700', fontSize: 16 },
   chatBtn: { backgroundColor: ACCENT },
   chatBtnLocked: { backgroundColor: '#9BB8BC' },
   chatLabel: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },
+  error: { color: '#E4574C', marginBottom: 8, paddingHorizontal: 16 },
 });
 
 export default ProfileDetailScreen;

@@ -5,7 +5,6 @@ import {
   Easing,
   Image,
   Modal,
-  Platform,
   Pressable,
   StatusBar,
   StyleSheet,
@@ -20,16 +19,15 @@ import SuccessMoment from '../../components/SuccessMoment';
 import FloatingHearts from '../../components/FloatingHearts';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import {
-  IconChat,
-  IconEnterProfile,
+  IconEmail,
   IconHeart,
-  IconQuestion,
 } from '../../components/icons/SvgIcon';
+import { BrandFont } from '../../theme/fonts';
 import {
+  DISCOVER_BOOKMARK,
   DISCOVER_CROSS,
   DISCOVER_FILTER,
   DISCOVER_PIN,
-  DISCOVER_UNDO,
 } from '../../assets/figma/svgs';
 import { likeProfile, likeStatus, listDiscoverProfiles } from '../../services/accountService';
 import { loadDiscoverFilters } from '../../services/discoverFilters';
@@ -47,8 +45,8 @@ const DiscoverScreen = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const { width: SCREEN_W } = useWindowDimensions();
   const fromSplash = Boolean(route?.params?.fromSplash);
-  // Fill the tab scene (do NOT subtract tabH — navigator already insets above tabs).
-  const cardW = SCREEN_W - 16;
+  // Figma card ~372 on 430-wide frame.
+  const cardW = Math.min(SCREEN_W - 58, Math.round(SCREEN_W * 0.865));
   const [stageH, setStageH] = useState(0);
   // Photo height leaves room for info bar + hint below the card.
   const cardH = Math.max(
@@ -400,19 +398,10 @@ const DiscoverScreen = ({ navigation, route }) => {
             <Pressable
               style={[styles.verifyIconBtn, verifyPrompt && styles.verifyIconBtnActive]}
               onPress={() => setVerifyPrompt(true)}
-              accessibilityLabel="Why am I unverified"
+              accessibilityLabel={needsEmailVerify ? 'Verify email' : 'Verify face'}
               hitSlop={8}
             >
-              <IconQuestion color={ACCENT} size={22} />
-            </Pressable>
-          ) : null}
-          {canUndo ? (
-            <Pressable
-              style={styles.undoBtn}
-              onPress={undoLast}
-              accessibilityLabel="Undo last pass"
-            >
-              <SvgXml xml={DISCOVER_UNDO} width={26} height={26} />
+              <IconEmail color={ACCENT} size={22} />
             </Pressable>
           ) : null}
           <Pressable
@@ -484,8 +473,6 @@ const DiscoverScreen = ({ navigation, route }) => {
                   <AppText style={styles.photoEmptyText}>No photo yet</AppText>
                 </View>
               )}
-              <View style={styles.cardShade} />
-
               <FloatingHearts active={burst === 'like'} />
 
               {burst === 'reject' ? (
@@ -502,10 +489,25 @@ const DiscoverScreen = ({ navigation, route }) => {
                 </Animated.View>
               ) : null}
 
-              {/* Actions sit on the photo; teal info bar is below the picture (Figma) */}
+              {canUndo ? (
+                <Pressable
+                  style={styles.undoOnCard}
+                  onPress={undoLast}
+                  accessibilityLabel="Undo last pass"
+                >
+                  <AppText style={styles.undoGlyph}>↩</AppText>
+                </Pressable>
+              ) : null}
+
+              {/* Figma: pass · like · open profile */}
               <View style={styles.actions}>
-                <Pressable style={styles.sideAction} onPress={reject} disabled={sending}>
-                  <SvgXml xml={DISCOVER_CROSS} width={56} height={56} />
+                <Pressable
+                  style={sending ? styles.fabDisabled : null}
+                  onPress={reject}
+                  disabled={sending}
+                  accessibilityLabel="Pass"
+                >
+                  <SvgXml xml={DISCOVER_CROSS} width={60} height={60} />
                 </Pressable>
                 <Pressable
                   onPress={sendLike}
@@ -515,41 +517,21 @@ const DiscoverScreen = ({ navigation, route }) => {
                     likedFlash && styles.likeFabLiked,
                     { opacity: pressed || sending ? 0.85 : 1 },
                   ]}
+                  accessibilityLabel="Like"
                 >
                   <IconHeart
                     color={likedFlash ? HEART_RED : '#FFFFFF'}
-                    size={32}
+                    size={34}
                     filled
                   />
                 </Pressable>
                 <Pressable
-                  style={styles.sideAction}
-                  onPress={onGreeting}
+                  style={sending ? styles.fabDisabled : null}
+                  onPress={() => openProfile()}
                   disabled={sending}
-                  accessibilityLabel="Say hi"
+                  accessibilityLabel="Open profile"
                 >
-                  <View style={styles.greetFab}>
-                    <IconChat color="#1C1C1C" size={22} />
-                  </View>
-                </Pressable>
-                <Pressable style={styles.sideAction} onPress={() => openProfile()}>
-                  <Animated.View
-                    style={[
-                      styles.enterFab,
-                      {
-                        transform: [
-                          {
-                            translateX: scrollHint.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: [0, 8],
-                            }),
-                          },
-                        ],
-                      },
-                    ]}
-                  >
-                    <IconEnterProfile color="#1C1C1C" size={24} />
-                  </Animated.View>
+                  <SvgXml xml={DISCOVER_BOOKMARK} width={60} height={60} />
                 </Pressable>
               </View>
             </Pressable>
@@ -570,7 +552,7 @@ const DiscoverScreen = ({ navigation, route }) => {
               <View style={styles.metaDivider} />
               <View style={styles.metaCol}>
                 <AppText style={styles.pronouns} numberOfLines={1}>
-                  {profile?.gender || 'Member'}
+                  {profile?.pronouns || profile?.gender || 'Member'}
                 </AppText>
                 <AppText style={styles.job} numberOfLines={1}>
                   {profile?.occupation || 'Open to connect'}
@@ -619,7 +601,7 @@ const DiscoverScreen = ({ navigation, route }) => {
         <Pressable style={styles.verifyModalBackdrop} onPress={() => setVerifyPrompt(false)}>
           <View style={styles.verifyModalCard}>
             <View style={styles.verifyModalIcon}>
-              <IconQuestion color={ACCENT} size={28} />
+              <IconEmail color={ACCENT} size={28} />
             </View>
             <AppText align="center" style={styles.verifyModalTitle}>
               You’re unverified
@@ -664,27 +646,39 @@ const styles = StyleSheet.create({
   headerTitle: { color: INK, fontSize: 20, fontWeight: '500' },
   headerCity: { color: '#9B9B9B', fontSize: 12, fontWeight: '300', marginTop: 1 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },
-  undoBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    opacity: 0.92,
-  },
   verifyIconBtn: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(0,171,187,0.1)',
+    borderWidth: 0.8,
+    borderColor: '#E8E6EA',
     marginRight: 4,
   },
   verifyIconBtnActive: {
     backgroundColor: 'rgba(0,171,187,0.22)',
     borderWidth: 1.5,
     borderColor: ACCENT,
+  },
+  undoOnCard: {
+    position: 'absolute',
+    left: 10,
+    top: '42%',
+    width: 39,
+    height: 39,
+    borderRadius: 20,
+    backgroundColor: '#000000',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 6,
+  },
+  undoGlyph: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '700',
+    marginTop: -2,
   },
   verifyModalBackdrop: {
     flex: 1,
@@ -769,8 +763,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   retryText: { color: '#FFFFFF', fontWeight: '700' },
-  segments: { flexDirection: 'row', gap: 6, marginBottom: 6, height: 5 },
-  segment: { flex: 1, height: 5, borderRadius: 10, backgroundColor: 'rgba(84,84,84,0.18)' },
+  segments: { flexDirection: 'row', gap: 5, marginBottom: 8, height: 6, opacity: 0.9 },
+  segment: {
+    flex: 1,
+    height: 6,
+    borderRadius: 10,
+    backgroundColor: 'rgba(128,0,128,0.14)',
+    borderWidth: 1,
+    borderColor: '#2B2B2B',
+  },
   segmentActive: { backgroundColor: '#545454' },
   cardWrap: {
     flex: 1,
@@ -780,17 +781,20 @@ const styles = StyleSheet.create({
     paddingBottom: 2,
   },
   card: {
-    borderRadius: 18,
+    borderRadius: 20,
     overflow: 'hidden',
     backgroundColor: '#D9D9D9',
-    borderWidth: 2,
+    borderWidth: 5,
     borderColor: '#FFFFFF',
-    elevation: 4,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 24,
+    shadowOffset: { width: 4, height: 4 },
   },
   photo: { width: '100%', height: '100%' },
   photoEmpty: { backgroundColor: '#C8C8C8', alignItems: 'center', justifyContent: 'center' },
   photoEmptyText: { color: '#666', fontWeight: '600' },
-  cardShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.06)' },
   burst: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
@@ -809,18 +813,17 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: 18,
+    bottom: 28,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 4,
+    gap: 10,
   },
-  sideAction: { marginTop: 8 },
+  fabDisabled: { opacity: 0.7 },
   likeFab: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
     backgroundColor: ACCENT,
     alignItems: 'center',
     justifyContent: 'center',
@@ -834,31 +837,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#E8E8E8',
     shadowColor: HEART_RED,
   },
-  enterFab: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E8E6EA',
-  },
-  greetFab: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E8E6EA',
-  },
   detailHint: {
     height: HINT_H,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 0,
+    marginTop: 4,
   },
   hintArrow: {
     color: '#B4B4B4',
@@ -868,46 +852,54 @@ const styles = StyleSheet.create({
   },
   infoBar: {
     marginTop: -INFO_OVERLAP,
-    minHeight: INFO_H,
-    borderRadius: 14,
-    backgroundColor: 'rgba(0,171,187,0.94)',
+    minHeight: 61,
+    borderRadius: 15,
+    backgroundColor: 'rgba(0,171,187,0.8)',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 8,
     zIndex: 4,
     elevation: 6,
   },
-  nameCol: { flexShrink: 1, maxWidth: '42%' },
+  nameCol: { flexShrink: 1, maxWidth: '46%' },
   distance: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.5)',
+    backgroundColor: '#FFFFFF',
     borderRadius: 5,
     paddingHorizontal: 6,
     height: 24,
+    opacity: 0.5,
   },
-  distanceText: { color: '#424964', fontSize: 10, fontWeight: '500', opacity: 0.7 },
+  distanceText: { color: '#424964', fontSize: 10, fontWeight: '500' },
   name: {
     color: '#FFFFFF',
-    fontSize: 20,
+    fontSize: 26,
+    lineHeight: 32,
     fontWeight: '600',
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+    fontFamily: BrandFont.quote,
   },
-  metaDivider: { width: 1, height: 26, backgroundColor: 'rgba(255,255,255,0.35)' },
+  metaDivider: {
+    width: 2,
+    height: 28,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.3)',
+  },
   metaCol: { flex: 1, minWidth: 0 },
-  pronouns: { color: 'rgba(255,255,255,0.45)', fontSize: 10, fontWeight: '600' },
+  pronouns: { color: 'rgba(255,255,255,0.4)', fontSize: 10, fontWeight: '600' },
   job: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 14,
     marginTop: 2,
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+    fontFamily: BrandFont.quote,
+    fontWeight: '400',
   },
   hint: {
     color: '#B4B4B4',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
     textAlign: 'center',
   },

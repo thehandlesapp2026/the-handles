@@ -7,6 +7,7 @@ import {
   markHomeReached,
   register,
   resendVerification,
+  updateEmail,
   verifyEmail,
 } from '../../../services/authService';
 import FaceVerifyScreen from '../FaceVerifyScreen';
@@ -20,6 +21,7 @@ import {
   MEET_OPTIONS,
 } from '../../../data/onboardingOptions';
 import { DEFAULT_COUNTRY } from '../../../constants/countryDialCodes';
+import { useKeyboardHeight } from '../../../hooks/useKeyboardHeight';
 
 /**
  * Onboarding steps — email / drinking / smoking / religion moved to Edit Profile.
@@ -28,11 +30,11 @@ import { DEFAULT_COUNTRY } from '../../../constants/countryDialCodes';
 const STEPS = [
   {
     key: 'phone',
-    title: 'What’s your number?',
-    subtitle: 'We’ll use this to secure your account.',
-    label: 'Phone',
+    title: 'Enter your mobile number',
+    subtitle: 'Used for quick sign-in and account security.',
+    label: 'Mobile Number',
     type: 'phone',
-    placeholder: '9876543210',
+    placeholder: '123456789',
   },
   {
     key: 'password',
@@ -54,7 +56,7 @@ const STEPS = [
   },
   {
     key: 'birthday',
-    title: 'When’s your birthday',
+    title: 'When’s your birthday?',
     subtitle: 'We use this to show your age. You must be 18+.',
     type: 'date',
   },
@@ -97,8 +99,8 @@ const STEPS = [
   },
   {
     key: 'height',
-    title: 'How tall are you?',
-    subtitle: 'Scroll to pick your height — same style as birthday.',
+    title: "What's your height?",
+    subtitle: 'Scroll to pick — switch FT or CM anytime.',
     type: 'height',
     skippable: true,
   },
@@ -194,8 +196,14 @@ const SignupWizardScreen = ({ navigation, route }) => {
   const initialDraft = route.params?.draft || {};
   const verifyOnly = Boolean(route.params?.verifyOnly);
   const faceOnly = Boolean(route.params?.faceOnly);
-  const [stage, setStage] = useState(faceOnly ? 'face' : verifyOnly ? 'email' : 'steps');
+  const keyboardH = useKeyboardHeight();
+  const [stage, setStage] = useState(
+    faceOnly ? 'face' : verifyOnly ? 'emailCollect' : 'steps',
+  );
   const [code, setCode] = useState('');
+  const [emailDraft, setEmailDraft] = useState(
+    String(route.params?.draft?.email || initialDraft.email || ''),
+  );
   const [index, setIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const toastAfterClose = useRef(null);
@@ -299,14 +307,12 @@ const SignupWizardScreen = ({ navigation, route }) => {
       await markHomeReached();
     } catch (error) {
       const codeName = error?.response?.data?.data?.code;
-      if (codeName === 'EMAIL_UNVERIFIED' && draft.email) {
+      if (codeName === 'EMAIL_UNVERIFIED') {
         showError({
           title: 'Email still unverified',
-          message: error?.response?.data?.message || 'Confirm the code before continuing.',
-          actionLabel: 'Go to code',
-          onAction: () => setStage('email'),
+          message: error?.response?.data?.message || 'Add and confirm your email before continuing.',
         });
-        setStage('email');
+        setStage(draft.email || emailDraft ? 'email' : 'emailCollect');
         return;
       }
       // Phone-first users without email can still enter after face verify.
@@ -521,13 +527,64 @@ const SignupWizardScreen = ({ navigation, route }) => {
     setField(step.key, option.id);
   };
 
+  const looksLikeEmail = (value) =>
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
+
+  const submitEmailAddress = async () => {
+    const email = String(emailDraft || '').trim().toLowerCase();
+    if (!looksLikeEmail(email)) {
+      showError({
+        title: 'Invalid email',
+        message: 'Enter a valid email address.',
+      });
+      return;
+    }
+    setLoading(true);
+    try {
+      const payload = await updateEmail(email);
+      setDraft((prev) => ({ ...prev, email }));
+      setEmailDraft(email);
+      if (payload?.devCode) setCode(String(payload.devCode));
+      showSuccess(
+        {
+          title: 'Code sent',
+          message: payload?.emailDelivered
+            ? 'Check your inbox for the 6-digit code'
+            : payload?.devCode
+              ? `Dev code: ${payload.devCode}`
+              : 'Enter the code we sent',
+        },
+        () => setStage('email'),
+      );
+      setStage('email');
+    } catch (error) {
+      showError({
+        title: 'Could not save email',
+        message: friendlyApiMessage(error, 'Try another email address.'),
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const confirmEmail = async () => {
     setLoading(true);
     try {
       await verifyEmail(code.trim());
       showSuccess(
-        { title: 'Success!', message: 'Email verified — face scan next' },
-        () => setStage('face'),
+        {
+          title: 'Success!',
+          message: verifyOnly ? 'Email verified' : 'Email verified — face scan next',
+        },
+        () => {
+          if (verifyOnly) {
+            const parent = navigation.getParent();
+            if (parent) parent.goBack();
+            else navigation.goBack();
+            return;
+          }
+          setStage('face');
+        },
       );
     } catch (error) {
       showError({
@@ -568,11 +625,38 @@ const SignupWizardScreen = ({ navigation, route }) => {
       actionLabel={toast.actionLabel}
       onAction={toast.onAction}
       onClose={clearToast}
+      keyboardOffset={keyboardH}
     />
   );
 
   if (stage === 'face') {
     return <FaceVerifyScreen required onDone={goHome} />;
+  }
+
+  if (stage === 'emailCollect') {
+    return (
+      <View style={{ flex: 1 }}>
+        <CinematicStep
+          title="Enter your email"
+          subtitle="We’ll send a 6-digit code to verify your account."
+          fieldLabel="Email"
+          value={emailDraft}
+          onChangeText={(text) => {
+            if (toast.visible) setToast((prev) => ({ ...prev, visible: false }));
+            setEmailDraft(text);
+          }}
+          placeholder="name@example.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          canContinue={looksLikeEmail(emailDraft)}
+          loading={loading}
+          continueLabel="Send code"
+          onBack={() => (verifyOnly ? navigation.goBack() : setStage('steps'))}
+          onContinue={submitEmailAddress}
+        />
+        {toastNode}
+      </View>
+    );
   }
 
   if (stage === 'email') {
@@ -583,11 +667,14 @@ const SignupWizardScreen = ({ navigation, route }) => {
           subtitle={
             code.length === 6
               ? 'Code autofilled. Confirm it, or tap Resend if you need a new one.'
-              : 'Enter the 6-digit code from your email.'
+              : `Enter the 6-digit code sent to ${emailDraft || draft.email || 'your email'}.`
           }
           fieldLabel="Code"
           value={code}
-          onChangeText={setCode}
+          onChangeText={(text) => {
+            if (toast.visible) setToast((prev) => ({ ...prev, visible: false }));
+            setCode(text);
+          }}
           placeholder="123456"
           keyboardType="number-pad"
           autoCapitalize="none"
@@ -596,7 +683,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
           continueLabel="Verify email"
           skipLabel="Resend"
           onSkip={resend}
-          onBack={() => (verifyOnly ? navigation.goBack() : setStage('steps'))}
+          onBack={() => setStage('emailCollect')}
           onContinue={confirmEmail}
         />
         {toastNode}
@@ -633,6 +720,8 @@ const SignupWizardScreen = ({ navigation, route }) => {
         fieldLabel={step.label}
         value={typeof draft[step.key] === 'string' ? draft[step.key] : ''}
         onChangeText={(text) => {
+          // Dismiss API/validation toast while the user is editing.
+          if (toast.visible) setToast((prev) => ({ ...prev, visible: false }));
           if (step.type === 'phone') {
             setField('phone', String(text || '').replace(/\D/g, '').slice(0, 10));
             return;
@@ -646,8 +735,12 @@ const SignupWizardScreen = ({ navigation, route }) => {
         secureTextEntry={step.key === 'password'}
         phoneMode={step.type === 'phone'}
         dialCode={draft.dialCode || DEFAULT_COUNTRY.dial}
-        onChangeDialCode={(code) => setField('dialCode', code)}
+        onChangeDialCode={(code) => {
+          if (toast.visible) setToast((prev) => ({ ...prev, visible: false }));
+          setField('dialCode', code);
+        }}
         onOpenCountryPicker={() => {
+          if (toast.visible) setToast((prev) => ({ ...prev, visible: false }));
           Keyboard.dismiss();
           navigation.navigate('CountryCode', {
             selectedDial: draft.dialCode || DEFAULT_COUNTRY.dial,

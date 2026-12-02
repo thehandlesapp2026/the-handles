@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
-  KeyboardAvoidingView,
   PermissionsAndroid,
   Platform,
   Pressable,
@@ -20,14 +19,18 @@ import SelectionGrid from './SelectionGrid';
 import BirthdayPicker from './BirthdayPicker';
 import HeightPicker from './HeightPicker';
 import { IconBack, IconEye, IconEyeOff } from '../icons/SvgIcon';
+import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { ACCENT, CANVAS, INK } from '../../theme/brand';
+import { BrandFont } from '../../theme/fonts';
 import HandlesLockup from './HandlesLockup';
 import { DEFAULT_COUNTRY, findCountryByDial } from '../../constants/countryDialCodes';
 
 const SCREEN = '#FFFFFF';
 const TEAL = '#00ABBB';
-const FIELD_LINE = '#C7C7C7';
-const PLACEHOLDER = 'rgba(95,95,95,0.3)';
+const PROGRESS_FILL = '#00717C';
+const PROGRESS_RAIL = '#AFAFAF';
+const FIELD_LINE = '#CECECE';
+const PLACEHOLDER = '#CFCFCF';
 const INK_DARK = '#1C1C1C';
 
 const ProgressTrack = ({ progress = 0 }) => {
@@ -175,6 +178,7 @@ const CinematicStep = ({
   loading = false,
 }) => {
   const insets = useSafeAreaInsets();
+  const keyboardH = useKeyboardHeight();
   const enter = useRef(new Animated.Value(0)).current;
   const progress = stepCount > 0 ? (stepIndex + 1) / stepCount : 0;
   const [cityQuery, setCityQuery] = useState('');
@@ -412,21 +416,21 @@ const CinematicStep = ({
     }
   };
 
+  const bottomPad =
+    Math.max(insets.bottom, 12) +
+    (keyboardH > 0 ? Math.max(0, keyboardH - insets.bottom) : 0);
+
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <StatusBar barStyle="dark-content" backgroundColor={SCREEN} />
 
-      <KeyboardAvoidingView
-        style={[styles.shell, { paddingBottom: Math.max(insets.bottom, 12) }]}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
-      >
+      <View style={[styles.shell, { paddingBottom: bottomPad }]}>
         <View style={styles.topBar}>
           <Pressable onPress={onBack} hitSlop={12} style={[styles.sideSlot, styles.sideStart]}>
-            <IconBack color={INK_DARK} size={24} />
+            <IconBack color="#424242" size={24} />
           </Pressable>
           <View style={styles.brandLockup} pointerEvents="none">
-            <HandlesLockup />
+            <HandlesLockup size={phoneMode ? 'signup' : 'header'} />
           </View>
           {onSkip ? (
             <Pressable onPress={onSkip} hitSlop={10} style={[styles.sideSlot, styles.sideEnd]}>
@@ -615,39 +619,40 @@ const CinematicStep = ({
             ) : heightMode ? (
               <HeightPicker value={heightValue} onChange={onChangeHeight} />
             ) : phoneMode ? (
-              <View style={styles.phoneRow}>
-                <Pressable
-                  onPress={() => onOpenCountryPicker?.()}
-                  style={styles.countryChip}
-                  accessibilityRole="button"
-                  accessibilityLabel="Choose country code"
-                >
-                  <AppText style={styles.flagEmoji}>{activeCountry.flag}</AppText>
-                  <AppText style={styles.countryChipInput}>{dialDraft}</AppText>
-                </Pressable>
-                <View style={[styles.fieldShell, styles.phoneField]}>
-                  <View style={styles.fieldBox}>
-                    <TextInput
-                      value={value}
-                      onChangeText={(text) => {
-                        const maxLen = activeCountry.code === 'IN' ? 10 : 15;
-                        onChangeText?.(text.replace(/\D/g, '').slice(0, maxLen));
-                      }}
-                      placeholder={placeholder || '9876543210'}
-                      placeholderTextColor={PLACEHOLDER}
-                      keyboardType="phone-pad"
-                      autoCapitalize="none"
-                      autoFocus
-                      maxLength={activeCountry.code === 'IN' ? 10 : 15}
-                      selectionColor={TEAL}
-                      style={styles.input}
-                    />
-                  </View>
-                  {fieldLabel ? (
-                    <View style={styles.fieldNotch} pointerEvents="none">
-                      <AppText style={styles.fieldLabel}>{fieldLabel}</AppText>
-                    </View>
-                  ) : null}
+              <View style={styles.phoneFieldShell}>
+                <View style={styles.phoneFieldBox}>
+                  <Pressable
+                    onPress={() => onOpenCountryPicker?.()}
+                    style={styles.phoneCountry}
+                    accessibilityRole="button"
+                    accessibilityLabel="Choose country code"
+                  >
+                    <AppText style={styles.flagEmoji}>{activeCountry.flag}</AppText>
+                    <AppText style={styles.phoneDial}>
+                      {`(${dialDraft || activeCountry.dial})`}
+                    </AppText>
+                    <AppText style={styles.phoneCaret}>▾</AppText>
+                  </Pressable>
+                  <TextInput
+                    value={value}
+                    onChangeText={(text) => {
+                      const maxLen = activeCountry.code === 'IN' ? 10 : 15;
+                      onChangeText?.(text.replace(/\D/g, '').slice(0, maxLen));
+                    }}
+                    placeholder={placeholder || '123456789'}
+                    placeholderTextColor={PLACEHOLDER}
+                    keyboardType="phone-pad"
+                    autoCapitalize="none"
+                    autoFocus
+                    maxLength={activeCountry.code === 'IN' ? 10 : 15}
+                    selectionColor={TEAL}
+                    style={styles.phoneInput}
+                  />
+                </View>
+                <View style={styles.phoneNotch} pointerEvents="none">
+                  <AppText style={styles.phoneLabel}>
+                    {fieldLabel || 'Mobile Number'}
+                  </AppText>
                 </View>
               </View>
             ) : (
@@ -719,23 +724,23 @@ const CinematicStep = ({
             {loading ? 'Saving…' : continueLabel}
           </AppText>
         </Pressable>
-      </KeyboardAvoidingView>
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: SCREEN },
-  shell: { flex: 1, backgroundColor: SCREEN, paddingHorizontal: 24 },
+  shell: { flex: 1, backgroundColor: SCREEN, paddingHorizontal: 32 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 6,
-    minHeight: 44,
+    marginTop: 8,
+    minHeight: 60,
   },
   sideSlot: {
-    width: 56,
+    width: 40,
     height: 40,
     justifyContent: 'center',
   },
@@ -747,64 +752,72 @@ const styles = StyleSheet.create({
   },
   brandLockup: {
     position: 'absolute',
-    left: 56,
-    right: 56,
+    left: 40,
+    right: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
   skip: {
     color: '#5F5F5F',
     fontSize: 15,
+    fontFamily: BrandFont.uiRegular,
     fontWeight: '500',
   },
   progressRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    marginTop: 10,
-    marginBottom: 6,
+    gap: 8,
+    marginTop: 14,
+    marginBottom: 8,
   },
   percent: {
     color: '#424242',
     fontSize: 12,
+    lineHeight: 14,
+    fontFamily: BrandFont.uiRegular,
     fontWeight: '400',
-    minWidth: 36,
+    minWidth: 28,
     textAlign: 'right',
+    textTransform: 'capitalize',
   },
   trackWrap: {
     flex: 1,
   },
   trackRail: {
     height: 6,
-    borderRadius: 999,
-    backgroundColor: '#D9D9D9',
+    borderRadius: 6,
+    backgroundColor: PROGRESS_RAIL,
     overflow: 'hidden',
   },
   trackFill: {
     height: '100%',
-    borderRadius: 999,
-    backgroundColor: TEAL,
+    borderRadius: 6,
+    backgroundColor: PROGRESS_FILL,
   },
   body: { flex: 1 },
-  scrollBody: { flexGrow: 1, paddingBottom: 20, paddingTop: 36 },
+  scrollBody: { flexGrow: 1, paddingBottom: 20, paddingTop: 28 },
   title: {
     letterSpacing: -0.4,
     marginBottom: 28,
-    fontSize: 32,
-    lineHeight: 38,
+    fontSize: 38,
+    lineHeight: 46,
+    fontFamily: BrandFont.ui,
     fontWeight: '700',
     color: INK_DARK,
+    textAlign: 'center',
   },
   titleWithSubtitle: {
-    marginBottom: 10,
+    marginBottom: 12,
   },
   subtitle: {
-    marginBottom: 28,
+    marginBottom: 36,
     fontSize: 16,
-    lineHeight: 20,
+    lineHeight: 19,
+    fontFamily: BrandFont.uiRegular,
     fontWeight: '400',
     color: '#5F5F5F',
-    letterSpacing: -0.6,
+    letterSpacing: -0.06 * 16,
+    textAlign: 'center',
   },
   cityTools: {
     marginBottom: 18,
@@ -832,9 +845,9 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   fieldBox: {
-    borderWidth: 2,
+    borderWidth: 1.6,
     borderColor: FIELD_LINE,
-    borderRadius: 28,
+    borderRadius: 20,
     paddingHorizontal: 18,
     paddingTop: 20,
     paddingBottom: 16,
@@ -855,15 +868,75 @@ const styles = StyleSheet.create({
   fieldLabel: {
     color: '#A1A1A1',
     fontSize: 16,
+    fontFamily: BrandFont.label,
     fontWeight: '500',
-    lineHeight: 20,
+    lineHeight: 24,
   },
   input: {
     paddingVertical: 0,
     fontSize: 20,
+    fontFamily: BrandFont.uiRegular,
     fontWeight: '400',
     color: INK_DARK,
-    letterSpacing: -1,
+    letterSpacing: -0.06 * 20,
+  },
+  phoneFieldShell: {
+    marginTop: 8,
+    position: 'relative',
+  },
+  phoneFieldBox: {
+    borderWidth: 1.6,
+    borderColor: FIELD_LINE,
+    borderRadius: 20,
+    minHeight: 72,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    gap: 8,
+  },
+  phoneCountry: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingRight: 4,
+  },
+  phoneDial: {
+    fontSize: 14,
+    lineHeight: 21,
+    fontFamily: BrandFont.ui,
+    fontWeight: '500',
+    color: INK_DARK,
+  },
+  phoneCaret: {
+    fontSize: 12,
+    color: '#1C1C1C',
+    marginTop: 1,
+  },
+  phoneInput: {
+    flex: 1,
+    paddingVertical: 0,
+    fontSize: 20,
+    lineHeight: 24,
+    fontFamily: BrandFont.uiRegular,
+    fontWeight: '400',
+    color: INK_DARK,
+    letterSpacing: -0.06 * 20,
+  },
+  phoneNotch: {
+    position: 'absolute',
+    top: -10,
+    left: 24,
+    backgroundColor: SCREEN,
+    paddingHorizontal: 8,
+  },
+  phoneLabel: {
+    color: '#A1A1A1',
+    fontSize: 16,
+    lineHeight: 24,
+    fontFamily: BrandFont.label,
+    fontWeight: '500',
   },
   inputMulti: {
     minHeight: 88,
@@ -978,39 +1051,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 13,
   },
-  phoneRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 4,
-  },
-  countryChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingLeft: 12,
-    paddingRight: 10,
-    height: 72,
-    borderRadius: 28,
-    borderWidth: 2,
-    borderColor: FIELD_LINE,
-    backgroundColor: '#FFFFFF',
-    alignSelf: 'center',
-    gap: 4,
-  },
   flagEmoji: {
-    fontSize: 22,
-    lineHeight: 28,
-  },
-  countryChipInput: {
     fontSize: 18,
-    fontWeight: '600',
-    color: INK_DARK,
-    letterSpacing: -0.5,
-  },
-  phoneField: {
-    flex: 1,
-    marginTop: 0,
-    justifyContent: 'center',
+    lineHeight: 22,
   },
   fieldBoxSecure: {
     paddingRight: 48,
@@ -1045,8 +1088,10 @@ const styles = StyleSheet.create({
   },
   ctaText: {
     fontSize: 18,
+    fontFamily: BrandFont.ui,
     fontWeight: '600',
     lineHeight: 22,
+    textTransform: 'capitalize',
   },
   ctaTextFilled: {
     color: '#FFFFFF',

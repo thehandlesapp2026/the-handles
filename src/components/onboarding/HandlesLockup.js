@@ -8,17 +8,17 @@ const TEAL = '#00ABBB';
 
 /** Figma wordmark: H + “andles” (Shantell Sans). */
 const HandlesLockup = ({ size = 'header', hideWord = false }) => {
-  const large = size === 'hero';
-  const xml = large ? HANDLES_H : HANDLES_H_HEADER;
-  const markW = large ? 54 : 38;
-  const markH = large ? 58 : 40;
+  const dims =
+    size === 'hero'
+      ? { xml: HANDLES_H, markW: 54, markH: 58, word: styles.wordHero }
+      : size === 'signup'
+        ? { xml: HANDLES_H, markW: 56, markH: 60, word: styles.wordSignup }
+        : { xml: HANDLES_H_HEADER, markW: 38, markH: 40, word: styles.wordHeader };
   return (
     <View style={styles.row} accessibilityRole="header">
-      <SvgXml xml={xml} width={markW} height={markH} />
+      <SvgXml xml={dims.xml} width={dims.markW} height={dims.markH} />
       {hideWord ? null : (
-        <Text style={[styles.word, large ? styles.wordHero : styles.wordHeader]}>
-          andles
-        </Text>
+        <Text style={[styles.word, dims.word]}>andles</Text>
       )}
     </View>
   );
@@ -38,6 +38,11 @@ const styles = StyleSheet.create({
     fontSize: 52,
     letterSpacing: -0.06 * 52,
     lineHeight: 58,
+  },
+  wordSignup: {
+    fontSize: 44,
+    letterSpacing: -0.06 * 44,
+    lineHeight: 60,
   },
   wordHeader: {
     fontSize: 34,

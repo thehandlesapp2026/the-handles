@@ -12,15 +12,16 @@
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EE2CA45674006654EF /* SceneDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
-		7AF7988FCD624673AE94769D /* Comfortaa-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 4B3E8B79D7AE49F7B87D5D0C /* Comfortaa-Medium.ttf */; };
-		B919971C9ACA47E092ED72D7 /* Comfortaa-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 59C8D320F9B24C95AF906F9F /* Comfortaa-SemiBold.ttf */; };
-		11890506BCB3497EB467511E /* Fraunces-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BF8F985CDFDA48CE9FE7028A /* Fraunces-400.ttf */; };
-		83215C0C901549CCBCDC1F69 /* Gabarito-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F111B6B854CA4233A99CF496 /* Gabarito-400.ttf */; };
-		4C37CE1B8B9E4B0CB658D069 /* Gabarito-600.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 30A29520E92D43A7AFCB83E5 /* Gabarito-600.ttf */; };
-		AF8E2F9D088844C4A1C4C2D6 /* Quicksand-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 7791DF2C66814DD29077487F /* Quicksand-Medium.ttf */; };
-		C1BC4F0A1B8A471BB7ED78A7 /* Quicksand-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 535A79AFB78642F282BE9792 /* Quicksand-SemiBold.ttf */; };
-		49D43EBE43154A0FBA4FF3BE /* ShantellSans-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D64E1097672A45D5B0D380F5 /* ShantellSans-Medium.ttf */; };
-		F678B23E7E464A1DA0F02C3A /* ShantellSans-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F2876C86D4CF4F14B8EF3441 /* ShantellSans-SemiBold.ttf */; };
+		BF711EA0ED5944718B107A92 /* Comfortaa-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 4783496F85C54C2F95EEC729 /* Comfortaa-Medium.ttf */; };
+		2011BF65219244A7B24D65FB /* Comfortaa-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D51C095715334DE09C1FCC5E /* Comfortaa-SemiBold.ttf */; };
+		559897978A704AEAB50A872F /* Fraunces-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3F4819B8D8294BB4A8BEB2B8 /* Fraunces-400.ttf */; };
+		C63E15D2DE9E4FADAA0E77BF /* Gabarito-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AF3FE9CF5FBD45C7B79DA586 /* Gabarito-400.ttf */; };
+		E0AD463BA514442D8AEAC89D /* Gabarito-600.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B6330C1E9276493FB7CBA4A3 /* Gabarito-600.ttf */; };
+		BB63E6EBF6B64FA6A82CDBD3 /* Poppins-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 7D5874DA3EFC4ED3B4B2367D /* Poppins-Medium.ttf */; };
+		A249715C0D5A4B8CAC5D2C33 /* Quicksand-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 657CC18266CB4FB6A831BC71 /* Quicksand-Medium.ttf */; };
+		80130D7B2CE04C708D1BFBF2 /* Quicksand-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 97E5FF3E83264813A204C9B2 /* Quicksand-SemiBold.ttf */; };
+		83188BE501A7462B94238F76 /* ShantellSans-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 246831CF159B413183553376 /* ShantellSans-Medium.ttf */; };
+		F715573E32384A79B3FE44C4 /* ShantellSans-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 74C112A38E104A4F936B6B1F /* ShantellSans-SemiBold.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -35,15 +36,16 @@
 		761780EE2CA45674006654EF /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = hingeapp/SceneDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = hingeapp/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
-		4B3E8B79D7AE49F7B87D5D0C /* Comfortaa-Medium.ttf */ = {isa = PBXFileReference; name = "Comfortaa-Medium.ttf"; path = "../src/assets/fonts/Comfortaa-Medium.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		59C8D320F9B24C95AF906F9F /* Comfortaa-SemiBold.ttf */ = {isa = PBXFileReference; name = "Comfortaa-SemiBold.ttf"; path = "../src/assets/fonts/Comfortaa-SemiBold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		BF8F985CDFDA48CE9FE7028A /* Fraunces-400.ttf */ = {isa = PBXFileReference; name = "Fraunces-400.ttf"; path = "../src/assets/fonts/Fraunces-400.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		F111B6B854CA4233A99CF496 /* Gabarito-400.ttf */ = {isa = PBXFileReference; name = "Gabarito-400.ttf"; path = "../src/assets/fonts/Gabarito-400.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		30A29520E92D43A7AFCB83E5 /* Gabarito-600.ttf */ = {isa = PBXFileReference; name = "Gabarito-600.ttf"; path = "../src/assets/fonts/Gabarito-600.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		7791DF2C66814DD29077487F /* Quicksand-Medium.ttf */ = {isa = PBXFileReference; name = "Quicksand-Medium.ttf"; path = "../src/assets/fonts/Quicksand-Medium.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		535A79AFB78642F282BE9792 /* Quicksand-SemiBold.ttf */ = {isa = PBXFileReference; name = "Quicksand-SemiBold.ttf"; path = "../src/assets/fonts/Quicksand-SemiBold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		D64E1097672A45D5B0D380F5 /* ShantellSans-Medium.ttf */ = {isa = PBXFileReference; name = "ShantellSans-Medium.ttf"; path = "../src/assets/fonts/ShantellSans-Medium.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		F2876C86D4CF4F14B8EF3441 /* ShantellSans-SemiBold.ttf */ = {isa = PBXFileReference; name = "ShantellSans-SemiBold.ttf"; path = "../src/assets/fonts/ShantellSans-SemiBold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		4783496F85C54C2F95EEC729 /* Comfortaa-Medium.ttf */ = {isa = PBXFileReference; name = "Comfortaa-Medium.ttf"; path = "../src/assets/fonts/Comfortaa-Medium.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		D51C095715334DE09C1FCC5E /* Comfortaa-SemiBold.ttf */ = {isa = PBXFileReference; name = "Comfortaa-SemiBold.ttf"; path = "../src/assets/fonts/Comfortaa-SemiBold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		3F4819B8D8294BB4A8BEB2B8 /* Fraunces-400.ttf */ = {isa = PBXFileReference; name = "Fraunces-400.ttf"; path = "../src/assets/fonts/Fraunces-400.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		AF3FE9CF5FBD45C7B79DA586 /* Gabarito-400.ttf */ = {isa = PBXFileReference; name = "Gabarito-400.ttf"; path = "../src/assets/fonts/Gabarito-400.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		B6330C1E9276493FB7CBA4A3 /* Gabarito-600.ttf */ = {isa = PBXFileReference; name = "Gabarito-600.ttf"; path = "../src/assets/fonts/Gabarito-600.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		7D5874DA3EFC4ED3B4B2367D /* Poppins-Medium.ttf */ = {isa = PBXFileReference; name = "Poppins-Medium.ttf"; path = "../src/assets/fonts/Poppins-Medium.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		657CC18266CB4FB6A831BC71 /* Quicksand-Medium.ttf */ = {isa = PBXFileReference; name = "Quicksand-Medium.ttf"; path = "../src/assets/fonts/Quicksand-Medium.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		97E5FF3E83264813A204C9B2 /* Quicksand-SemiBold.ttf */ = {isa = PBXFileReference; name = "Quicksand-SemiBold.ttf"; path = "../src/assets/fonts/Quicksand-SemiBold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		246831CF159B413183553376 /* ShantellSans-Medium.ttf */ = {isa = PBXFileReference; name = "ShantellSans-Medium.ttf"; path = "../src/assets/fonts/ShantellSans-Medium.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		74C112A38E104A4F936B6B1F /* ShantellSans-SemiBold.ttf */ = {isa = PBXFileReference; name = "ShantellSans-SemiBold.ttf"; path = "../src/assets/fonts/ShantellSans-SemiBold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -122,15 +124,16 @@
 		DF054007587B4215B94836E1 /* Resources */ = {
 			isa = "PBXGroup";
 			children = (
-				4B3E8B79D7AE49F7B87D5D0C /* Comfortaa-Medium.ttf */,
-				59C8D320F9B24C95AF906F9F /* Comfortaa-SemiBold.ttf */,
-				BF8F985CDFDA48CE9FE7028A /* Fraunces-400.ttf */,
-				F111B6B854CA4233A99CF496 /* Gabarito-400.ttf */,
-				30A29520E92D43A7AFCB83E5 /* Gabarito-600.ttf */,
-				7791DF2C66814DD29077487F /* Quicksand-Medium.ttf */,
-				535A79AFB78642F282BE9792 /* Quicksand-SemiBold.ttf */,
-				D64E1097672A45D5B0D380F5 /* ShantellSans-Medium.ttf */,
-				F2876C86D4CF4F14B8EF3441 /* ShantellSans-SemiBold.ttf */,
+				4783496F85C54C2F95EEC729 /* Comfortaa-Medium.ttf */,
+				D51C095715334DE09C1FCC5E /* Comfortaa-SemiBold.ttf */,
+				3F4819B8D8294BB4A8BEB2B8 /* Fraunces-400.ttf */,
+				AF3FE9CF5FBD45C7B79DA586 /* Gabarito-400.ttf */,
+				B6330C1E9276493FB7CBA4A3 /* Gabarito-600.ttf */,
+				7D5874DA3EFC4ED3B4B2367D /* Poppins-Medium.ttf */,
+				657CC18266CB4FB6A831BC71 /* Quicksand-Medium.ttf */,
+				97E5FF3E83264813A204C9B2 /* Quicksand-SemiBold.ttf */,
+				246831CF159B413183553376 /* ShantellSans-Medium.ttf */,
+				74C112A38E104A4F936B6B1F /* ShantellSans-SemiBold.ttf */,
 			);
 			name = Resources;
 			sourceTree = "<group>";
@@ -198,15 +201,16 @@
 			files = (
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
-				7AF7988FCD624673AE94769D /* Comfortaa-Medium.ttf in Resources */,
-				B919971C9ACA47E092ED72D7 /* Comfortaa-SemiBold.ttf in Resources */,
-				11890506BCB3497EB467511E /* Fraunces-400.ttf in Resources */,
-				83215C0C901549CCBCDC1F69 /* Gabarito-400.ttf in Resources */,
-				4C37CE1B8B9E4B0CB658D069 /* Gabarito-600.ttf in Resources */,
-				AF8E2F9D088844C4A1C4C2D6 /* Quicksand-Medium.ttf in Resources */,
-				C1BC4F0A1B8A471BB7ED78A7 /* Quicksand-SemiBold.ttf in Resources */,
-				49D43EBE43154A0FBA4FF3BE /* ShantellSans-Medium.ttf in Resources */,
-				F678B23E7E464A1DA0F02C3A /* ShantellSans-SemiBold.ttf in Resources */,
+				BF711EA0ED5944718B107A92 /* Comfortaa-Medium.ttf in Resources */,
+				2011BF65219244A7B24D65FB /* Comfortaa-SemiBold.ttf in Resources */,
+				559897978A704AEAB50A872F /* Fraunces-400.ttf in Resources */,
+				C63E15D2DE9E4FADAA0E77BF /* Gabarito-400.ttf in Resources */,
+				E0AD463BA514442D8AEAC89D /* Gabarito-600.ttf in Resources */,
+				BB63E6EBF6B64FA6A82CDBD3 /* Poppins-Medium.ttf in Resources */,
+				A249715C0D5A4B8CAC5D2C33 /* Quicksand-Medium.ttf in Resources */,
+				80130D7B2CE04C708D1BFBF2 /* Quicksand-SemiBold.ttf in Resources */,
+				83188BE501A7462B94238F76 /* ShantellSans-Medium.ttf in Resources */,
+				F715573E32384A79B3FE44C4 /* ShantellSans-SemiBold.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -1,10 +1,11 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AppText from './AppText';
 
 /**
  * Bottom-center white pill — message only (no Sign in / back actions).
+ * Shows only while `visible` is true; does not re-fire on parent re-renders.
  */
 const AppToast = ({
   visible,
@@ -17,17 +18,33 @@ const AppToast = ({
   actionLabel: _actionLabel,
   onAction: _onAction,
   aboveButton = true,
+  /** Extra lift when keyboard is open (from useKeyboardHeight). */
+  keyboardOffset = 0,
 }) => {
   const insets = useSafeAreaInsets();
   const rise = useRef(new Animated.Value(18)).current;
   const opacity = useRef(new Animated.Value(0)).current;
+  const onCloseRef = useRef(onClose);
+  const wasVisible = useRef(false);
+  const keyboardLift = Math.max(0, keyboardOffset - insets.bottom);
   const bottomPad =
-    Math.max(insets.bottom, 12) + (aboveButton ? 59 + 12 + 10 : 18);
+    Math.max(insets.bottom, 12) +
+    (aboveButton ? 59 + 12 + 10 : 18) +
+    keyboardLift;
 
   useEffect(() => {
-    if (!visible) return undefined;
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
-    Keyboard.dismiss();
+  useEffect(() => {
+    if (!visible) {
+      wasVisible.current = false;
+      return undefined;
+    }
+    // Only animate when becoming visible — ignore parent re-renders while open.
+    if (wasVisible.current) return undefined;
+    wasVisible.current = true;
+
     rise.setValue(18);
     opacity.setValue(0);
     Animated.parallel([
@@ -58,12 +75,12 @@ const AppToast = ({
           useNativeDriver: true,
         }),
       ]).start(({ finished }) => {
-        if (finished) onClose?.();
+        if (finished) onCloseRef.current?.();
       });
     }, duration);
 
     return () => clearTimeout(timer);
-  }, [visible, duration, onClose, opacity, rise]);
+  }, [visible, duration, opacity, rise]);
 
   if (!visible) return null;
 
@@ -77,7 +94,7 @@ const AppToast = ({
       <Animated.View
         style={[styles.pill, { opacity, transform: [{ translateY: rise }] }]}
       >
-        <Pressable onPress={onClose} style={styles.press}>
+        <Pressable onPress={() => onCloseRef.current?.()} style={styles.press}>
           <AppText numberOfLines={2} style={styles.text}>
             {line}
           </AppText>

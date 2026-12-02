@@ -8,6 +8,8 @@ export const BrandFont = {
   /** Buttons + legal */
   ui: 'Gabarito-600',
   uiRegular: 'Gabarito-400',
+  /** Floating field labels (Figma Poppins) */
+  label: 'Poppins-Medium',
   /** Quote */
   quote: 'Fraunces-400',
 };
