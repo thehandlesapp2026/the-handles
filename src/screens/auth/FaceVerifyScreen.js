@@ -3,12 +3,17 @@ import {
   Animated,
   Easing,
   Image,
+  Linking,
+  PermissionsAndroid,
+  Platform,
   Pressable,
   StatusBar,
   StyleSheet,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { WebView } from 'react-native-webview';
+import { launchCamera } from 'react-native-image-picker';
 import AppText from '../../components/AppText';
 import { BrandFont } from '../../theme/fonts';
 import { skipFace, verifyFace } from '../../services/accountService';
@@ -20,19 +25,97 @@ const SCREEN = '#F3F3F3';
 const SCAN_MS = 2800;
 const idealPhoto = require('../../assets/face/face-verify-guide.jpg');
 
-/**
- * Hinge-style face verify — ready → scan → success/retry.
- * No system camera / WebView camera — UI-only oval + scanOnly API.
- */
+const CAMERA_HTML = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #111; overflow: hidden; }
+    video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); background: #111; }
+  </style>
+</head>
+<body>
+  <video id="v" playsinline webkit-playsinline muted autoplay></video>
+  <script>
+    function post(payload) {
+      try { window.ReactNativeWebView.postMessage(JSON.stringify(payload)); } catch (e) {}
+    }
+    async function start() {
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          post({ type: 'error', code: 'NO_MEDIA', message: 'Camera API unavailable' });
+          return;
+        }
+        var stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: 'user' },
+            width: { ideal: 720 },
+            height: { ideal: 960 }
+          }
+        });
+        var v = document.getElementById('v');
+        v.srcObject = stream;
+        await v.play();
+        post({ type: 'ready' });
+      } catch (e) {
+        post({ type: 'error', code: 'DENIED', message: String((e && e.message) || e) });
+      }
+    }
+    function capture() {
+      try {
+        var v = document.getElementById('v');
+        if (!v || !v.videoWidth) {
+          post({ type: 'frame', data: null, message: 'Camera not ready' });
+          return;
+        }
+        var c = document.createElement('canvas');
+        c.width = v.videoWidth;
+        c.height = v.videoHeight;
+        var ctx = c.getContext('2d');
+        ctx.translate(c.width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(v, 0, 0, c.width, c.height);
+        post({ type: 'frame', data: c.toDataURL('image/jpeg', 0.82) });
+      } catch (e) {
+        post({ type: 'frame', data: null, message: String((e && e.message) || e) });
+      }
+    }
+    start();
+  </script>
+</body>
+</html>`;
+
+const requestCameraPermission = async () => {
+  if (Platform.OS !== 'android') return true;
+  const current = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.CAMERA);
+  if (current) return true;
+  const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA, {
+    title: 'Camera permission',
+    message: 'Handles needs your front camera to verify your face.',
+    buttonPositive: 'Allow',
+    buttonNegative: 'Deny',
+  });
+  return result === PermissionsAndroid.RESULTS.GRANTED;
+};
+
 const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
   const insets = useSafeAreaInsets();
+  const webRef = useRef(null);
   const scanPulse = useRef(new Animated.Value(0)).current;
   const scanStarted = useRef(false);
+  const frameResolver = useRef(null);
+  const cameraLiveRef = useRef(false);
   const mustVerify = Boolean(required || onDone);
 
   const [stage, setStage] = useState('ready'); // ready | scanning | retry | success
   const [loading, setLoading] = useState(false);
   const [errorText, setErrorText] = useState('');
+  const [cameraAllowed, setCameraAllowed] = useState(false);
+  const [cameraLive, setCameraLive] = useState(false);
+  const [cameraKey, setCameraKey] = useState(0);
+  const [permBusy, setPermBusy] = useState(false);
 
   const finish = useCallback(() => {
     if (onDone) {
@@ -51,6 +134,67 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
     else navigation.goBack();
   }, [mustVerify, navigation, onSkip, stage]);
 
+  const enableCamera = useCallback(async () => {
+    setPermBusy(true);
+    setErrorText('');
+    try {
+      const ok = await requestCameraPermission();
+      if (!ok) {
+        setCameraAllowed(false);
+        setCameraLive(false);
+        cameraLiveRef.current = false;
+        setErrorText('Allow camera access to continue face verification.');
+        return false;
+      }
+      setCameraAllowed(true);
+      setCameraLive(false);
+      cameraLiveRef.current = false;
+      setCameraKey((k) => k + 1);
+      return true;
+    } finally {
+      setPermBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    enableCamera();
+  }, [enableCamera]);
+
+  const waitForFrame = useCallback(
+    () =>
+      new Promise((resolve) => {
+        const timeout = setTimeout(() => {
+          if (frameResolver.current) {
+            frameResolver.current = null;
+            resolve(null);
+          }
+        }, 2500);
+        frameResolver.current = (data) => {
+          clearTimeout(timeout);
+          frameResolver.current = null;
+          resolve(data);
+        };
+        webRef.current?.injectJavaScript('capture(); true;');
+      }),
+    [],
+  );
+
+  const captureViaSystemCamera = useCallback(async () => {
+    const result = await launchCamera({
+      mediaType: 'photo',
+      cameraType: 'front',
+      quality: 0.8,
+      maxWidth: 900,
+      maxHeight: 1200,
+      includeBase64: true,
+      saveToPhotos: false,
+    });
+    if (result.didCancel || result.errorCode) return null;
+    const asset = result.assets?.[0];
+    if (!asset?.base64) return null;
+    return `data:${asset.type || 'image/jpeg'};base64,${asset.base64}`;
+  }, []);
+
   const runScan = useCallback(async () => {
     if (scanStarted.current) return;
     scanStarted.current = true;
@@ -59,7 +203,18 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
     setStage('scanning');
     try {
       await new Promise((r) => setTimeout(r, SCAN_MS));
-      await verifyFace({ consent: true, scanOnly: true });
+      let imageBase64 = null;
+      if (cameraLiveRef.current) {
+        imageBase64 = await waitForFrame();
+      }
+      if (!imageBase64) {
+        imageBase64 = await captureViaSystemCamera();
+      }
+      if (imageBase64) {
+        await verifyFace({ consent: true, imageBase64, scanOnly: false });
+      } else {
+        await verifyFace({ consent: true, scanOnly: true });
+      }
       setStage('success');
     } catch (error) {
       scanStarted.current = false;
@@ -72,10 +227,14 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [captureViaSystemCamera, waitForFrame]);
 
-  const onReady = () => {
+  const onReady = async () => {
     scanStarted.current = false;
+    if (!cameraAllowed) {
+      const ok = await enableCamera();
+      if (!ok) return;
+    }
     runScan();
   };
 
@@ -83,7 +242,36 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
     scanStarted.current = false;
     setErrorText('');
     setStage('ready');
+    enableCamera();
   };
+
+  const onWebMessage = useCallback((event) => {
+    let payload = null;
+    try {
+      payload = JSON.parse(event?.nativeEvent?.data || '{}');
+    } catch (_) {
+      return;
+    }
+    if (payload?.type === 'ready') {
+      cameraLiveRef.current = true;
+      setCameraLive(true);
+      setErrorText('');
+      return;
+    }
+    if (payload?.type === 'error') {
+      cameraLiveRef.current = false;
+      setCameraLive(false);
+      setErrorText(
+        payload.code === 'DENIED'
+          ? 'Camera blocked. Tap Allow camera, then try again.'
+          : payload.message || 'Could not open front camera.',
+      );
+      return;
+    }
+    if (payload?.type === 'frame' && frameResolver.current) {
+      frameResolver.current(payload.data || null);
+    }
+  }, []);
 
   useEffect(() => {
     if (stage !== 'scanning') {
@@ -135,6 +323,10 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
     opacity: scanPulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.85] }),
   };
 
+  const showLiveCamera =
+    cameraAllowed && (stage === 'ready' || stage === 'scanning');
+  const tall = stage === 'scanning';
+
   return (
     <View style={[styles.root, { paddingTop: insets.top + 6, paddingBottom: insets.bottom + 16 }]}>
       <StatusBar barStyle="dark-content" backgroundColor={SCREEN} />
@@ -146,53 +338,97 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
         </Pressable>
       </View>
 
-      {stage === 'ready' ? (
+      {stage === 'ready' || stage === 'scanning' ? (
         <>
-          <AppText align="center" style={styles.title}>
-            Get ready to take a quick video
-          </AppText>
-
-          <View style={styles.ovalWrap}>
-            <View style={styles.oval}>
-              <View style={styles.ovalInner} />
-            </View>
-          </View>
-
-          <AppText align="center" style={styles.hint}>
-            {'Frame your face in the oval, press I’m ready\n& move closer'}
-          </AppText>
-
-          {errorText ? (
-            <AppText align="center" style={styles.error}>
-              {errorText}
+          {stage === 'ready' ? (
+            <AppText align="center" style={styles.title}>
+              Get ready to take a quick video
             </AppText>
           ) : null}
 
-          <Pressable
-            onPress={onReady}
-            disabled={loading}
-            style={({ pressed }) => [styles.cta, { opacity: pressed || loading ? 0.85 : 1 }]}
-          >
-            <AppText style={styles.ctaText}>I’m ready</AppText>
-          </Pressable>
-        </>
-      ) : null}
-
-      {stage === 'scanning' ? (
-        <>
-          <View style={styles.ovalWrapTall}>
-            <View style={styles.ovalActive}>
-              <View style={styles.ovalFeed}>
-                <Animated.View style={[styles.scanGlow, ovalGlow]} />
-              </View>
-              <View style={styles.frameBadge}>
-                <AppText style={styles.frameBadgeText}>Frame your face</AppText>
-              </View>
+          <View style={tall ? styles.ovalWrapTall : styles.ovalWrap}>
+            <View style={tall ? styles.ovalActive : styles.oval}>
+              {showLiveCamera ? (
+                <WebView
+                  key={`cam-${cameraKey}`}
+                  ref={webRef}
+                  originWhitelist={['*']}
+                  source={{ html: CAMERA_HTML, baseUrl: 'https://localhost/' }}
+                  style={styles.cameraWeb}
+                  javaScriptEnabled
+                  domStorageEnabled
+                  mediaPlaybackRequiresUserAction={false}
+                  allowsInlineMediaPlayback
+                  mediaCapturePermissionGrantType="grant"
+                  androidLayerType="hardware"
+                  onMessage={onWebMessage}
+                  setSupportMultipleWindows={false}
+                />
+              ) : (
+                <View style={styles.ovalInner} />
+              )}
+              {tall ? (
+                <>
+                  <Animated.View pointerEvents="none" style={[styles.scanGlow, ovalGlow]} />
+                  <View style={styles.frameBadge}>
+                    <AppText style={styles.frameBadgeText}>Frame your face</AppText>
+                  </View>
+                </>
+              ) : null}
             </View>
           </View>
-          <AppText align="center" style={styles.scanningHint}>
-            Hold still…
-          </AppText>
+
+          {stage === 'ready' ? (
+            <>
+              <AppText align="center" style={styles.hint}>
+                {cameraLive
+                  ? 'Frame your face in the oval, press I’m ready\n& move closer'
+                  : 'Allow camera when asked, then frame your face in the oval'}
+              </AppText>
+
+              {errorText ? (
+                <AppText align="center" style={styles.error}>
+                  {errorText}
+                </AppText>
+              ) : null}
+
+              {!cameraAllowed || !cameraLive ? (
+                <Pressable
+                  onPress={async () => {
+                    const ok = await enableCamera();
+                    if (!ok) Linking.openSettings().catch(() => {});
+                  }}
+                  disabled={permBusy}
+                  style={({ pressed }) => [
+                    styles.secondaryCta,
+                    { opacity: pressed || permBusy ? 0.85 : 1 },
+                  ]}
+                >
+                  <AppText style={styles.secondaryCtaText}>
+                    {permBusy ? 'Requesting…' : 'Allow camera'}
+                  </AppText>
+                </Pressable>
+              ) : null}
+
+              <Pressable
+                onPress={onReady}
+                disabled={loading || (!cameraAllowed && mustVerify)}
+                style={({ pressed }) => [
+                  styles.cta,
+                  {
+                    opacity:
+                      pressed || loading || (!cameraAllowed && mustVerify) ? 0.85 : 1,
+                  },
+                ]}
+              >
+                <AppText style={styles.ctaText}>I’m ready</AppText>
+              </Pressable>
+            </>
+          ) : (
+            <AppText align="center" style={styles.scanningHint}>
+              Hold still…
+            </AppText>
+          )}
         </>
       ) : null}
 
@@ -321,11 +557,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#2A2A2A',
   },
-  ovalInner: {
-    flex: 1,
-    backgroundColor: '#1C1C1C',
-    opacity: 0.55,
-  },
   ovalActive: {
     width: OVAL_W + 20,
     height: OVAL_H + 40,
@@ -336,9 +567,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#1A1A1A',
     alignItems: 'center',
   },
-  ovalFeed: {
+  ovalInner: {
+    flex: 1,
+    backgroundColor: '#1C1C1C',
+    opacity: 0.55,
+  },
+  cameraWeb: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#222',
+    backgroundColor: '#111',
   },
   scanGlow: {
     position: 'absolute',
@@ -386,6 +622,24 @@ const styles = StyleSheet.create({
   ctaText: {
     color: '#FFFFFF',
     fontSize: 17,
+    fontWeight: '600',
+    fontFamily: BrandFont.ui,
+  },
+  secondaryCta: {
+    alignSelf: 'center',
+    minWidth: 220,
+    height: 48,
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+    backgroundColor: '#FFFFFF',
+  },
+  secondaryCtaText: {
+    color: INK,
+    fontSize: 15,
     fontWeight: '600',
     fontFamily: BrandFont.ui,
   },

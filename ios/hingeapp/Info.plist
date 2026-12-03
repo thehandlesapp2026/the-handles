@@ -33,8 +33,14 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Handles needs your front camera to verify your face.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Handles may use the microphone during face verification.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Handles needs photo access so you can upload profile pictures.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string/>
+	<string>Handles uses your location to show people nearby.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
