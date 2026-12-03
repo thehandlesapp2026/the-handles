@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { launchImageLibrary } from 'react-native-image-picker';
+import ImageCropPicker from 'react-native-image-crop-picker';
 import AppText from '../AppText';
 import { IconBack } from '../icons/SvgIcon';
 import { BrandFont } from '../../theme/fonts';
@@ -19,9 +20,10 @@ const SCREEN = '#FFFFFF';
 const TEAL = '#00ABBB';
 const INK = '#1C1C1C';
 const MAX_BYTES_NOTE = 1_500_000;
+const MAX_PHOTOS = 4;
 
 /**
- * Figma “Upload your Image” — 1 primary circle + 3 smaller slots.
+ * Upload step — multi-select gallery fill + circular DP edit/crop outside controls.
  */
 const PhotoUploadStep = ({
   photos = [],
@@ -37,26 +39,32 @@ const PhotoUploadStep = ({
 }) => {
   const insets = useSafeAreaInsets();
   const [pickWarning, setPickWarning] = useState('');
-  const slots = [photos[0] || null, photos[1] || null, photos[2] || null, photos[3] || null];
+  const slots = [
+    photos[0] || null,
+    photos[1] || null,
+    photos[2] || null,
+    photos[3] || null,
+  ];
   const progress = stepCount > 0 ? (stepIndex + 1) / stepCount : 0.95;
 
   const emit = useCallback(
     (next) => {
-      onChangePhotos?.(next);
+      onChangePhotos?.(next.slice(0, MAX_PHOTOS));
     },
     [onChangePhotos],
   );
 
   const validateAsset = (asset) => {
-    if (!asset?.uri) {
+    if (!asset?.uri && !asset?.path) {
       setPickWarning('That file had no image path. Try another photo.');
       return false;
     }
-    if (asset.type && !String(asset.type).startsWith('image/')) {
+    if (asset.type && !String(asset.type).startsWith('image/') && !asset.mime?.startsWith('image/')) {
       Alert.alert('Invalid file', 'Please choose an image file only.');
       return false;
     }
-    if (asset.fileSize && asset.fileSize > MAX_BYTES_NOTE) {
+    const size = asset.fileSize || asset.size;
+    if (size && size > MAX_BYTES_NOTE) {
       setPickWarning('Large photo — uploads may take longer (under 1.5 MB is ideal).');
     } else {
       setPickWarning('');
@@ -64,26 +72,121 @@ const PhotoUploadStep = ({
     return true;
   };
 
-  const pick = (index) => {
+  const fillFromUris = (uris, startIndex = 0) => {
+    const next = [...slots];
+    let cursor = startIndex;
+    uris.forEach((uri) => {
+      while (cursor < MAX_PHOTOS && next[cursor]) cursor += 1;
+      if (cursor >= MAX_PHOTOS) return;
+      next[cursor] = uri;
+      cursor += 1;
+    });
+    emit(next);
+  };
+
+  /** Pick multiple photos at once and fill empty slots (or replace from startIndex). */
+  const pickMultiple = (startIndex = 0) => {
+    const emptyCount = slots.filter((s, i) => i >= startIndex && !s).length || 1;
+    const limit = Math.max(1, Math.min(MAX_PHOTOS - startIndex, emptyCount === 0 ? MAX_PHOTOS - startIndex : emptyCount));
     launchImageLibrary(
       {
         mediaType: 'photo',
-        selectionLimit: 1,
-        quality: 0.7,
-        maxWidth: 1200,
-        maxHeight: 1200,
+        selectionLimit: limit,
+        quality: 0.75,
+        maxWidth: 1400,
+        maxHeight: 1400,
         includeBase64: false,
       },
       (result) => {
         if (result.didCancel || result.errorCode) return;
-        const asset = result.assets?.[0];
-        if (!validateAsset(asset)) return;
-        const uri = asset.uri;
-        const next = [...slots];
-        next[index] = uri;
-        emit(next);
+        const assets = result.assets || [];
+        const uris = [];
+        assets.forEach((asset) => {
+          if (!validateAsset(asset)) return;
+          if (asset.uri) uris.push(asset.uri);
+        });
+        if (!uris.length) return;
+        if (startIndex === 0 && !slots[0] && uris.length === 1) {
+          // Single primary: open circular crop immediately.
+          openCircleCrop(uris[0], 0);
+          return;
+        }
+        fillFromUris(uris, startIndex);
       },
     );
+  };
+
+  const openCircleCrop = async (sourceUri, index = 0) => {
+    try {
+      const cropped = await ImageCropPicker.openCropper({
+        path: sourceUri,
+        width: 800,
+        height: 800,
+        cropping: true,
+        cropperCircleOverlay: true,
+        compressImageQuality: 0.85,
+        mediaType: 'photo',
+        cropperToolbarTitle: 'Crop profile photo',
+        cropperChooseText: 'Use',
+        cropperCancelText: 'Cancel',
+      });
+      const uri = cropped?.path
+        ? cropped.path.startsWith('file://')
+          ? cropped.path
+          : `file://${cropped.path}`
+        : null;
+      if (!uri) return;
+      const next = [...slots];
+      next[index] = uri;
+      emit(next);
+      setPickWarning('');
+    } catch (error) {
+      if (String(error?.code || error?.message || '').includes('CANCEL')) return;
+      // Fallback: keep original if cropper fails.
+      if (sourceUri && !slots[index]) {
+        const next = [...slots];
+        next[index] = sourceUri;
+        emit(next);
+      }
+    }
+  };
+
+  const editDp = async () => {
+    try {
+      const picked = await ImageCropPicker.openPicker({
+        width: 800,
+        height: 800,
+        cropping: true,
+        cropperCircleOverlay: true,
+        compressImageQuality: 0.85,
+        mediaType: 'photo',
+        cropperToolbarTitle: 'Edit profile photo',
+        cropperChooseText: 'Use',
+        cropperCancelText: 'Cancel',
+      });
+      const uri = picked?.path
+        ? picked.path.startsWith('file://')
+          ? picked.path
+          : `file://${picked.path}`
+        : null;
+      if (!uri) return;
+      const next = [...slots];
+      next[0] = uri;
+      emit(next);
+      setPickWarning('');
+    } catch (error) {
+      if (String(error?.code || error?.message || '').includes('CANCEL')) return;
+      // If cropper picker fails, fall back to multi gallery.
+      pickMultiple(0);
+    }
+  };
+
+  const cropExistingDp = () => {
+    if (!slots[0]) {
+      editDp();
+      return;
+    }
+    openCircleCrop(slots[0], 0);
   };
 
   const onDelete = (index) => {
@@ -92,30 +195,13 @@ const PhotoUploadStep = ({
     emit(next);
   };
 
-  // Direct gallery pick — no Camera/Gallery/Cancel chooser dialog.
-  const onReplace = (index) => pick(index);
-
-  const onEmptyPress = (index) => pick(index);
+  const onEmptySecondary = () => {
+    const firstEmpty = slots.findIndex((s, i) => i > 0 && !s);
+    pickMultiple(firstEmpty > 0 ? firstEmpty : 1);
+  };
 
   const filled = slots.filter(Boolean).length;
   const busy = loading;
-
-  const renderSlotOverlay = (index, large) => (
-    <View style={[styles.slotOverlay, large && styles.slotOverlayLarge]} pointerEvents="box-none">
-      <Pressable
-        onPress={() => onReplace(index)}
-        style={({ pressed }) => [styles.overlayBtn, { opacity: pressed ? 0.85 : 1 }]}
-      >
-        <AppText style={styles.overlayBtnText}>Replace</AppText>
-      </Pressable>
-      <Pressable
-        onPress={() => onDelete(index)}
-        style={({ pressed }) => [styles.overlayBtn, styles.overlayBtnDanger, { opacity: pressed ? 0.85 : 1 }]}
-      >
-        <AppText style={styles.overlayBtnText}>Delete</AppText>
-      </Pressable>
-    </View>
-  );
 
   return (
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom + 16 }]}>
@@ -148,6 +234,9 @@ const PhotoUploadStep = ({
       >
         Upload your image
       </AppText>
+      <AppText align="center" style={styles.subtitle}>
+        Add several photos at once. Crop your main photo as a circle.
+      </AppText>
 
       {pickWarning ? (
         <AppText align="center" style={styles.warn}>
@@ -157,39 +246,71 @@ const PhotoUploadStep = ({
 
       <View style={styles.stage}>
         <Pressable
-          onPress={() => (slots[0] ? onReplace(0) : onEmptyPress(0))}
+          onPress={() => (slots[0] ? cropExistingDp() : editDp())}
           style={styles.primary}
           disabled={busy}
         >
           {slots[0] ? (
-            <>
-              <Image source={{ uri: slots[0] }} style={styles.primaryImage} />
-              {renderSlotOverlay(0, true)}
-            </>
+            <Image source={{ uri: slots[0] }} style={styles.primaryImage} />
           ) : (
             <AppText style={styles.plus}>+</AppText>
           )}
         </Pressable>
 
+        {/* Actions outside the circle — distinct outline style */}
+        <View style={styles.dpActions}>
+          <Pressable
+            onPress={editDp}
+            disabled={busy}
+            style={({ pressed }) => [styles.actionOut, styles.actionEdit, { opacity: pressed ? 0.85 : 1 }]}
+          >
+            <AppText style={styles.actionEditText}>{slots[0] ? 'Edit / Crop' : 'Add DP'}</AppText>
+          </Pressable>
+          {slots[0] ? (
+            <Pressable
+              onPress={() => onDelete(0)}
+              disabled={busy}
+              style={({ pressed }) => [
+                styles.actionOut,
+                styles.actionDelete,
+                { opacity: pressed ? 0.85 : 1 },
+              ]}
+            >
+              <AppText style={styles.actionDeleteText}>Delete</AppText>
+            </Pressable>
+          ) : null}
+        </View>
+
         <View style={styles.row}>
           {[1, 2, 3].map((index) => (
             <Pressable
               key={index}
-              onPress={() => (slots[index] ? onReplace(index) : onEmptyPress(index))}
+              onPress={() => {
+                if (slots[index]) onDelete(index);
+                else onEmptySecondary();
+              }}
               style={styles.slot}
               disabled={busy}
             >
               {slots[index] ? (
-                <>
-                  <Image source={{ uri: slots[index] }} style={styles.slotImage} />
-                  {renderSlotOverlay(index, false)}
-                </>
+                <Image source={{ uri: slots[index] }} style={styles.slotImage} />
               ) : (
-                <AppText style={styles.plusSmall}>+</AppText>
+                <AppText style={styles.plus}>+</AppText>
               )}
             </Pressable>
           ))}
         </View>
+
+        <Pressable
+          onPress={() => pickMultiple(slots[0] ? 1 : 0)}
+          disabled={busy || filled >= MAX_PHOTOS}
+          style={({ pressed }) => [
+            styles.multiBtn,
+            { opacity: pressed || busy || filled >= MAX_PHOTOS ? 0.7 : 1 },
+          ]}
+        >
+          <AppText style={styles.multiBtnText}>Add multiple photos</AppText>
+        </Pressable>
 
         {busy ? (
           <View style={styles.uploadingRow}>
@@ -263,10 +384,10 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   title: {
-    marginTop: 28,
-    marginBottom: 8,
-    fontSize: 34,
-    lineHeight: 41,
+    marginTop: 18,
+    marginBottom: 6,
+    fontSize: 30,
+    lineHeight: 36,
     fontFamily: BrandFont.uiBold,
     fontWeight: '600',
     color: INK,
@@ -274,14 +395,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   subtitle: {
-    marginTop: 8,
-    marginBottom: 22,
-    fontSize: 16,
-    lineHeight: 19,
+    marginBottom: 10,
+    fontSize: 14,
+    lineHeight: 18,
     fontFamily: BrandFont.uiRegular,
-    fontWeight: '400',
     color: '#5F5F5F',
-    letterSpacing: -0.06 * 16,
     textAlign: 'center',
   },
   warn: {
@@ -294,13 +412,13 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
+    paddingVertical: 8,
   },
   primary: {
     alignSelf: 'center',
-    width: 172,
-    height: 172,
-    borderRadius: 86,
+    width: 156,
+    height: 156,
+    borderRadius: 78,
     borderWidth: 2,
     borderColor: '#BDBDBD',
     alignItems: 'center',
@@ -309,9 +427,50 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   primaryImage: { width: '100%', height: '100%' },
-  plus: { fontSize: 42, color: '#9E9E9E', fontWeight: '300' },
+  plus: {
+    fontSize: 28,
+    color: '#9E9E9E',
+    fontWeight: '300',
+    lineHeight: 30,
+    textAlign: 'center',
+  },
+  dpActions: {
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  actionOut: {
+    minWidth: 110,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  actionEdit: {
+    borderColor: TEAL,
+  },
+  actionEditText: {
+    color: TEAL,
+    fontSize: 13,
+    fontWeight: '700',
+    fontFamily: BrandFont.ui,
+  },
+  actionDelete: {
+    borderColor: '#E4574C',
+  },
+  actionDeleteText: {
+    color: '#E4574C',
+    fontSize: 13,
+    fontWeight: '700',
+    fontFamily: BrandFont.ui,
+  },
   row: {
-    marginTop: 24,
+    marginTop: 22,
     flexDirection: 'row',
     justifyContent: 'center',
     alignSelf: 'center',
@@ -320,8 +479,8 @@ const styles = StyleSheet.create({
     maxWidth: 320,
   },
   slot: {
-    width: 88,
-    height: 88,
+    width: 84,
+    height: 84,
     borderRadius: 18,
     borderWidth: 2,
     borderColor: '#BDBDBD',
@@ -331,34 +490,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   slotImage: { width: '100%', height: '100%' },
-  plusSmall: { fontSize: 26, color: '#9E9E9E', fontWeight: '300' },
-  slotOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.42)',
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-    gap: 6,
-    paddingBottom: 8,
-    paddingHorizontal: 4,
+  multiBtn: {
+    marginTop: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,171,187,0.12)',
   },
-  slotOverlayLarge: {
-    paddingBottom: 14,
-    gap: 10,
-  },
-  overlayBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: TEAL,
-  },
-  overlayBtnDanger: {
-    backgroundColor: 'rgba(228, 87, 76, 0.95)',
-  },
-  overlayBtnText: {
-    color: '#FFFFFF',
-    fontSize: 11,
+  multiBtnText: {
+    color: TEAL,
     fontWeight: '700',
+    fontSize: 13,
+    fontFamily: BrandFont.ui,
   },
   uploadingRow: {
     flexDirection: 'row',

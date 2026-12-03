@@ -22,6 +22,46 @@
       "sha1": "9f200cb69d008b75b47de15e4e9859ae73c615b5"
     },
     {
+      "path": "src/assets/fonts/NotoNaskhArabic-Regular.ttf",
+      "sha1": "98d14d3cb9054e629f24aab53bb9646cb474ae4f"
+    },
+    {
+      "path": "src/assets/fonts/NotoSansBengali-Regular.ttf",
+      "sha1": "e52372c20b0d14b00ac1a7a282827dbff4333660"
+    },
+    {
+      "path": "src/assets/fonts/NotoSansDevanagari-Regular.ttf",
+      "sha1": "37601f68cb430df744a4410035261cdf99404c88"
+    },
+    {
+      "path": "src/assets/fonts/NotoSansGujarati-Regular.ttf",
+      "sha1": "e83e1fcf901f4f0d27574798f89ef5030d1ed2af"
+    },
+    {
+      "path": "src/assets/fonts/NotoSansGurmukhi-Regular.ttf",
+      "sha1": "4bf2e830c78e782553389055147f074967abb88c"
+    },
+    {
+      "path": "src/assets/fonts/NotoSansKannada-Regular.ttf",
+      "sha1": "01d52e61188c633d3ac0154bce21193c3c79033b"
+    },
+    {
+      "path": "src/assets/fonts/NotoSansMalayalam-Regular.ttf",
+      "sha1": "60b0a6c60f68ad19eec82fd107a6374d7eb25492"
+    },
+    {
+      "path": "src/assets/fonts/NotoSansOriya-Regular.ttf",
+      "sha1": "5142b47cbec53224b4a382cd4a7e8f77861ed6aa"
+    },
+    {
+      "path": "src/assets/fonts/NotoSansTamil-Regular.ttf",
+      "sha1": "f7d6fbcbb15b911b44a6458267397349a3bff2cc"
+    },
+    {
+      "path": "src/assets/fonts/NotoSansTelugu-Regular.ttf",
+      "sha1": "850b6a795d9f4820c59893d2ab32b2cec2f27bf0"
+    },
+    {
       "path": "src/assets/fonts/Poppins-Medium.ttf",
       "sha1": "e837165aedb031ea74872c5983a3217d1c190a1a"
     },

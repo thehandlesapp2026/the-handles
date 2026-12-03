@@ -71,12 +71,13 @@ export const IconStar = ({ color = '#F9FEFF', size = 22, filled = false }) => (
   </SvgIcon>
 );
 
-export const IconChat = ({ color = '#F9FEFF', size = 22 }) => (
+export const IconChat = ({ color = '#F9FEFF', size = 22, filled = false }) => (
   <SvgIcon size={size}>
     <Path
       d="M5 5.5h14a2 2 0 012 2V14a2 2 0 01-2 2H10l-4.5 3.2V16H5a2 2 0 01-2-2V7.5a2 2 0 012-2z"
+      fill={filled ? color : 'none'}
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={filled ? 0 : 1.7}
       strokeLinejoin="round"
     />
   </SvgIcon>
@@ -105,9 +106,10 @@ export const IconVerified = ({ color = '#00ABBB', size = 18 }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24">
     <Circle cx="12" cy="12" r="10" fill={color} />
     <Path
-      d="M8 12.2l2.4 2.4L16.2 9"
-      stroke="#F9FEFF"
-      strokeWidth={2}
+      d="M7.2 12.2l3.1 3.1 6.5-6.6"
+      fill="none"
+      stroke="#FFFFFF"
+      strokeWidth={2.2}
       strokeLinecap="round"
       strokeLinejoin="round"
     />
@@ -204,13 +206,21 @@ export const IconPeople = ({ color = '#6B7280', size = 18 }) => (
 );
 
 /** Single person silhouette — Figma Profile tab */
-export const IconProfile = ({ color = '#1A1C24', size = 22 }) => (
+export const IconProfile = ({ color = '#1A1C24', size = 22, filled = false }) => (
   <SvgIcon size={size}>
-    <Circle cx="12" cy="8" r="3.4" stroke={color} strokeWidth={1.7} />
+    <Circle
+      cx="12"
+      cy="8"
+      r="3.4"
+      fill={filled ? color : 'none'}
+      stroke={color}
+      strokeWidth={filled ? 0 : 1.7}
+    />
     <Path
       d="M5 19.2c0-3.4 3.1-5.2 7-5.2s7 1.8 7 5.2"
+      fill={filled ? color : 'none'}
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={filled ? 0 : 1.7}
       strokeLinecap="round"
     />
   </SvgIcon>

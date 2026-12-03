@@ -12,8 +12,8 @@ const HandlesLockup = ({ size = 'header', hideWord = false }) => {
     size === 'hero'
       ? { xml: HANDLES_H, markW: 54, markH: 58, word: styles.wordHero }
       : size === 'signup'
-        ? { xml: HANDLES_H, markW: 56, markH: 60, word: styles.wordSignup }
-        : { xml: HANDLES_H_HEADER, markW: 38, markH: 40, word: styles.wordHeader };
+        ? { xml: HANDLES_H, markW: 34, markH: 36, word: styles.wordSignup }
+        : { xml: HANDLES_H_HEADER, markW: 26, markH: 28, word: styles.wordHeader };
   return (
     <View style={styles.row} accessibilityRole="header">
       <SvgXml xml={dims.xml} width={dims.markW} height={dims.markH} />
@@ -40,14 +40,14 @@ const styles = StyleSheet.create({
     lineHeight: 58,
   },
   wordSignup: {
-    fontSize: 44,
-    letterSpacing: -0.06 * 44,
-    lineHeight: 60,
+    fontSize: 28,
+    letterSpacing: -0.06 * 28,
+    lineHeight: 36,
   },
   wordHeader: {
-    fontSize: 34,
-    letterSpacing: -0.06 * 34,
-    lineHeight: 40,
+    fontSize: 22,
+    letterSpacing: -0.06 * 22,
+    lineHeight: 28,
   },
 });
 

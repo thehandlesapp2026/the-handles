@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -19,11 +19,20 @@ import {
   resendVerification,
 } from '../../services/authService';
 import { getMyProfile, updateMyProfile } from '../../services/profileService';
+import InterestPicker from '../../components/onboarding/InterestPicker';
+import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import {
   GENDER_OPTIONS,
-  INTEREST_OPTIONS,
   RELIGION_OPTIONS,
 } from '../../data/onboardingOptions';
+import { BrandFont } from '../../theme/fonts';
+
+const ageFromBirthday = (birthday) => {
+  if (!birthday) return null;
+  const ms = Date.now() - new Date(birthday).getTime();
+  if (Number.isNaN(ms)) return null;
+  return Math.max(18, Math.floor(ms / (365.25 * 24 * 60 * 60 * 1000)));
+};
 
 const emptySlots = [null, null, null, null, null, null];
 
@@ -193,7 +202,6 @@ const MeScreen = ({ navigation }) => {
   const [faceVerified, setFaceVerified] = useState(false);
   const [photos, setPhotos] = useState(emptySlots);
   const [draft, setDraft] = useState(defaultDraft);
-  const [viewBasics, setViewBasics] = useState([]);
   const [accountEmail, setAccountEmail] = useState('');
   const [emailVerified, setEmailVerified] = useState(false);
   const [emailDraft, setEmailDraft] = useState('');
@@ -224,14 +232,33 @@ const MeScreen = ({ navigation }) => {
       religion: profile?.religion || '',
       interests: Array.isArray(profile?.interests) ? profile.interests : [],
     });
-    const bits = [];
-    if (profile?.name) bits.push(profile.name);
-    if (profile?.city) bits.push(profile.city);
-    if (profile?.occupation) bits.push(profile.occupation);
-    if (profile?.height) bits.push(profile.height);
-    if (profile?.intention) bits.push(profile.intention);
-    setViewBasics(bits);
   };
+
+  const profileAge = useMemo(() => ageFromBirthday(draft.birthday), [draft.birthday]);
+
+  const viewGridTop = useMemo(
+    () =>
+      [
+        { label: 'Age', value: profileAge ? String(profileAge) : '' },
+        { label: 'Gender', value: draft.gender },
+        { label: 'City', value: draft.city },
+      ].filter((item) => item.value),
+    [draft.city, draft.gender, profileAge],
+  );
+
+  const viewGridRest = useMemo(
+    () =>
+      [
+        { label: 'Height', value: draft.height },
+        { label: 'Work', value: draft.occupation },
+        { label: 'Education', value: draft.education },
+        { label: 'Looking for', value: draft.intention },
+        { label: 'Drinking', value: draft.drinking },
+        { label: 'Smoking', value: draft.smoking },
+        { label: 'Religion', value: draft.religion },
+      ].filter((item) => item.value),
+    [draft],
+  );
 
   const reload = useCallback(async () => {
     const [me, profile] = await Promise.all([
@@ -347,14 +374,16 @@ const MeScreen = ({ navigation }) => {
       }
     >
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <AppText variant="hero" color={INK} style={styles.headline}>
+        <AppText color={INK} style={styles.headline}>
           Make it{'\n'}unforgettable
         </AppText>
-        <Pressable onPress={() => navigation.navigate('FaceVerify')}>
-          <AppText color={faceVerified ? ACCENT : INK_MUTED} style={styles.verified}>
-            {faceVerified ? 'Face verified' : 'Face verification not completed'}
-          </AppText>
-        </Pressable>
+        {faceVerified ? (
+          <Pressable onPress={() => navigation.navigate('FaceVerify')}>
+            <AppText color={ACCENT} style={styles.verified}>
+              Face verified
+            </AppText>
+          </Pressable>
+        ) : null}
 
         <View style={styles.toggle}>
           {['Edit', 'View'].map((item) => (
@@ -369,6 +398,10 @@ const MeScreen = ({ navigation }) => {
             </Pressable>
           ))}
         </View>
+
+        {mode === 'View' && draft.name ? (
+          <AppText style={styles.viewName}>{draft.name}</AppText>
+        ) : null}
 
         <SectionHeader title="Photos" />
         <Pressable onPress={() => navigation.navigate('PhotoUpload')} style={styles.uploadCue}>
@@ -397,23 +430,60 @@ const MeScreen = ({ navigation }) => {
         {mode === 'View' ? (
           <>
             {draft.bio ? (
-              <>
-                <AppText variant="label" color={INK_MUTED} style={styles.sectionGap}>
-                  Answers
+              <View style={styles.bioCard}>
+                <AppText style={styles.bioCardLabel}>About me</AppText>
+                <AppText style={styles.bioCardBody}>{draft.bio}</AppText>
+              </View>
+            ) : (
+              <View style={styles.bioCardEmpty}>
+                <AppText style={styles.bioCardEmptyText}>
+                  Add a short bio in Edit to introduce yourself.
                 </AppText>
-                <AppText variant="prompt" color={INK}>
-                  {draft.bio}
-                </AppText>
-              </>
-            ) : null}
+              </View>
+            )}
+
             <AppText variant="label" color={INK_MUTED} style={styles.sectionGap}>
               Basics
             </AppText>
-            {(viewBasics.length ? viewBasics : ['Add your basics in Edit']).map((item) => (
-              <View key={item} style={styles.basicRow}>
-                <AppText color={INK}>{item}</AppText>
-              </View>
-            ))}
+            {viewGridTop.length || viewGridRest.length ? (
+              <>
+                <View style={styles.infoGrid}>
+                  {viewGridTop.map((item) => (
+                    <View key={item.label} style={styles.infoCell}>
+                      <AppText style={styles.infoLabel}>{item.label}</AppText>
+                      <AppText style={styles.infoValue}>{item.value}</AppText>
+                    </View>
+                  ))}
+                </View>
+                {viewGridRest.length ? (
+                  <View style={[styles.infoGrid, styles.infoGridBelow]}>
+                    {viewGridRest.map((item) => (
+                      <View key={item.label} style={styles.infoCell}>
+                        <AppText style={styles.infoLabel}>{item.label}</AppText>
+                        <AppText style={styles.infoValue}>{item.value}</AppText>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </>
+            ) : (
+              <AppText color={INK_MUTED}>Add your basics in Edit.</AppText>
+            )}
+
+            {draft.interests?.length ? (
+              <>
+                <AppText variant="label" color={INK_MUTED} style={styles.sectionGap}>
+                  Interests
+                </AppText>
+                <View style={styles.interestWrap}>
+                  {draft.interests.map((item) => (
+                    <View key={item} style={styles.interestChip}>
+                      <AppText style={styles.interestChipText}>{item}</AppText>
+                    </View>
+                  ))}
+                </View>
+              </>
+            ) : null}
           </>
         ) : (
           <>
@@ -546,29 +616,41 @@ const MeScreen = ({ navigation }) => {
               saving={section('interests').loading}
             />
             <SaveFeedback state={section('interests')} />
-            <ChoiceChips
-              choices={INTEREST_OPTIONS}
-              value={draft.interests}
-              onChange={(v) => patchDraft('interests', v)}
-              multi
-              allowAdd
+            <InterestPicker
+              selected={draft.interests}
+              onToggle={(item) => {
+                const set = new Set(Array.isArray(draft.interests) ? draft.interests : []);
+                if (set.has(item)) set.delete(item);
+                else if (set.size < 12) set.add(item);
+                patchDraft('interests', [...set]);
+              }}
+              onAddCustom={(item) => {
+                const set = new Set(Array.isArray(draft.interests) ? draft.interests : []);
+                if (set.size < 12) set.add(item);
+                patchDraft('interests', [...set]);
+              }}
             />
 
             <SectionHeader title="Email ID" />
-            {accountEmail ? (
-              <View style={styles.emailRow}>
-                <AppText color={INK}>{accountEmail}</AppText>
-                <AppText color={emailVerified ? ACCENT : INK_MUTED}>
-                  {emailVerified ? ' · Verified' : ' · Not verified'}
-                </AppText>
+            {emailVerified && accountEmail ? (
+              <View style={styles.emailVerifiedCard}>
+                <View style={styles.emailVerifiedDot} />
+                <View style={{ flex: 1 }}>
+                  <AppText style={styles.emailVerifiedTitle}>Email verified</AppText>
+                  <AppText color={INK_MUTED} style={styles.emailVerifiedAddr}>
+                    {accountEmail}
+                  </AppText>
+                </View>
               </View>
             ) : (
-              <AppText color={INK_MUTED} style={styles.emailHint}>
-                No email on file — add one for account recovery.
-              </AppText>
-            )}
-            {(!accountEmail || !emailVerified) && (
-              <>
+              <View style={styles.emailVerifyCard}>
+                <AppText style={styles.emailVerifyTitle}>Verify your email</AppText>
+                <AppText color={INK_MUTED} style={styles.emailVerifyCopy}>
+                  A verified email keeps your likes, matches, and account recovery secure.
+                </AppText>
+                {accountEmail ? (
+                  <AppText style={styles.emailPendingAddr}>{accountEmail}</AppText>
+                ) : null}
                 <LabeledField
                   label={accountEmail ? 'Update email' : 'Email address'}
                   value={emailDraft}
@@ -578,18 +660,18 @@ const MeScreen = ({ navigation }) => {
                 <Pressable
                   onPress={saveEmail}
                   disabled={section('email').loading}
-                  style={styles.inlineCta}
+                  style={styles.emailVerifyBtn}
                 >
                   {section('email').loading ? (
-                    <ActivityIndicator size="small" color={ACCENT} />
+                    <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
-                    <AppText color={ACCENT} style={styles.inlineCtaText}>
-                      Save email
+                    <AppText style={styles.emailVerifyBtnText}>
+                      {accountEmail ? 'Send code' : 'Save & verify'}
                     </AppText>
                   )}
                 </Pressable>
                 <SaveFeedback state={section('email')} />
-                {accountEmail && !emailVerified ? (
+                {accountEmail ? (
                   <>
                     <LabeledField
                       label="Verification code"
@@ -600,20 +682,20 @@ const MeScreen = ({ navigation }) => {
                     <Pressable
                       onPress={submitVerifyCode}
                       disabled={section('verify').loading || verifyCode.length < 4}
-                      style={styles.inlineCta}
+                      style={[styles.emailVerifyBtn, styles.emailVerifyBtnSecondary]}
                     >
                       {section('verify').loading ? (
                         <ActivityIndicator size="small" color={ACCENT} />
                       ) : (
-                        <AppText color={ACCENT} style={styles.inlineCtaText}>
-                          Verify code
+                        <AppText style={styles.emailVerifyBtnSecondaryText}>
+                          Confirm code
                         </AppText>
                       )}
                     </Pressable>
                     <SaveFeedback state={section('verify')} />
                   </>
                 ) : null}
-              </>
+              </View>
             )}
           </>
         )}
@@ -623,6 +705,10 @@ const MeScreen = ({ navigation }) => {
             Explore Handles+
           </AppText>
         </Pressable>
+
+        <View style={styles.brandWrap}>
+          <HandlesLockup size="signup" />
+        </View>
       </ScrollView>
     </InkScaffold>
   );
@@ -630,11 +716,118 @@ const MeScreen = ({ navigation }) => {
 
 const styles = StyleSheet.create({
   content: { paddingBottom: 40 },
-  headline: { letterSpacing: -0.8, marginBottom: 8 },
-  verified: { fontWeight: '700', marginBottom: 18 },
+  headline: {
+    letterSpacing: -0.6,
+    marginBottom: 8,
+    fontSize: 36,
+    lineHeight: 42,
+    fontWeight: '500',
+    fontFamily: BrandFont.quote,
+    color: INK,
+  },
+  viewName: {
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '600',
+    fontFamily: BrandFont.uiBold,
+    color: INK,
+    marginBottom: 8,
+  },
+  verified: {
+    fontWeight: '700',
+    marginBottom: 18,
+    fontFamily: BrandFont.ui,
+  },
+  bioCard: {
+    marginTop: 22,
+    padding: 18,
+    borderRadius: 18,
+    backgroundColor: '#F4FBFC',
+    borderWidth: 1,
+    borderColor: 'rgba(0,171,187,0.22)',
+  },
+  bioCardLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: ACCENT,
+    marginBottom: 8,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    fontFamily: BrandFont.ui,
+  },
+  bioCardBody: {
+    fontSize: 17,
+    lineHeight: 26,
+    color: INK,
+    fontFamily: BrandFont.uiRegular,
+  },
+  bioCardEmpty: {
+    marginTop: 22,
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: INK_LINE,
+  },
+  bioCardEmptyText: {
+    color: INK_MUTED,
+    fontSize: 14,
+    fontFamily: BrandFont.uiRegular,
+  },
+  infoGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  infoGridBelow: {
+    marginTop: 10,
+  },
+  infoCell: {
+    width: '31%',
+    minWidth: '30%',
+    flexGrow: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: CANVAS,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: INK_LINE,
+  },
+  infoLabel: {
+    fontSize: 11,
+    color: INK_MUTED,
+    fontWeight: '600',
+    marginBottom: 4,
+    fontFamily: BrandFont.ui,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  infoValue: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: INK,
+    fontFamily: BrandFont.ui,
+  },
+  interestWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  interestChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,171,187,0.12)',
+  },
+  interestChipText: {
+    color: ACCENT,
+    fontWeight: '700',
+    fontSize: 13,
+    fontFamily: BrandFont.ui,
+  },
   toggle: { flexDirection: 'row', gap: 22, marginBottom: 16 },
   toggleItem: { paddingBottom: 6, alignItems: 'center' },
-  toggleOn: { fontWeight: '700' },
+  toggleOn: { fontWeight: '700', fontFamily: BrandFont.ui },
   toggleBar: {
     marginTop: 6,
     width: 28,
@@ -660,10 +853,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   saveBtnDisabled: { opacity: 0.45 },
-  saveBtnText: { fontWeight: '700' },
-  feedback: { marginBottom: 8 },
+  saveBtnText: { fontWeight: '700', fontFamily: BrandFont.ui },
+  feedback: { marginBottom: 8, fontFamily: BrandFont.uiRegular },
   uploadCue: { marginBottom: 14 },
-  uploadCueText: { fontWeight: '700', fontSize: 14 },
+  uploadCueText: { fontWeight: '700', fontSize: 14, fontFamily: BrandFont.ui },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -695,18 +888,20 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: INK,
     textAlignVertical: 'top',
+    fontFamily: BrandFont.uiRegular,
   },
   fieldBlock: { marginBottom: 14 },
-  fieldLabel: { marginBottom: 6 },
+  fieldLabel: { marginBottom: 6, fontFamily: BrandFont.ui },
   fieldInput: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: INK_LINE,
     paddingVertical: 10,
     fontSize: 16,
     color: INK,
+    fontFamily: BrandFont.uiRegular,
   },
   fieldInputMulti: { minHeight: 44 },
-  subLabel: { marginTop: 8, marginBottom: 8 },
+  subLabel: { marginTop: 8, marginBottom: 8, fontFamily: BrandFont.ui },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   chip: {
     paddingHorizontal: 14,
@@ -720,7 +915,7 @@ const styles = StyleSheet.create({
     backgroundColor: INK,
     borderColor: INK,
   },
-  chipText: { fontSize: 14, fontWeight: '600' },
+  chipText: { fontSize: 14, fontWeight: '600', fontFamily: BrandFont.ui },
   chipAdd: {
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -730,7 +925,12 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     backgroundColor: CANVAS,
   },
-  chipAddText: { color: ACCENT, fontSize: 14, fontWeight: '700' },
+  chipAddText: {
+    color: ACCENT,
+    fontSize: 14,
+    fontWeight: '700',
+    fontFamily: BrandFont.ui,
+  },
   chipAddField: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -751,6 +951,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: INK,
     paddingVertical: 8,
+    fontFamily: BrandFont.ui,
   },
   chipAddConfirm: {
     backgroundColor: ACCENT,
@@ -758,25 +959,112 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
-  chipAddConfirmText: { color: '#fff', fontWeight: '700', fontSize: 12 },
-  emailRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    marginBottom: 8,
+  chipAddConfirmText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 12,
+    fontFamily: BrandFont.ui,
   },
-  emailHint: { marginBottom: 12 },
+  emailVerifiedCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0,171,187,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(0,171,187,0.28)',
+    marginBottom: 12,
+  },
+  emailVerifiedDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: ACCENT,
+  },
+  emailVerifiedTitle: {
+    fontWeight: '700',
+    color: INK,
+    fontSize: 15,
+    fontFamily: BrandFont.ui,
+  },
+  emailVerifiedAddr: {
+    marginTop: 2,
+    fontSize: 13,
+    fontFamily: BrandFont.uiRegular,
+  },
+  emailVerifyCard: {
+    padding: 16,
+    borderRadius: 18,
+    backgroundColor: '#FFF8F0',
+    borderWidth: 1,
+    borderColor: 'rgba(232, 149, 74, 0.35)',
+    marginBottom: 12,
+  },
+  emailVerifyTitle: {
+    fontWeight: '700',
+    fontSize: 17,
+    color: INK,
+    marginBottom: 6,
+    fontFamily: BrandFont.ui,
+  },
+  emailVerifyCopy: {
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 12,
+    fontFamily: BrandFont.uiRegular,
+  },
+  emailPendingAddr: {
+    fontWeight: '600',
+    color: INK,
+    marginBottom: 10,
+    fontSize: 14,
+    fontFamily: BrandFont.ui,
+  },
+  emailVerifyBtn: {
+    marginTop: 8,
+    marginBottom: 8,
+    minHeight: 46,
+    borderRadius: 999,
+    backgroundColor: ACCENT,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+  },
+  emailVerifyBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 15,
+    fontFamily: BrandFont.ui,
+  },
+  emailVerifyBtnSecondary: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: ACCENT,
+  },
+  emailVerifyBtnSecondaryText: {
+    color: ACCENT,
+    fontWeight: '700',
+    fontSize: 15,
+    fontFamily: BrandFont.ui,
+  },
   inlineCta: {
     alignSelf: 'flex-start',
     marginBottom: 8,
     paddingVertical: 8,
   },
-  inlineCtaText: { fontWeight: '700' },
+  inlineCtaText: { fontWeight: '700', fontFamily: BrandFont.ui },
   cta: {
     marginTop: 28,
     minHeight: 56,
     borderRadius: 999,
     backgroundColor: INK,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandWrap: {
+    marginTop: 28,
+    marginBottom: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },

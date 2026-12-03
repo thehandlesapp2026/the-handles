@@ -5,6 +5,7 @@ import {
   Easing,
   Image,
   Modal,
+  PanResponder,
   Pressable,
   StatusBar,
   StyleSheet,
@@ -21,8 +22,6 @@ import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import {
   IconEmail,
   IconHeart,
-  IconPremiumPlus,
-  IconVerified,
 } from '../../components/icons/SvgIcon';
 import { BrandFont } from '../../theme/fonts';
 import {
@@ -336,7 +335,7 @@ const DiscoverScreen = ({ navigation, route }) => {
     setLikedFlash(true);
     try {
       await playBurst('like');
-      const result = await likeProfile(userId);
+      const result = await likeProfile(userId, { kind: 'like', photoIndex });
       setLikesLeft(result?.entitlement?.remaining ?? null);
       if (result?.matched) {
         setSuccess({
@@ -382,21 +381,70 @@ const DiscoverScreen = ({ navigation, route }) => {
     navigation.navigate('ProfileDetail', { userId: id, preview: profile, ...extraParams });
   };
 
-  const onGreeting = () => {
-    const id = profile?.userId || profile?.id;
-    if (!id) return;
-    openProfile({ openGreeting: true });
+  const onGreeting = async () => {
+    const userId = profile?.userId || profile?.id;
+    if (!userId || sending || isUnverified) {
+      if (isUnverified) setVerifyPrompt(true);
+      return;
+    }
+    const now = Date.now();
+    if (now - lastLikeAt.current < 480) return;
+    lastLikeAt.current = now;
+    setSending(true);
+    try {
+      await playBurst('like');
+      const result = await likeProfile(userId, { kind: 'greeting', photoIndex });
+      setLikesLeft(result?.entitlement?.remaining ?? null);
+      if (result?.matched) {
+        setSuccess({
+          visible: true,
+          title: 'It’s a match',
+          message: 'You can chat now in Matches.',
+        });
+      } else {
+        setSuccess({
+          visible: true,
+          title: 'Greeting sent',
+          message: 'They’ll see your hello in Likes.',
+        });
+        await animateAway();
+        removeCurrent();
+      }
+    } catch (error) {
+      const code = error?.response?.data?.data?.code;
+      if (code === 'LIKES_EXHAUSTED') {
+        navigation.navigate('Subscription');
+        return;
+      }
+      if (code === 'EMAIL_UNVERIFIED' || code === 'FACE_REQUIRED') {
+        setVerifyPrompt(true);
+        return;
+      }
+      setLoadError(error?.response?.data?.message || 'Greeting not sent. Try again.');
+    } finally {
+      setSending(false);
+    }
   };
 
+  const nextPhoto = useCallback(() => {
+    const count = Math.max(photos.length, 1);
+    setPhotoIndex((value) => (value + 1) % count);
+  }, [photos.length]);
+
+  const prevPhoto = useCallback(() => {
+    const count = Math.max(photos.length, 1);
+    setPhotoIndex((value) => (value - 1 + count) % count);
+  }, [photos.length]);
+
+  // Tap: left = next (Instagram/Hinge feel), right = previous — fixes reverse scrolling.
   const onCardPress = (event) => {
     const x = event?.nativeEvent?.locationX ?? cardW / 2;
-    const count = Math.max(photos.length, 1);
     if (x < cardW * 0.4) {
-      setPhotoIndex((value) => (value - 1 + count) % count);
+      nextPhoto();
       return;
     }
     if (x > cardW * 0.6) {
-      setPhotoIndex((value) => (value + 1) % count);
+      prevPhoto();
       return;
     }
     const now = Date.now();
@@ -406,8 +454,33 @@ const DiscoverScreen = ({ navigation, route }) => {
       return;
     }
     lastTap.current = now;
-    setPhotoIndex((value) => (value + 1) % count);
+    nextPhoto();
   };
+
+  const gestureRef = useRef({ nextPhoto, prevPhoto, openProfile });
+  gestureRef.current = { nextPhoto, prevPhoto, openProfile };
+
+  const cardPan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, g) =>
+        Math.abs(g.dy) > 10 || Math.abs(g.dx) > 12,
+      onPanResponderRelease: (_, g) => {
+        const { dx, dy, vx, vy } = g;
+        const api = gestureRef.current;
+        // Swipe up → profile details
+        if (dy < -42 || vy < -0.5) {
+          api.openProfile();
+          return;
+        }
+        // Horizontal: swipe left → next photo, swipe right → previous
+        if (Math.abs(dx) > Math.abs(dy) && (Math.abs(dx) > 32 || Math.abs(vx) > 0.35)) {
+          if (dx < 0) api.nextPhoto();
+          else api.prevPhoto();
+        }
+      },
+    }),
+  ).current;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 4 }]}>
@@ -512,6 +585,7 @@ const DiscoverScreen = ({ navigation, route }) => {
               <Pressable
                 style={[styles.card, { width: cardW, height: cardH }]}
                 onPress={onCardPress}
+                {...cardPan.panHandlers}
               >
                 {activePhoto ? (
                   <Image source={{ uri: activePhoto }} style={styles.photo} resizeMode="cover" />
@@ -574,16 +648,16 @@ const DiscoverScreen = ({ navigation, route }) => {
                   </Pressable>
                   <Pressable
                     style={sending ? styles.fabDisabled : null}
-                    onPress={() => openProfile()}
+                    onPress={onGreeting}
                     disabled={sending}
-                    accessibilityLabel="Open profile"
+                    accessibilityLabel="Send greeting"
                   >
                     <SvgXml xml={DISCOVER_BOOKMARK} width={60} height={60} />
                   </Pressable>
                 </View>
               </Pressable>
 
-              {/* Compact teal strip — tight under photo so card can own the screen */}
+              {/* Figma teal strip: km · name · | · gender/job (clustered, not space-between) */}
               <View style={[styles.infoBar, { width: cardW, height: infoH }]}>
                 <View style={styles.distance}>
                   <SvgXml xml={DISCOVER_PIN} width={10} height={12} />
@@ -591,31 +665,21 @@ const DiscoverScreen = ({ navigation, route }) => {
                     {profile?.distanceKm ?? profile?.distance ?? '—'} km
                   </AppText>
                 </View>
-                <View style={styles.nameCol}>
-                  <View style={styles.nameRow}>
-                    <AppText
-                      style={[
-                        styles.name,
-                        {
-                          fontSize: Math.round(29 * Math.min(scale, 1.05)),
-                          lineHeight: Math.round(36 * Math.min(scale, 1.05)),
-                        },
-                      ]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.7}
-                    >
-                      {profile?.name || 'Member'}
-                    </AppText>
-                    {profile?.faceVerified ? (
-                      <IconVerified color="#FFFFFF" size={16} />
-                    ) : null}
-                    {profile?.isPremium || profile?.isPopular ? (
-                      <IconPremiumPlus color="#FFFFFF" size={16} />
-                    ) : null}
-                  </View>
-                </View>
-                <View style={styles.metaDivider} />
+                <AppText
+                  style={[
+                    styles.name,
+                    {
+                      fontSize: Math.round(29 * Math.min(scale, 1.05)),
+                      lineHeight: Math.round(36 * Math.min(scale, 1.05)),
+                    },
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
+                >
+                  {profile?.name || 'Member'}
+                </AppText>
+                <View style={styles.metaPipe} accessible={false} />
                 <View style={styles.metaCol}>
                   <AppText style={styles.pronouns} numberOfLines={1}>
                     {profile?.pronouns || profile?.gender || 'Member'}
@@ -709,26 +773,27 @@ const styles = StyleSheet.create({
   },
   headerLeft: {
     zIndex: 2,
-    minWidth: 96,
+    minWidth: 88,
+    maxWidth: '34%',
     alignItems: 'flex-start',
   },
   headerCenter: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 6,
     zIndex: 1,
   },
-  headerTitle: { color: INK, fontSize: 20, fontWeight: '500' },
-  headerCity: { color: '#9B9B9B', fontSize: 12, fontWeight: '300', marginTop: 1 },
+  headerTitle: { color: INK, fontSize: 18, fontWeight: '500' },
+  headerCity: { color: '#9B9B9B', fontSize: 11, fontWeight: '300', marginTop: 1 },
   headerRight: {
     zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 8,
-    minWidth: 96,
+    minWidth: 88,
+    maxWidth: '34%',
   },
   verifyIconBtn: {
     width: 40,
@@ -847,16 +912,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   retryText: { color: '#FFFFFF', fontWeight: '700' },
-  segments: { flexDirection: 'row', gap: 5, marginBottom: 8, height: 6, opacity: 0.9 },
+  segments: { flexDirection: 'row', gap: 5, marginBottom: 8, height: 6 },
   segment: {
     flex: 1,
-    height: 6,
-    borderRadius: 10,
-    backgroundColor: 'rgba(128,0,128,0.14)',
-    borderWidth: 1,
-    borderColor: '#2B2B2B',
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,171,187,0.22)',
   },
-  segmentActive: { backgroundColor: '#545454' },
+  segmentActive: {
+    backgroundColor: ACCENT,
+    shadowColor: ACCENT,
+    shadowOpacity: 0.4,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 2,
+  },
   cardWrap: {
     flex: 1,
     alignItems: 'center',
@@ -937,15 +1007,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,171,187,0.8)',
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'flex-start',
     paddingHorizontal: 12,
-    gap: 8,
-  },
-  nameCol: { flexShrink: 1, maxWidth: '46%', minWidth: 0 },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    minWidth: 0,
+    gap: 10,
   },
   distance: {
     flexDirection: 'row',
@@ -957,28 +1021,47 @@ const styles = StyleSheet.create({
     height: 24,
     opacity: 0.5,
   },
-  distanceText: { color: '#424964', fontSize: 10, fontWeight: '500' },
+  distanceText: {
+    color: '#424964',
+    fontSize: 10,
+    fontWeight: '500',
+    fontFamily: BrandFont.uiRegular,
+  },
   name: {
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: '48%',
     color: '#FFFFFF',
     fontSize: 29,
     lineHeight: 36,
     fontWeight: '600',
     fontFamily: BrandFont.uiBold,
   },
-  metaDivider: {
-    width: 2,
-    height: 31,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.3)',
+  metaPipe: {
+    width: StyleSheet.hairlineWidth * 2,
+    height: 28,
+    backgroundColor: 'rgba(255,255,255,0.75)',
   },
-  metaCol: { flex: 1, minWidth: 0 },
-  pronouns: { color: 'rgba(255,255,255,0.4)', fontSize: 10, fontWeight: '600' },
+  metaCol: {
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: '36%',
+    alignItems: 'flex-start',
+  },
+  pronouns: {
+    color: 'rgba(255,255,255,0.45)',
+    fontSize: 10,
+    fontWeight: '600',
+    fontFamily: BrandFont.ui,
+    textAlign: 'left',
+  },
   job: {
     color: '#FFFFFF',
     fontSize: 14,
     marginTop: 2,
-    fontFamily: BrandFont.quote,
-    fontWeight: '400',
+    fontFamily: BrandFont.ui,
+    fontWeight: '600',
+    textAlign: 'left',
   },
   hint: {
     color: '#B4B4B4',
@@ -986,6 +1069,7 @@ const styles = StyleSheet.create({
     lineHeight: 12,
     fontWeight: '600',
     textAlign: 'center',
+    fontFamily: BrandFont.ui,
   },
 });
 

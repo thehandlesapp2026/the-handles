@@ -1,14 +1,18 @@
 import React from 'react';
 import { Platform, Text } from 'react-native';
 import { useTheme } from '../theme';
+import { BrandFont } from '../theme/fonts';
 
-const resolveFamily = (family, typography) => {
+const resolveFamily = (family, typography, weight) => {
   if (family === 'serif') {
     return Platform.OS === 'ios'
       ? typography.fontFamilies.serif
       : typography.fontFamilies.serifAndroid;
   }
-  return undefined;
+  // Keep the whole app on Handles UI type (Gabarito), not system default.
+  const numeric = Number(String(weight || '').replace(/\D/g, '')) || 400;
+  if (numeric >= 600) return BrandFont.ui;
+  return BrandFont.uiRegular;
 };
 
 const AppText = ({
@@ -35,7 +39,7 @@ const AppText = ({
           fontWeight: weight,
           lineHeight: Math.round(size * lineHeightMultiplier),
           textAlign: align,
-          fontFamily: resolveFamily(role.family, theme.typography),
+          fontFamily: resolveFamily(role.family, theme.typography, weight),
           letterSpacing: isCaps ? theme.typography.letterSpacing.caps : 0,
           textTransform: isCaps ? 'uppercase' : 'none',
         },

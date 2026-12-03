@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -11,6 +11,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
 import MatchConfirmModal from '../../components/dating/MatchConfirmModal';
+import { IconRose } from '../../components/icons/SvgIcon';
 import { likeProfile, listReceivedLikes } from '../../services/accountService';
 import { BrandFont } from '../../theme/fonts';
 import { ACCENT, CANVAS, INK, INK_MUTED, LINE } from '../../theme/brand';
@@ -43,6 +44,17 @@ const LikesScreen = ({ navigation }) => {
       load();
     }, [load]),
   );
+
+  const sortedLikes = useMemo(() => {
+    const rank = (row) => {
+      let score = 0;
+      if (row.isTop || row.isPopular || row.isPremium) score += 100;
+      if (row.isGreeting || row.kind === 'greeting') score += 40;
+      score += Math.max(0, 20 - Math.min(20, Date.now() - new Date(row.createdAt || 0).getTime() / 3.6e6));
+      return score;
+    };
+    return [...likes].sort((a, b) => rank(b) - rank(a));
+  }, [likes]);
 
   const onMatch = async () => {
     if (!active?.userId || busy) return;
@@ -91,29 +103,48 @@ const LikesScreen = ({ navigation }) => {
           People who{'\n'}liked you
         </AppText>
         <AppText color={INK_MUTED} style={styles.copy}>
-          Like them back to match — then you can chat.
+          Top likes and greetings show first. Like them back to match — then you can chat.
         </AppText>
 
         {loading ? (
           <ActivityIndicator color={ACCENT} style={{ marginTop: 24 }} />
-        ) : likes.length === 0 ? (
+        ) : sortedLikes.length === 0 ? (
           <AppText color={INK_MUTED}>No likes yet. Keep your profile fresh.</AppText>
         ) : (
-          likes.map((like) => (
-            <Pressable
-              key={like.id}
-              onPress={() => setActive(like)}
-              style={styles.row}
-            >
-              <Image source={{ uri: like.photo || undefined }} style={styles.avatar} />
-              <View style={styles.meta}>
-                <AppText style={styles.name}>{like.name}</AppText>
-                <AppText color={INK_MUTED} numberOfLines={2} style={styles.comment}>
-                  {like.comment || like.likedPrompt || 'Liked your profile'}
-                </AppText>
-              </View>
-            </Pressable>
-          ))
+          sortedLikes.map((like, index) => {
+            const isGreeting = Boolean(like.isGreeting || like.kind === 'greeting');
+            const isTop = Boolean(like.isTop || like.isPopular || like.isPremium || index < 2);
+            return (
+              <Pressable
+                key={like.id}
+                onPress={() => setActive(like)}
+                style={[styles.row, isTop && styles.rowTop]}
+              >
+                <Image source={{ uri: like.photo || undefined }} style={styles.avatar} />
+                <View style={styles.meta}>
+                  <View style={styles.nameRow}>
+                    <AppText style={styles.name}>{like.name}</AppText>
+                    {isTop ? (
+                      <View style={styles.topPill}>
+                        <AppText style={styles.topPillText}>Top</AppText>
+                      </View>
+                    ) : null}
+                    {isGreeting ? (
+                      <View style={styles.greetPill}>
+                        <IconRose color={ACCENT} size={14} />
+                        <AppText style={styles.greetPillText}>Greeting</AppText>
+                      </View>
+                    ) : null}
+                  </View>
+                  <AppText color={INK_MUTED} numberOfLines={2} style={styles.comment}>
+                    {isGreeting
+                      ? like.comment || 'Sent you a greeting'
+                      : like.comment || like.likedPrompt || 'Liked your profile'}
+                  </AppText>
+                </View>
+              </Pressable>
+            );
+          })
         )}
 
         {errorText ? (
@@ -125,7 +156,9 @@ const LikesScreen = ({ navigation }) => {
         <View style={styles.sheet}>
           <AppText style={styles.sheetTitle}>{active.name}</AppText>
           <AppText color={INK_MUTED} style={{ marginTop: 8, marginBottom: 20 }}>
-            {active.comment || 'Liked something on your profile'}
+            {active.isGreeting || active.kind === 'greeting'
+              ? active.comment || 'Sent you a greeting'
+              : active.comment || 'Liked something on your profile'}
           </AppText>
           <Pressable
             style={[styles.primary, busy && { opacity: 0.7 }]}
@@ -182,31 +215,72 @@ const styles = StyleSheet.create({
     borderBottomColor: LINE,
     gap: 14,
   },
-  avatar: { width: 64, height: 80, borderRadius: 14, backgroundColor: '#E8EEF0' },
-  meta: { flex: 1 },
-  name: {
-    fontFamily: BrandFont.uiBold,
-    fontWeight: '600',
-    fontSize: 18,
-    color: INK,
+  rowTop: {
+    backgroundColor: 'rgba(0,171,187,0.06)',
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
+    borderRadius: 14,
+    borderBottomWidth: 0,
+    marginBottom: 6,
   },
-  comment: { marginTop: 4, lineHeight: 20 },
-  error: { color: '#E4574C', marginTop: 16 },
+  avatar: {
+    width: 64,
+    height: 64,
+    borderRadius: 18,
+    backgroundColor: '#E8E8E8',
+  },
+  meta: { flex: 1, minWidth: 0 },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 4,
+  },
+  name: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: INK,
+    fontFamily: BrandFont.ui,
+  },
+  topPill: {
+    backgroundColor: ACCENT,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  topPillText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
+  greetPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(0,171,187,0.12)',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  greetPillText: { color: ACCENT, fontSize: 11, fontWeight: '700' },
+  comment: { fontSize: 13, lineHeight: 18 },
+  error: { color: '#C0392B', marginTop: 16 },
   sheet: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    padding: 24,
+    padding: 20,
+    paddingBottom: 28,
     backgroundColor: CANVAS,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(30,33,45,0.12)',
+    borderColor: LINE,
+    elevation: 12,
   },
   sheetTitle: {
-    fontFamily: BrandFont.uiBold,
-    fontWeight: '600',
-    fontSize: 24,
+    fontSize: 22,
+    fontWeight: '700',
     color: INK,
+    fontFamily: BrandFont.uiBold,
   },
   primary: {
     minHeight: 52,
@@ -214,15 +288,15 @@ const styles = StyleSheet.create({
     backgroundColor: INK,
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 10,
   },
   secondary: {
     minHeight: 52,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(30,33,45,0.18)',
+    borderColor: LINE,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 10,
   },
 });
 

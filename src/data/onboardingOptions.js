@@ -115,19 +115,20 @@ export const INDIA_CITIES = [
   city('Udaipur', 'Rajasthan'),
 ];
 
+/** Script fonts ensure Kannada/Malayalam/etc. render correctly (Gabarito lacks Indic glyphs). */
 export const LANGUAGE_OPTIONS = [
-  { id: 'English', label: 'English', glyph: 'A' },
-  { id: 'Hindi', label: 'Hindi', glyph: 'अ' },
-  { id: 'Tamil', label: 'Tamil', glyph: 'அ' },
-  { id: 'Telugu', label: 'Telugu', glyph: 'అ' },
-  { id: 'Kannada', label: 'Kannada', glyph: 'ಅ' },
-  { id: 'Malayalam', label: 'Malayalam', glyph: 'അ' },
-  { id: 'Marathi', label: 'Marathi', glyph: 'म' },
-  { id: 'Bengali', label: 'Bengali', glyph: 'অ' },
-  { id: 'Gujarati', label: 'Gujarati', glyph: 'અ' },
-  { id: 'Punjabi', label: 'Punjabi', glyph: 'ਅ' },
-  { id: 'Urdu', label: 'Urdu', glyph: 'ا' },
-  { id: 'Odia', label: 'Odia', glyph: 'ଅ' },
+  { id: 'English', label: 'English', glyph: 'A', glyphFont: undefined },
+  { id: 'Hindi', label: 'Hindi', glyph: 'अ', glyphFont: 'NotoSansDevanagari-Regular' },
+  { id: 'Tamil', label: 'Tamil', glyph: 'அ', glyphFont: 'NotoSansTamil-Regular' },
+  { id: 'Telugu', label: 'Telugu', glyph: 'అ', glyphFont: 'NotoSansTelugu-Regular' },
+  { id: 'Kannada', label: 'Kannada', glyph: 'ಅ', glyphFont: 'NotoSansKannada-Regular' },
+  { id: 'Malayalam', label: 'Malayalam', glyph: 'അ', glyphFont: 'NotoSansMalayalam-Regular' },
+  { id: 'Marathi', label: 'Marathi', glyph: 'म', glyphFont: 'NotoSansDevanagari-Regular' },
+  { id: 'Bengali', label: 'Bengali', glyph: 'অ', glyphFont: 'NotoSansBengali-Regular' },
+  { id: 'Gujarati', label: 'Gujarati', glyph: 'અ', glyphFont: 'NotoSansGujarati-Regular' },
+  { id: 'Punjabi', label: 'Punjabi', glyph: 'ਅ', glyphFont: 'NotoSansGurmukhi-Regular' },
+  { id: 'Urdu', label: 'Urdu', glyph: 'ا', glyphFont: 'NotoNaskhArabic-Regular' },
+  { id: 'Odia', label: 'Odia', glyph: 'ଅ', glyphFont: 'NotoSansOriya-Regular' },
 ];
 
 export const RELIGION_OPTIONS = [
@@ -140,13 +141,209 @@ export const RELIGION_OPTIONS = [
   { id: 'Prefer not to say', label: 'Prefer not to say', glyph: '–' },
 ];
 
-/** Figma signup chips — “Others+” is the custom-add chip in the wizard. */
-export const INTEREST_OPTIONS = [
-  'Music',
-  'Fitness',
-  'Cooking',
-  'Movies',
-  'Reading',
-  'Outdoor',
-  'Photography',
+/** Full Handles interest catalog (category → options). */
+export const INTEREST_CATEGORIES = [
+  {
+    id: 'music',
+    label: 'Music & Entertainment',
+    emoji: '🎵',
+    options: [
+      'Music', 'Singing', 'Dancing', 'Playing Instruments', 'Concerts', 'Live Music',
+      'Karaoke', 'Hip-Hop', 'Classical Music', 'K-Pop', 'Bollywood Music', 'Tamil Music',
+      'Indie Music', 'DJ & EDM', 'Podcasts',
+    ],
+  },
+  {
+    id: 'movies',
+    label: 'Movies & TV',
+    emoji: '🎬',
+    options: [
+      'Movies', 'Hollywood', 'Bollywood', 'Kollywood', 'Korean Dramas', 'Anime', 'Netflix',
+      'Web Series', 'Documentaries', 'Comedy Shows', 'Horror Movies', 'Romantic Movies',
+      'Thriller Movies', 'Reality Shows', 'Marvel & DC',
+    ],
+  },
+  {
+    id: 'sports',
+    label: 'Sports & Fitness',
+    emoji: '🏋️',
+    options: [
+      'Gym', 'Fitness', 'Yoga', 'Running', 'Walking', 'Cycling', 'Swimming', 'Cricket',
+      'Football', 'Badminton', 'Basketball', 'Tennis', 'Volleyball', 'Hiking', 'Trekking',
+      'Martial Arts', 'Zumba', 'Meditation', 'Pilates',
+    ],
+  },
+  {
+    id: 'food',
+    label: 'Food & Drinks',
+    emoji: '🍕',
+    options: [
+      'Cooking', 'Baking', 'Foodie', 'Street Food', 'Biryani', 'Desserts', 'Chocolate',
+      'Ice Cream', 'Coffee', 'Tea', 'Bubble Tea', 'Pizza', 'Burgers', 'Fine Dining',
+      'Trying New Restaurants', 'Café Hopping', 'Vegetarian Food', 'Non-Vegetarian Food',
+      'Food Photography',
+    ],
+  },
+  {
+    id: 'travel',
+    label: 'Travel & Adventure',
+    emoji: '✈️',
+    options: [
+      'Travelling', 'Solo Travel', 'Road Trips', 'International Travel', 'Beach Vacations',
+      'Mountain Trips', 'Backpacking', 'Camping', 'Adventure Sports', 'Scuba Diving',
+      'Snorkelling', 'Nature Exploration', 'Exploring New Places', 'Wildlife Safari',
+      'Photography Trips',
+    ],
+  },
+  {
+    id: 'arts',
+    label: 'Arts & Creativity',
+    emoji: '🎨',
+    options: [
+      'Photography', 'Videography', 'Painting', 'Drawing', 'Sketching', 'Graphic Design',
+      'Fashion Design', 'Content Creation', 'Reels Creation', 'Blogging', 'Writing',
+      'Poetry', 'Acting', 'Filmmaking', 'DIY Projects', 'Crafts',
+    ],
+  },
+  {
+    id: 'tech',
+    label: 'Social Media & Technology',
+    emoji: '📱',
+    options: [
+      'Instagram', 'YouTube', 'Reels', 'TikTok', 'Gaming', 'Mobile Gaming', 'PC Gaming',
+      'Technology', 'AI & Gadgets', 'Coding', 'Startups', 'Entrepreneurship',
+      'Digital Marketing', 'Affiliate Marketing', 'Social Media Trends',
+    ],
+  },
+  {
+    id: 'books',
+    label: 'Books & Learning',
+    emoji: '📚',
+    options: [
+      'Reading', 'Fiction', 'Non-Fiction', 'Novels', 'Self-Improvement', 'Personal Development',
+      'Psychology', 'History', 'Philosophy', 'Learning Languages', 'Science', 'Business Books',
+      'Audiobooks', 'Online Courses', 'General Knowledge',
+    ],
+  },
+  {
+    id: 'lifestyle',
+    label: 'Lifestyle & Fashion',
+    emoji: '👗',
+    options: [
+      'Fashion', 'Streetwear', 'Shopping', 'Sneakers', 'Luxury Brands', 'Skincare', 'Haircare',
+      'Makeup', 'Beauty', 'Perfumes', 'Interior Design', 'Home Décor', 'Minimalism',
+      'Luxury Lifestyle', 'Thrifting',
+    ],
+  },
+  {
+    id: 'gaming',
+    label: 'Gaming & Entertainment',
+    emoji: '🎮',
+    options: [
+      'PlayStation', 'Xbox', 'PC Gaming', 'Mobile Games', 'Esports', 'Board Games', 'Chess',
+      'Puzzle Games', 'Online Multiplayer', 'Arcade Games', 'Carrom', 'Table Tennis',
+    ],
+  },
+  {
+    id: 'animals',
+    label: 'Animals & Nature',
+    emoji: '🐶',
+    options: [
+      'Dog Lover', 'Cat Lover', 'Pets', 'Animal Welfare', 'Gardening', 'Plants', 'Nature',
+      'Bird Watching', 'Environmental Causes', 'Farming',
+    ],
+  },
+  {
+    id: 'social',
+    label: 'Going Out & Socialising',
+    emoji: '🥳',
+    options: [
+      'Partying', 'Nightlife', 'Clubbing', 'Café Hopping', 'Pub Nights', 'Shopping',
+      'Road Trips', 'Brunch', 'Friends Hangouts', 'Social Events', 'Festivals', 'Live Events',
+      'Exploring the City', 'Picnics', 'Date Nights',
+    ],
+  },
+  {
+    id: 'personality',
+    label: 'Personality & Personal Interests',
+    emoji: '❤️',
+    options: [
+      'Deep Conversations', 'Humour', 'Sarcasm', 'Intellectual Conversations', 'Self-Growth',
+      'Spirituality', 'Mindfulness', 'Volunteering', 'Helping Others', 'Family Time',
+      'Quality Time', 'Romantic Gestures', 'Trying New Things', 'Spontaneous Adventures',
+      'Peaceful Lifestyle',
+    ],
+  },
+  {
+    id: 'relationships',
+    label: 'Relationships & Experiences',
+    emoji: '💑',
+    options: [
+      'Romantic Dates', 'Long Drives', 'Beach Walks', 'Sunset Watching', 'Stargazing',
+      'Travelling Together', 'Cooking Together', 'Movie Nights', 'Late Night Conversations',
+      'Exploring New Cafés', 'Trying New Experiences', 'Surprise Dates',
+    ],
+  },
+  {
+    id: 'cars',
+    label: 'Cars & Vehicles',
+    emoji: '🚗',
+    options: [
+      'Cars', 'Supercars', 'Bikes', 'Super Bikes', 'Car Modifications', 'Bike Rides',
+      'Road Trips', 'Motorsports', 'Formula 1', 'Automobile Technology',
+    ],
+  },
+  {
+    id: 'weekend',
+    label: 'Weekend Vibes',
+    emoji: '🌙',
+    options: ['Staying In', 'Going Out', 'Exploring'],
+  },
+  {
+    id: 'entertainment',
+    label: 'Entertainment',
+    emoji: '😂',
+    options: ['Memes', 'Stand-up Comedy', 'YouTube'],
+  },
+  {
+    id: 'culture',
+    label: 'Culture',
+    emoji: '🎭',
+    options: ['Festivals', 'Cultural Events', 'Art'],
+  },
+  {
+    id: 'adventure',
+    label: 'Adventure',
+    emoji: '🪂',
+    options: ['Skydiving', 'Trekking', 'Scuba Diving'],
+  },
+  {
+    id: 'wellness',
+    label: 'Wellness',
+    emoji: '🧘',
+    options: ['Meditation', 'Self-care', 'Yoga'],
+  },
+  {
+    id: 'intellectual',
+    label: 'Intellectual',
+    emoji: '🧠',
+    options: ['Debates', 'Science', 'Philosophy'],
+  },
+  {
+    id: 'creativity',
+    label: 'Creativity',
+    emoji: '✨',
+    options: ['Music Production', 'Editing', 'Design'],
+  },
+  {
+    id: 'community',
+    label: 'Community',
+    emoji: '🤝',
+    options: ['Volunteering', 'Animal Welfare', 'Social Causes'],
+  },
 ];
+
+/** Flat list kept for profile editors / fallbacks. */
+export const INTEREST_OPTIONS = INTEREST_CATEGORIES.flatMap((c) => c.options).filter(
+  (v, i, arr) => arr.indexOf(v) === i,
+);

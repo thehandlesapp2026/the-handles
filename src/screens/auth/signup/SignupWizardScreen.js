@@ -162,6 +162,7 @@ const STEPS = [
     type: 'multi',
     choices: INTEREST_OPTIONS,
     allowCustom: true,
+    interestCatalog: true,
   },
   {
     key: 'photos',
@@ -176,6 +177,7 @@ const STEPS = [
     placeholder: 'Coffee lover, weekend runner...',
     multiline: true,
     skippable: true,
+    optional: true,
   },
 ];
 
@@ -325,6 +327,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
       return Boolean(value);
     }
     if (step.key === 'password') return String(value || '').length >= 8;
+    if (step.optional) return true;
     if (step.skippable && !String(value || '').trim()) return true;
     return String(value || '').trim().length > 1;
   }, [draft, step]);
@@ -787,6 +790,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
         selectedChoice={step.type === 'choice' ? draft[step.key] : undefined}
         onSelectChoice={(choice) => setField(step.key, choice)}
         multiSelect={step.type === 'multi'}
+        interestMode={Boolean(step.interestCatalog)}
         selectedChoices={step.type === 'multi' ? draft[step.key] || [] : []}
         onToggleChoice={(choice) => toggleMulti(step.key, choice)}
         allowCustomChoice={step.type === 'multi' && Boolean(step.allowCustom)}

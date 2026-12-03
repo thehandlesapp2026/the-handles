@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StatusBar, StyleSheet, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import AppText from '../../components/AppText';
 import { ACCENT, CANVAS, INK, INK_MUTED } from '../../theme/brand';
 
@@ -114,7 +115,17 @@ const LoginSuccessScreen = ({ navigation, route }) => {
           ]}
         />
         <Animated.View style={[styles.check, { transform: [{ scale: pop }] }]}>
-          <AppText style={styles.checkMark}>✓</AppText>
+          <Svg width={44} height={44} viewBox="0 0 24 24">
+            <Circle cx="12" cy="12" r="11" fill="transparent" />
+            <Path
+              d="M6.8 12.2l3.4 3.4 7-7.1"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth={2.4}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </Svg>
         </Animated.View>
       </View>
       <AppText align="center" style={styles.title}>
@@ -158,7 +169,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkMark: { color: '#FFFFFF', fontSize: 40, fontWeight: '700' },
   title: { color: INK, fontSize: 28, fontWeight: '700', marginBottom: 10 },
   message: { fontSize: 15, lineHeight: 22, maxWidth: 320 },
 });

@@ -12,16 +12,26 @@
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EE2CA45674006654EF /* SceneDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
-		BF711EA0ED5944718B107A92 /* Comfortaa-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 4783496F85C54C2F95EEC729 /* Comfortaa-Medium.ttf */; };
-		2011BF65219244A7B24D65FB /* Comfortaa-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D51C095715334DE09C1FCC5E /* Comfortaa-SemiBold.ttf */; };
-		559897978A704AEAB50A872F /* Fraunces-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3F4819B8D8294BB4A8BEB2B8 /* Fraunces-400.ttf */; };
-		C63E15D2DE9E4FADAA0E77BF /* Gabarito-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AF3FE9CF5FBD45C7B79DA586 /* Gabarito-400.ttf */; };
-		E0AD463BA514442D8AEAC89D /* Gabarito-600.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B6330C1E9276493FB7CBA4A3 /* Gabarito-600.ttf */; };
-		BB63E6EBF6B64FA6A82CDBD3 /* Poppins-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 7D5874DA3EFC4ED3B4B2367D /* Poppins-Medium.ttf */; };
-		A249715C0D5A4B8CAC5D2C33 /* Quicksand-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 657CC18266CB4FB6A831BC71 /* Quicksand-Medium.ttf */; };
-		80130D7B2CE04C708D1BFBF2 /* Quicksand-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 97E5FF3E83264813A204C9B2 /* Quicksand-SemiBold.ttf */; };
-		83188BE501A7462B94238F76 /* ShantellSans-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 246831CF159B413183553376 /* ShantellSans-Medium.ttf */; };
-		F715573E32384A79B3FE44C4 /* ShantellSans-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 74C112A38E104A4F936B6B1F /* ShantellSans-SemiBold.ttf */; };
+		50C91E4D06334DEAAA75AEA9 /* Comfortaa-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 4CF02869A65D47A6BF42EB1C /* Comfortaa-Medium.ttf */; };
+		47170522B2B34EECB1BB1E4A /* Comfortaa-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 5CE6D167F01646F58F32DDF3 /* Comfortaa-SemiBold.ttf */; };
+		8C1AF4E290AD454BB8C01239 /* Fraunces-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E8F99FF6ACC544B99380FA93 /* Fraunces-400.ttf */; };
+		76B1D962CE0B4572807FC185 /* Gabarito-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 397B969C930A4A279A804001 /* Gabarito-400.ttf */; };
+		5CE1EB7659A842AB82644B50 /* Gabarito-600.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 69141FAC26E2499CBEF54C0B /* Gabarito-600.ttf */; };
+		2D9DA4701A334F1BB7A95546 /* NotoNaskhArabic-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 09D9E69F081B4FD9B65BC609 /* NotoNaskhArabic-Regular.ttf */; };
+		E408E9607ECB4A4DB1717D71 /* NotoSansBengali-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C9D726641E9E4E0892DB45AE /* NotoSansBengali-Regular.ttf */; };
+		5BC9824D34D4439C9DB849C1 /* NotoSansDevanagari-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 625E492C50B3461FB2732663 /* NotoSansDevanagari-Regular.ttf */; };
+		49482290DAE840718E5F8938 /* NotoSansGujarati-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 76FC157EBF54432B80972171 /* NotoSansGujarati-Regular.ttf */; };
+		0A0C33EBF4314AF2B42FD53D /* NotoSansGurmukhi-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 422009E95D4D414097406D30 /* NotoSansGurmukhi-Regular.ttf */; };
+		78906D4F54C940548C632635 /* NotoSansKannada-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EBF442570A0E4169AE98AA24 /* NotoSansKannada-Regular.ttf */; };
+		C5B315377D0B4EB2B0A273B2 /* NotoSansMalayalam-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D51EBB63E8BB4F51BE552FFB /* NotoSansMalayalam-Regular.ttf */; };
+		420745ECEA6A474193092375 /* NotoSansOriya-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 03E1504675C9453683503C52 /* NotoSansOriya-Regular.ttf */; };
+		85A6FE63C25E443BA12E8983 /* NotoSansTamil-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 86C3ECC842E8420182AFB56C /* NotoSansTamil-Regular.ttf */; };
+		5F55E94D3C18432F81146409 /* NotoSansTelugu-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 97A6B248878E475A905A467E /* NotoSansTelugu-Regular.ttf */; };
+		59744C5221D8424B9EB365C2 /* Poppins-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9C6B2E18452845188AD8F85D /* Poppins-Medium.ttf */; };
+		32C24D52C42448E582C18589 /* Quicksand-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1092FDB1B4D9432D9B749D23 /* Quicksand-Medium.ttf */; };
+		C5DABBD60614428DBEB4FFBA /* Quicksand-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 0E34C228CA27470A9D1A4FF3 /* Quicksand-SemiBold.ttf */; };
+		DF417F548F7C4EF09A104E33 /* ShantellSans-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B32AF1B395B546BF8E88CCE5 /* ShantellSans-Medium.ttf */; };
+		DA37D1730AD2403B9FD9310C /* ShantellSans-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = DE9D9254363E4F9C9E8EF564 /* ShantellSans-SemiBold.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -36,16 +46,26 @@
 		761780EE2CA45674006654EF /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = hingeapp/SceneDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = hingeapp/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
-		4783496F85C54C2F95EEC729 /* Comfortaa-Medium.ttf */ = {isa = PBXFileReference; name = "Comfortaa-Medium.ttf"; path = "../src/assets/fonts/Comfortaa-Medium.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		D51C095715334DE09C1FCC5E /* Comfortaa-SemiBold.ttf */ = {isa = PBXFileReference; name = "Comfortaa-SemiBold.ttf"; path = "../src/assets/fonts/Comfortaa-SemiBold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		3F4819B8D8294BB4A8BEB2B8 /* Fraunces-400.ttf */ = {isa = PBXFileReference; name = "Fraunces-400.ttf"; path = "../src/assets/fonts/Fraunces-400.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		AF3FE9CF5FBD45C7B79DA586 /* Gabarito-400.ttf */ = {isa = PBXFileReference; name = "Gabarito-400.ttf"; path = "../src/assets/fonts/Gabarito-400.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		B6330C1E9276493FB7CBA4A3 /* Gabarito-600.ttf */ = {isa = PBXFileReference; name = "Gabarito-600.ttf"; path = "../src/assets/fonts/Gabarito-600.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		7D5874DA3EFC4ED3B4B2367D /* Poppins-Medium.ttf */ = {isa = PBXFileReference; name = "Poppins-Medium.ttf"; path = "../src/assets/fonts/Poppins-Medium.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		657CC18266CB4FB6A831BC71 /* Quicksand-Medium.ttf */ = {isa = PBXFileReference; name = "Quicksand-Medium.ttf"; path = "../src/assets/fonts/Quicksand-Medium.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		97E5FF3E83264813A204C9B2 /* Quicksand-SemiBold.ttf */ = {isa = PBXFileReference; name = "Quicksand-SemiBold.ttf"; path = "../src/assets/fonts/Quicksand-SemiBold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		246831CF159B413183553376 /* ShantellSans-Medium.ttf */ = {isa = PBXFileReference; name = "ShantellSans-Medium.ttf"; path = "../src/assets/fonts/ShantellSans-Medium.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		74C112A38E104A4F936B6B1F /* ShantellSans-SemiBold.ttf */ = {isa = PBXFileReference; name = "ShantellSans-SemiBold.ttf"; path = "../src/assets/fonts/ShantellSans-SemiBold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		4CF02869A65D47A6BF42EB1C /* Comfortaa-Medium.ttf */ = {isa = PBXFileReference; name = "Comfortaa-Medium.ttf"; path = "../src/assets/fonts/Comfortaa-Medium.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		5CE6D167F01646F58F32DDF3 /* Comfortaa-SemiBold.ttf */ = {isa = PBXFileReference; name = "Comfortaa-SemiBold.ttf"; path = "../src/assets/fonts/Comfortaa-SemiBold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		E8F99FF6ACC544B99380FA93 /* Fraunces-400.ttf */ = {isa = PBXFileReference; name = "Fraunces-400.ttf"; path = "../src/assets/fonts/Fraunces-400.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		397B969C930A4A279A804001 /* Gabarito-400.ttf */ = {isa = PBXFileReference; name = "Gabarito-400.ttf"; path = "../src/assets/fonts/Gabarito-400.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		69141FAC26E2499CBEF54C0B /* Gabarito-600.ttf */ = {isa = PBXFileReference; name = "Gabarito-600.ttf"; path = "../src/assets/fonts/Gabarito-600.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		09D9E69F081B4FD9B65BC609 /* NotoNaskhArabic-Regular.ttf */ = {isa = PBXFileReference; name = "NotoNaskhArabic-Regular.ttf"; path = "../src/assets/fonts/NotoNaskhArabic-Regular.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		C9D726641E9E4E0892DB45AE /* NotoSansBengali-Regular.ttf */ = {isa = PBXFileReference; name = "NotoSansBengali-Regular.ttf"; path = "../src/assets/fonts/NotoSansBengali-Regular.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		625E492C50B3461FB2732663 /* NotoSansDevanagari-Regular.ttf */ = {isa = PBXFileReference; name = "NotoSansDevanagari-Regular.ttf"; path = "../src/assets/fonts/NotoSansDevanagari-Regular.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		76FC157EBF54432B80972171 /* NotoSansGujarati-Regular.ttf */ = {isa = PBXFileReference; name = "NotoSansGujarati-Regular.ttf"; path = "../src/assets/fonts/NotoSansGujarati-Regular.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		422009E95D4D414097406D30 /* NotoSansGurmukhi-Regular.ttf */ = {isa = PBXFileReference; name = "NotoSansGurmukhi-Regular.ttf"; path = "../src/assets/fonts/NotoSansGurmukhi-Regular.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		EBF442570A0E4169AE98AA24 /* NotoSansKannada-Regular.ttf */ = {isa = PBXFileReference; name = "NotoSansKannada-Regular.ttf"; path = "../src/assets/fonts/NotoSansKannada-Regular.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		D51EBB63E8BB4F51BE552FFB /* NotoSansMalayalam-Regular.ttf */ = {isa = PBXFileReference; name = "NotoSansMalayalam-Regular.ttf"; path = "../src/assets/fonts/NotoSansMalayalam-Regular.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		03E1504675C9453683503C52 /* NotoSansOriya-Regular.ttf */ = {isa = PBXFileReference; name = "NotoSansOriya-Regular.ttf"; path = "../src/assets/fonts/NotoSansOriya-Regular.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		86C3ECC842E8420182AFB56C /* NotoSansTamil-Regular.ttf */ = {isa = PBXFileReference; name = "NotoSansTamil-Regular.ttf"; path = "../src/assets/fonts/NotoSansTamil-Regular.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		97A6B248878E475A905A467E /* NotoSansTelugu-Regular.ttf */ = {isa = PBXFileReference; name = "NotoSansTelugu-Regular.ttf"; path = "../src/assets/fonts/NotoSansTelugu-Regular.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		9C6B2E18452845188AD8F85D /* Poppins-Medium.ttf */ = {isa = PBXFileReference; name = "Poppins-Medium.ttf"; path = "../src/assets/fonts/Poppins-Medium.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		1092FDB1B4D9432D9B749D23 /* Quicksand-Medium.ttf */ = {isa = PBXFileReference; name = "Quicksand-Medium.ttf"; path = "../src/assets/fonts/Quicksand-Medium.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		0E34C228CA27470A9D1A4FF3 /* Quicksand-SemiBold.ttf */ = {isa = PBXFileReference; name = "Quicksand-SemiBold.ttf"; path = "../src/assets/fonts/Quicksand-SemiBold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		B32AF1B395B546BF8E88CCE5 /* ShantellSans-Medium.ttf */ = {isa = PBXFileReference; name = "ShantellSans-Medium.ttf"; path = "../src/assets/fonts/ShantellSans-Medium.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		DE9D9254363E4F9C9E8EF564 /* ShantellSans-SemiBold.ttf */ = {isa = PBXFileReference; name = "ShantellSans-SemiBold.ttf"; path = "../src/assets/fonts/ShantellSans-SemiBold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -124,16 +144,26 @@
 		DF054007587B4215B94836E1 /* Resources */ = {
 			isa = "PBXGroup";
 			children = (
-				4783496F85C54C2F95EEC729 /* Comfortaa-Medium.ttf */,
-				D51C095715334DE09C1FCC5E /* Comfortaa-SemiBold.ttf */,
-				3F4819B8D8294BB4A8BEB2B8 /* Fraunces-400.ttf */,
-				AF3FE9CF5FBD45C7B79DA586 /* Gabarito-400.ttf */,
-				B6330C1E9276493FB7CBA4A3 /* Gabarito-600.ttf */,
-				7D5874DA3EFC4ED3B4B2367D /* Poppins-Medium.ttf */,
-				657CC18266CB4FB6A831BC71 /* Quicksand-Medium.ttf */,
-				97E5FF3E83264813A204C9B2 /* Quicksand-SemiBold.ttf */,
-				246831CF159B413183553376 /* ShantellSans-Medium.ttf */,
-				74C112A38E104A4F936B6B1F /* ShantellSans-SemiBold.ttf */,
+				4CF02869A65D47A6BF42EB1C /* Comfortaa-Medium.ttf */,
+				5CE6D167F01646F58F32DDF3 /* Comfortaa-SemiBold.ttf */,
+				E8F99FF6ACC544B99380FA93 /* Fraunces-400.ttf */,
+				397B969C930A4A279A804001 /* Gabarito-400.ttf */,
+				69141FAC26E2499CBEF54C0B /* Gabarito-600.ttf */,
+				09D9E69F081B4FD9B65BC609 /* NotoNaskhArabic-Regular.ttf */,
+				C9D726641E9E4E0892DB45AE /* NotoSansBengali-Regular.ttf */,
+				625E492C50B3461FB2732663 /* NotoSansDevanagari-Regular.ttf */,
+				76FC157EBF54432B80972171 /* NotoSansGujarati-Regular.ttf */,
+				422009E95D4D414097406D30 /* NotoSansGurmukhi-Regular.ttf */,
+				EBF442570A0E4169AE98AA24 /* NotoSansKannada-Regular.ttf */,
+				D51EBB63E8BB4F51BE552FFB /* NotoSansMalayalam-Regular.ttf */,
+				03E1504675C9453683503C52 /* NotoSansOriya-Regular.ttf */,
+				86C3ECC842E8420182AFB56C /* NotoSansTamil-Regular.ttf */,
+				97A6B248878E475A905A467E /* NotoSansTelugu-Regular.ttf */,
+				9C6B2E18452845188AD8F85D /* Poppins-Medium.ttf */,
+				1092FDB1B4D9432D9B749D23 /* Quicksand-Medium.ttf */,
+				0E34C228CA27470A9D1A4FF3 /* Quicksand-SemiBold.ttf */,
+				B32AF1B395B546BF8E88CCE5 /* ShantellSans-Medium.ttf */,
+				DE9D9254363E4F9C9E8EF564 /* ShantellSans-SemiBold.ttf */,
 			);
 			name = Resources;
 			sourceTree = "<group>";
@@ -201,16 +231,26 @@
 			files = (
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
-				BF711EA0ED5944718B107A92 /* Comfortaa-Medium.ttf in Resources */,
-				2011BF65219244A7B24D65FB /* Comfortaa-SemiBold.ttf in Resources */,
-				559897978A704AEAB50A872F /* Fraunces-400.ttf in Resources */,
-				C63E15D2DE9E4FADAA0E77BF /* Gabarito-400.ttf in Resources */,
-				E0AD463BA514442D8AEAC89D /* Gabarito-600.ttf in Resources */,
-				BB63E6EBF6B64FA6A82CDBD3 /* Poppins-Medium.ttf in Resources */,
-				A249715C0D5A4B8CAC5D2C33 /* Quicksand-Medium.ttf in Resources */,
-				80130D7B2CE04C708D1BFBF2 /* Quicksand-SemiBold.ttf in Resources */,
-				83188BE501A7462B94238F76 /* ShantellSans-Medium.ttf in Resources */,
-				F715573E32384A79B3FE44C4 /* ShantellSans-SemiBold.ttf in Resources */,
+				50C91E4D06334DEAAA75AEA9 /* Comfortaa-Medium.ttf in Resources */,
+				47170522B2B34EECB1BB1E4A /* Comfortaa-SemiBold.ttf in Resources */,
+				8C1AF4E290AD454BB8C01239 /* Fraunces-400.ttf in Resources */,
+				76B1D962CE0B4572807FC185 /* Gabarito-400.ttf in Resources */,
+				5CE1EB7659A842AB82644B50 /* Gabarito-600.ttf in Resources */,
+				2D9DA4701A334F1BB7A95546 /* NotoNaskhArabic-Regular.ttf in Resources */,
+				E408E9607ECB4A4DB1717D71 /* NotoSansBengali-Regular.ttf in Resources */,
+				5BC9824D34D4439C9DB849C1 /* NotoSansDevanagari-Regular.ttf in Resources */,
+				49482290DAE840718E5F8938 /* NotoSansGujarati-Regular.ttf in Resources */,
+				0A0C33EBF4314AF2B42FD53D /* NotoSansGurmukhi-Regular.ttf in Resources */,
+				78906D4F54C940548C632635 /* NotoSansKannada-Regular.ttf in Resources */,
+				C5B315377D0B4EB2B0A273B2 /* NotoSansMalayalam-Regular.ttf in Resources */,
+				420745ECEA6A474193092375 /* NotoSansOriya-Regular.ttf in Resources */,
+				85A6FE63C25E443BA12E8983 /* NotoSansTamil-Regular.ttf in Resources */,
+				5F55E94D3C18432F81146409 /* NotoSansTelugu-Regular.ttf in Resources */,
+				59744C5221D8424B9EB365C2 /* Poppins-Medium.ttf in Resources */,
+				32C24D52C42448E582C18589 /* Quicksand-Medium.ttf in Resources */,
+				C5DABBD60614428DBEB4FFBA /* Quicksand-SemiBold.ttf in Resources */,
+				DF417F548F7C4EF09A104E33 /* ShantellSans-Medium.ttf in Resources */,
+				DA37D1730AD2403B9FD9310C /* ShantellSans-SemiBold.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

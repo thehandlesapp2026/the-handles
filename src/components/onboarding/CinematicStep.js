@@ -18,6 +18,7 @@ import AppText from '../AppText';
 import SelectionGrid from './SelectionGrid';
 import BirthdayPicker from './BirthdayPicker';
 import HeightPicker from './HeightPicker';
+import InterestPicker from './InterestPicker';
 import { IconBack, IconEye, IconEyeOff } from '../icons/SvgIcon';
 import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { ACCENT, CANVAS, INK } from '../../theme/brand';
@@ -150,6 +151,7 @@ const CinematicStep = ({
   selectedChoice,
   onSelectChoice,
   multiSelect = false,
+  interestMode = false,
   selectedChoices = [],
   onToggleChoice,
   allowCustomChoice = false,
@@ -552,6 +554,13 @@ const CinematicStep = ({
                   </Pressable>
                 ) : null}
               </View>
+            ) : choices && multiSelect && interestMode ? (
+              <InterestPicker
+                selected={selectedChoices}
+                onToggle={onToggleChoice}
+                allowCustom={allowCustomChoice}
+                onAddCustom={onAddCustomChoice}
+              />
             ) : choices && multiSelect ? (
               <View style={styles.chips}>
                 {[

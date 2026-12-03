@@ -17,41 +17,53 @@ import PollPromptCard from '../../components/dating/PollPromptCard';
 import VoicePromptCard from '../../components/dating/VoicePromptCard';
 import LikeComposerSheet from '../../components/dating/LikeComposerSheet';
 import LoadingSkeleton from '../../components/dating/LoadingSkeleton';
-import { IconPremiumPlus, IconVerified } from '../../components/icons/SvgIcon';
+import { IconChat, IconEmail, IconPremiumPlus, IconVerified } from '../../components/icons/SvgIcon';
 import { getDiscoverProfile, likeProfile } from '../../services/accountService';
 import { fetchMe } from '../../services/authService';
 import { ACCENT, INK, INK_MUTED } from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const PHOTO_H = Math.round((SCREEN_W - 32) * (5 / 4)); // Hinge 4:5
 
 const normalizeBasics = (profile) => {
-  if (profile?.basics?.length) {
-    return profile.basics.map((item) => ({
-      ...item,
-      icon: item.icon === 'city' ? 'location' : item.icon,
-    }));
-  }
-  return [
-    profile?.age ? { icon: 'age', label: String(profile.age) } : null,
-    profile?.height ? { icon: 'height', label: profile.height } : null,
-    profile?.occupation ? { icon: 'job', label: profile.occupation } : null,
-    profile?.education ? { icon: 'education', label: profile.education } : null,
-    profile?.intention ? { icon: 'intention', label: profile.intention } : null,
-    profile?.city ? { icon: 'location', label: profile.city } : null,
+  const fromApi = Array.isArray(profile?.basics) ? profile.basics : [];
+  const mapped = fromApi.map((item) => ({
+    ...item,
+    icon: item.icon === 'city' ? 'location' : item.icon,
+  }));
+  const has = (icon) => mapped.some((i) => i.icon === icon || (icon === 'location' && i.icon === 'city'));
+
+  const extras = [
+    !has('age') && profile?.age ? { icon: 'age', label: String(profile.age) } : null,
+    !has('gender') && profile?.gender ? { icon: 'gender', label: profile.gender } : null,
+    !has('location') && profile?.city ? { icon: 'location', label: profile.city } : null,
+    !has('height') && profile?.height ? { icon: 'height', label: profile.height } : null,
+    !has('job') && profile?.occupation ? { icon: 'job', label: profile.occupation } : null,
+    !has('education') && profile?.education ? { icon: 'education', label: profile.education } : null,
+    !has('intention') && profile?.intention ? { icon: 'intention', label: profile.intention } : null,
   ].filter(Boolean);
+
+  const merged = [...mapped, ...extras];
+  const pick = (icons) => merged.filter((i) => icons.includes(i.icon));
+  const top = pick(['age', 'gender', 'location']);
+  const rest = merged.filter((i) => !['age', 'gender', 'location', 'city'].includes(i.icon));
+  return [...top, ...rest];
 };
 
 const normalizePrompts = (profile) => {
-  if (profile?.prompts?.length) return profile.prompts;
+  if (profile?.prompts?.length) {
+    return profile.prompts.filter(
+      (p) => !/about me/i.test(String(p.prompt || '')) && String(p.answer || '') !== String(profile.bio || ''),
+    );
+  }
   return [
     profile?.prompt ? { prompt: 'Prompt', answer: profile.prompt } : null,
-    profile?.bio ? { prompt: 'About me', answer: profile.bio } : null,
   ].filter(Boolean);
 };
 
-/** Build Hinge-style sections: photo → prompt → photo → … with basics mid-scroll. */
+/** photo → bio → basics grid → prompts… */
 const buildSections = (profile) => {
   const photos = profile?.photos?.length ? profile.photos : [];
   const prompts = normalizePrompts(profile);
@@ -62,6 +74,9 @@ const buildSections = (profile) => {
   for (let i = 0; i < max; i += 1) {
     if (photos[i]) {
       sections.push({ kind: 'photo', key: `photo-${i}`, uri: photos[i], index: i });
+    }
+    if (i === 0 && profile?.bio) {
+      sections.push({ kind: 'bio', key: 'bio', text: profile.bio });
     }
     if (i === 0 && basics.length) {
       sections.push({ kind: 'basics', key: 'basics', items: basics });
@@ -90,6 +105,7 @@ const buildSections = (profile) => {
 };
 
 const ProfileDetailScreen = ({ navigation, route }) => {
+  const insets = useSafeAreaInsets();
   const userId = route.params?.userId;
   const [profile, setProfile] = useState(route.params?.preview || null);
   const [loading, setLoading] = useState(true);
@@ -181,9 +197,11 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     setBusy(true);
     setFloatHearts(true);
     try {
-      // Backend like is profile-level today; comment kept for UX / future API.
-      const result = await likeProfile(userId);
-      void comment;
+      const result = await likeProfile(userId, {
+        kind: likeTarget?.type === 'greeting' ? 'greeting' : 'like',
+        photoIndex: likeTarget?.index,
+        comment,
+      });
       setLikeTarget(null);
       setProfile((prev) =>
         prev
@@ -221,17 +239,12 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   const canLikeItems = !profile?.likedByMe;
   const showPlus = Boolean(profile?.isPremium || profile?.isPopular);
 
-  return (
-    <InkScaffold title="" onBack={() => navigation.goBack()}>
-      {unverified ? (
-        <Pressable style={styles.verifyBanner} onPress={goVerification}>
-          <AppText style={styles.verifyBannerText}>Update your verification</AppText>
-          <AppText style={styles.verifyBannerCta}>
-            {!me?.user?.emailVerified ? 'Verify email' : 'Verify face'}
-          </AppText>
-        </Pressable>
-      ) : null}
+  const needsEmail = Boolean(me?.user && !me.user.emailVerified);
+  const needsFace = Boolean(me?.user && me.user.emailVerified && !me.user.faceVerified);
 
+  return (
+    <View style={styles.root}>
+    <InkScaffold title="" onBack={() => navigation.goBack()}>
       {loading && !profile ? (
         <View style={styles.pad}>
           <LoadingSkeleton />
@@ -293,6 +306,14 @@ const ProfileDetailScreen = ({ navigation, route }) => {
                       : undefined
                   }
                 />
+              );
+            }
+            if (section.kind === 'bio') {
+              return (
+                <View key={section.key} style={styles.bioCard}>
+                  <AppText style={styles.bioCardLabel}>About me</AppText>
+                  <AppText style={styles.bioCardBody}>{section.text}</AppText>
+                </View>
               );
             }
             if (section.kind === 'prompt') {
@@ -377,6 +398,31 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         </ScrollView>
       )}
 
+      <Pressable
+        onPress={() => {
+          if (!profile?.canChat) {
+            setErrorText('Chat unlocks when you both like each other.');
+            return;
+          }
+          if (profile?.conversationId) {
+            navigation.navigate('Matches', {
+              screen: 'Chat',
+              params: { conversationId: profile.conversationId },
+            });
+            return;
+          }
+          navigation.navigate('Matches');
+        }}
+        style={[
+          styles.chatFab,
+          { bottom: Math.max(insets.bottom, 12) + 16 },
+          !profile?.canChat && styles.chatFabDisabled,
+        ]}
+        accessibilityLabel={profile?.canChat ? 'Open chat' : 'Chat locked until mutual like'}
+      >
+        <IconChat color="#FFFFFF" size={26} filled />
+      </Pressable>
+
       <FloatingHearts active={floatHearts} onDone={() => setFloatHearts(false)} />
 
       {errorText ? (
@@ -404,26 +450,61 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         }}
       />
     </InkScaffold>
+
+    {needsEmail || needsFace ? (
+      <Pressable
+        onPress={goVerification}
+        style={[styles.emailFab, { top: Math.max(insets.top, 8) + 56 }]}
+        accessibilityLabel={needsEmail ? 'Verify email' : 'Verify face'}
+      >
+        <IconEmail color="#FFFFFF" size={22} />
+      </Pressable>
+    ) : null}
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  verifyBanner: {
-    marginHorizontal: 16,
-    marginTop: 4,
-    marginBottom: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: 'rgba(0,171,187,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(0,171,187,0.35)',
-    flexDirection: 'row',
+  root: { flex: 1 },
+  emailFab: {
+    position: 'absolute',
+    left: 16,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: ACCENT,
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    zIndex: 40,
   },
-  verifyBannerText: { color: INK, fontSize: 13, fontWeight: '600', flex: 1 },
-  verifyBannerCta: { color: ACCENT, fontSize: 13, fontWeight: '700', marginLeft: 8 },
+  bioCard: {
+    marginBottom: 16,
+    padding: 18,
+    borderRadius: 18,
+    backgroundColor: '#F4FBFC',
+    borderWidth: 1,
+    borderColor: 'rgba(0,171,187,0.22)',
+  },
+  bioCardLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: ACCENT,
+    marginBottom: 8,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    fontFamily: BrandFont.ui,
+  },
+  bioCardBody: {
+    fontSize: 17,
+    lineHeight: 26,
+    color: INK,
+    fontFamily: BrandFont.uiRegular,
+  },
   pad: { paddingHorizontal: 16, paddingTop: 8 },
   content: {
     paddingHorizontal: 16,
@@ -438,20 +519,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 8,
+    paddingRight: 8,
   },
   name: {
-    fontSize: 32,
+    fontSize: 30,
     fontWeight: '600',
     color: INK,
     letterSpacing: -0.4,
     fontFamily: BrandFont.uiBold,
+    lineHeight: 36,
   },
   badgeIcon: {
-    marginTop: 4,
+    marginTop: 2,
   },
   metaRow: {
-    marginTop: 8,
-    gap: 6,
+    marginTop: 6,
+    gap: 4,
   },
   badge: {
     color: ACCENT,
@@ -480,6 +563,26 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
     color: INK,
+  },
+  chatFab: {
+    position: 'absolute',
+    right: 18,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: ACCENT,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    zIndex: 20,
+  },
+  chatFabDisabled: {
+    backgroundColor: '#B7B7B7',
+    opacity: 0.85,
   },
   chatNote: {
     marginTop: 4,

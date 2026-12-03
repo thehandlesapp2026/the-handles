@@ -67,10 +67,7 @@ const FiltersScreen = ({ navigation, route }) => {
         </AppText>
 
         <AppText variant="label" color={INK_MUTED}>
-          Distance
-        </AppText>
-        <AppText variant="heading" color={INK} style={styles.value}>
-          {filters.distanceKm} km
+          Distance · {filters.distanceKm} km
         </AppText>
         <View style={styles.rowWrap}>
           {DISTANCES.map((value) => (
@@ -182,16 +179,22 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 40 },
   headline: { letterSpacing: -0.8, marginBottom: 10 },
   copy: { marginBottom: 28, lineHeight: 22 },
-  value: { marginTop: 8, marginBottom: 12, letterSpacing: -0.4 },
-  rowWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 8 },
+  rowWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 12,
+    marginBottom: 8,
+  },
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: LINE,
+    backgroundColor: CANVAS,
   },
-  chipOn: { backgroundColor: INK, borderColor: INK },
+  chipOn: { backgroundColor: ACCENT, borderColor: ACCENT },
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: LINE,

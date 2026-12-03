@@ -154,10 +154,10 @@ const MainTabs = ({ navigation }) => {
         name="Matches"
         component={MatchesStack}
         options={{
-          tabBarIcon: ({ color }) => (
+          tabBarIcon: ({ color, focused }) => (
             <Slot>
               <View>
-                <IconChat color={color} />
+                <IconChat color={color} filled={focused} />
                 <CountBadge count={null} />
               </View>
             </Slot>
@@ -170,7 +170,7 @@ const MainTabs = ({ navigation }) => {
         options={{
           tabBarIcon: ({ color, focused }) => (
             <Slot>
-              <IconProfile color={focused ? color : INACTIVE} size={24} />
+              <IconProfile color={focused ? color : INACTIVE} size={24} filled={focused} />
             </Slot>
           ),
         }}

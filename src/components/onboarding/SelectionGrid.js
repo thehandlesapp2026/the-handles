@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import AppText from '../AppText';
 import {
   IconEveryone,
@@ -73,7 +73,7 @@ const GridCell = ({ option, active, columns, onPress }) => {
         style={[styles.cell, styles.iconCell, { width: widthPct }]}
       >
         <View style={[styles.iconCard, active && styles.iconCardFilled]}>
-          <Icon size={42} color={active ? '#FFFFFF' : undefined} />
+          <Icon size={40} color={active ? '#FFFFFF' : undefined} />
         </View>
         <AppText
           align="center"
@@ -106,25 +106,30 @@ const GridCell = ({ option, active, columns, onPress }) => {
             accessibilityIgnoresInvertColors
           />
         ) : showGlyph ? (
-          <AppText
-            color={active ? '#FFFFFF' : INK}
+          <Text
             style={[
               styles.glyph,
               option.glyph.length > 1 ? styles.glyphWide : null,
+              {
+                color: active ? '#FFFFFF' : INK,
+                fontFamily: option.glyphFont || undefined,
+              },
             ]}
             numberOfLines={1}
             allowFontScaling={false}
           >
             {option.glyph}
-          </AppText>
+          </Text>
         ) : (
-          <AppText
-            color={active ? '#FFFFFF' : INK}
-            style={styles.glyphFallback}
+          <Text
+            style={[
+              styles.glyphFallback,
+              { color: active ? '#FFFFFF' : INK },
+            ]}
             allowFontScaling={false}
           >
             {(option.label || '?').slice(0, 1)}
-          </AppText>
+          </Text>
         )}
         {active && showPhoto ? <View style={styles.check} /> : null}
       </View>
@@ -223,7 +228,9 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   glyph: {
-    fontSize: 36,
+    width: 44,
+    height: 44,
+    fontSize: 30,
     fontWeight: '600',
     letterSpacing: 0,
     lineHeight: 44,
@@ -231,13 +238,16 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   glyphWide: {
-    fontSize: 30,
-    lineHeight: 38,
+    fontSize: 26,
+    lineHeight: 44,
   },
   glyphFallback: {
-    fontSize: 28,
+    width: 44,
+    height: 44,
+    fontSize: 26,
     fontWeight: '700',
-    lineHeight: 34,
+    lineHeight: 44,
+    textAlign: 'center',
   },
   check: {
     position: 'absolute',

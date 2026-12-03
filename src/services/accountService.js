@@ -30,8 +30,13 @@ export const listReceivedLikes = async () => {
   return data?.data?.likes || [];
 };
 
-export const likeProfile = async (toUserId) => {
-  const { data } = await apiClient.post('/likes', { toUserId });
+export const likeProfile = async (toUserId, extras = {}) => {
+  const { data } = await apiClient.post('/likes', {
+    toUserId,
+    kind: extras.kind || 'like',
+    photoIndex: extras.photoIndex,
+    comment: extras.comment,
+  });
   return data?.data;
 };
 
