@@ -7,6 +7,7 @@ import FiltersScreen from '../screens/filters/FiltersScreen';
 import SubscriptionScreen from '../screens/subscription/SubscriptionScreen';
 import RazorpayCheckoutScreen from '../screens/subscription/RazorpayCheckoutScreen';
 import FaceVerifyScreen from '../screens/auth/FaceVerifyScreen';
+import VerifyRequiredScreen from '../screens/auth/VerifyRequiredScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -19,6 +20,7 @@ const DiscoverStack = () => (
     <Stack.Screen name="Subscription" component={SubscriptionScreen} />
     <Stack.Screen name="RazorpayCheckout" component={RazorpayCheckoutScreen} />
     <Stack.Screen name="FaceVerify" component={FaceVerifyScreen} />
+    <Stack.Screen name="VerifyRequired" component={VerifyRequiredScreen} />
   </Stack.Navigator>
 );
 

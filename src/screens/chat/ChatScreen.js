@@ -20,8 +20,6 @@ import {
   joinConversation,
 } from '../../services/socketService';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
-import { DEMO_THREADS } from '../../data/demoProfiles';
-
 const ChatScreen = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const listRef = useRef(null);
@@ -37,7 +35,7 @@ const ChatScreen = ({ navigation, route }) => {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [typing, setTyping] = useState(false);
-  const [offlineDemo, setOfflineDemo] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
   const appendMessage = useCallback((msg) => {
     setMessages((prev) => {
@@ -51,10 +49,8 @@ const ChatScreen = ({ navigation, route }) => {
     let mounted = true;
     const boot = async () => {
       if (!conversationId) {
-        // Fallback demo thread
-        const demo = DEMO_THREADS[0];
-        setMessages(demo.messages.map((m) => ({ ...m, mine: m.from === 'me' })));
-        setOfflineDemo(true);
+        setMessages([]);
+        setLoadError('No conversation selected.');
         setLoading(false);
         return;
       }
@@ -62,6 +58,7 @@ const ChatScreen = ({ navigation, route }) => {
         const rows = await getMessages(conversationId);
         if (!mounted) return;
         setMessages(rows);
+        setLoadError('');
         await connectSocket();
         joinConversation(conversationId);
         const socket = getSocket();
@@ -82,9 +79,9 @@ const ChatScreen = ({ navigation, route }) => {
           }
         });
       } catch (error) {
-        const demo = DEMO_THREADS.find((t) => t.id === conversationId) || DEMO_THREADS[0];
-        setMessages(demo.messages.map((m) => ({ ...m, mine: m.from === 'me' })));
-        setOfflineDemo(true);
+        if (!mounted) return;
+        setMessages([]);
+        setLoadError('Could not load messages. Pull back and try again.');
       } finally {
         if (mounted) setLoading(false);
       }
@@ -100,17 +97,8 @@ const ChatScreen = ({ navigation, route }) => {
 
   const send = async () => {
     const value = text.trim();
-    if (!value || sending) return;
+    if (!value || sending || !conversationId) return;
     setText('');
-    if (offlineDemo || !conversationId) {
-      appendMessage({
-        id: `local-${Date.now()}`,
-        text: value,
-        mine: true,
-        createdAt: new Date().toISOString(),
-      });
-      return;
-    }
     setSending(true);
     try {
       const message = await apiSendMessage(conversationId, value);
@@ -175,9 +163,7 @@ const ChatScreen = ({ navigation, route }) => {
                 ? 'typing…'
                 : isBot
                   ? 'Handles guide'
-                  : offlineDemo
-                    ? 'Demo chat'
-                    : 'Both liked · text only'}
+                  : 'Both liked · text only'}
             </AppText>
           </View>
         </View>
@@ -186,12 +172,10 @@ const ChatScreen = ({ navigation, route }) => {
         </Pressable>
       </View>
 
-      {isBot || offlineDemo ? (
+      {isBot ? (
         <View style={styles.context}>
           <AppText variant="caption" color={INK_MUTED}>
-            {isBot
-              ? 'Tips, welcome notes, and product updates from Handles.'
-              : 'Live chat syncs when the API + socket are reachable.'}
+            Tips, welcome notes, and product updates from Handles.
           </AppText>
         </View>
       ) : null}
@@ -199,6 +183,12 @@ const ChatScreen = ({ navigation, route }) => {
       {loading ? (
         <View style={styles.loading}>
           <ActivityIndicator color={ACCENT} />
+        </View>
+      ) : loadError && messages.length === 0 ? (
+        <View style={styles.loading}>
+          <AppText color={INK_MUTED} align="center">
+            {loadError}
+          </AppText>
         </View>
       ) : (
         <FlatList

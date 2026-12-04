@@ -11,10 +11,11 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
+import { EmptyStateCard } from '../../components/EmptyStateArt';
 import { listConversations } from '../../services/chatService';
 import { connectSocket } from '../../services/socketService';
+import { BrandFont } from '../../theme/fonts';
 import { ACCENT, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
-import { DEMO_THREADS } from '../../data/demoProfiles';
 
 const MatchesScreen = ({ navigation }) => {
   const [conversations, setConversations] = useState([]);
@@ -25,19 +26,9 @@ const MatchesScreen = ({ navigation }) => {
     try {
       await connectSocket();
       const rows = await listConversations();
-      setConversations(rows);
+      setConversations(Array.isArray(rows) ? rows : []);
     } catch (error) {
-      setConversations(
-        DEMO_THREADS.map((t) => ({
-          id: t.id,
-          name: t.name,
-          avatar: t.avatar,
-          preview: t.preview,
-          unread: t.unread,
-          isBot: false,
-          online: t.online,
-        })),
-      );
+      setConversations([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -66,9 +57,7 @@ const MatchesScreen = ({ navigation }) => {
           />
         }
       >
-        <AppText variant="hero" color={INK} style={styles.headline}>
-          Conversations
-        </AppText>
+        <AppText style={styles.headline}>Conversations</AppText>
         <AppText color={INK_MUTED} style={styles.copy}>
           Real-time chat with matches — plus Handles tips from your welcome bot.
         </AppText>
@@ -76,7 +65,14 @@ const MatchesScreen = ({ navigation }) => {
         {loading ? (
           <ActivityIndicator color={ACCENT} style={{ marginTop: 24 }} />
         ) : conversations.length === 0 ? (
-          <AppText color={INK_MUTED}>No matches yet. Keep liking with intention.</AppText>
+          <EmptyStateCard
+            plain
+            kind="chat"
+            title="No chats yet"
+            message="Like people you vibe with — when you match, your conversations show up here."
+            ctaLabel="Discover people"
+            onCta={() => navigation.getParent()?.navigate('Discover')}
+          />
         ) : (
           conversations.map((thread) => (
             <Pressable
@@ -134,8 +130,21 @@ const MatchesScreen = ({ navigation }) => {
 
 const styles = StyleSheet.create({
   list: { paddingBottom: 40 },
-  headline: { letterSpacing: -0.8, marginBottom: 10 },
-  copy: { marginBottom: 28, lineHeight: 22 },
+  headline: {
+    letterSpacing: -0.4,
+    marginBottom: 10,
+    fontSize: 34,
+    lineHeight: 41,
+    fontFamily: BrandFont.uiBold,
+    fontWeight: '600',
+    color: INK,
+  },
+  copy: {
+    marginBottom: 28,
+    lineHeight: 22,
+    fontFamily: BrandFont.uiRegular,
+    fontWeight: '400',
+  },
   row: {
     flexDirection: 'row',
     gap: 14,

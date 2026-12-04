@@ -11,8 +11,13 @@ import { useFocusEffect } from '@react-navigation/native';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
 import MatchConfirmModal from '../../components/dating/MatchConfirmModal';
+import { EmptyStateCard } from '../../components/EmptyStateArt';
 import { IconRose } from '../../components/icons/SvgIcon';
-import { likeProfile, listReceivedLikes } from '../../services/accountService';
+import {
+  activateBoost,
+  likeProfile,
+  listReceivedLikes,
+} from '../../services/accountService';
 import { BrandFont } from '../../theme/fonts';
 import { ACCENT, CANVAS, INK, INK_MUTED, LINE } from '../../theme/brand';
 
@@ -21,6 +26,7 @@ const LikesScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState('');
+  const [boostNote, setBoostNote] = useState('');
   const [active, setActive] = useState(null);
   const [matchOpen, setMatchOpen] = useState(false);
   const [matchedName, setMatchedName] = useState('');
@@ -30,9 +36,15 @@ const LikesScreen = ({ navigation }) => {
     setErrorText('');
     try {
       const rows = await listReceivedLikes();
-      setLikes(rows);
+      setLikes(Array.isArray(rows) ? rows : []);
     } catch (error) {
-      setErrorText(error?.response?.data?.message || 'Could not load likes.');
+      const message = error?.response?.data?.message || 'Could not load likes.';
+      // Never surface email-verify copy on this screen — empty art handles the state.
+      if (!/email/i.test(String(message))) {
+        setErrorText(message);
+      } else {
+        setErrorText('');
+      }
       setLikes([]);
     } finally {
       setLoading(false);
@@ -50,7 +62,10 @@ const LikesScreen = ({ navigation }) => {
       let score = 0;
       if (row.isTop || row.isPopular || row.isPremium) score += 100;
       if (row.isGreeting || row.kind === 'greeting') score += 40;
-      score += Math.max(0, 20 - Math.min(20, Date.now() - new Date(row.createdAt || 0).getTime() / 3.6e6));
+      score += Math.max(
+        0,
+        20 - Math.min(20, Date.now() - new Date(row.createdAt || 0).getTime() / 3.6e6),
+      );
       return score;
     };
     return [...likes].sort((a, b) => rank(b) - rank(a));
@@ -75,6 +90,17 @@ const LikesScreen = ({ navigation }) => {
         navigation.navigate('Profile', { screen: 'Subscription' });
         return;
       }
+      if (code === 'EMAIL_UNVERIFIED') {
+        navigation.getParent()?.navigate('Discover', {
+          screen: 'VerifyRequired',
+          params: {},
+        });
+        return;
+      }
+      if (code === 'FACE_REQUIRED') {
+        navigation.getParent()?.navigate('Discover', { screen: 'FaceVerify' });
+        return;
+      }
       setErrorText(error?.response?.data?.message || 'Could not match. Try again.');
     } finally {
       setBusy(false);
@@ -91,7 +117,28 @@ const LikesScreen = ({ navigation }) => {
     <InkScaffold
       title="Likes You"
       right={
-        <Pressable onPress={() => navigation.navigate('Profile', { screen: 'Subscription' })}>
+        <Pressable
+          onPress={async () => {
+            try {
+              await activateBoost();
+              setErrorText('');
+              setBoostNote('Boost is on for 1 hour.');
+            } catch (error) {
+              const code = error?.response?.data?.data?.code;
+              if (
+                error?.response?.status === 402 ||
+                code === 'SUBSCRIPTION_REQUIRED' ||
+                code === 'BOOST_CREDITS_REQUIRED'
+              ) {
+                navigation.navigate('Profile', { screen: 'Subscription' });
+                return;
+              }
+              setErrorText(
+                error?.response?.data?.message || 'Could not start Boost.',
+              );
+            }
+          }}
+        >
           <AppText variant="caption" color={INK}>
             Boost
           </AppText>
@@ -109,11 +156,18 @@ const LikesScreen = ({ navigation }) => {
         {loading ? (
           <ActivityIndicator color={ACCENT} style={{ marginTop: 24 }} />
         ) : sortedLikes.length === 0 ? (
-          <AppText color={INK_MUTED}>No likes yet. Keep your profile fresh.</AppText>
+          <EmptyStateCard
+            plain
+            kind="likes"
+            title="No likes yet"
+            message="Liked people will list here. Keep your profile fresh."
+          />
         ) : (
           sortedLikes.map((like, index) => {
             const isGreeting = Boolean(like.isGreeting || like.kind === 'greeting');
-            const isTop = Boolean(like.isTop || like.isPopular || like.isPremium || index < 2);
+            const isTop = Boolean(
+              like.isTop || like.isPopular || like.isPremium || index < 2,
+            );
             return (
               <Pressable
                 key={like.id}
@@ -147,9 +201,10 @@ const LikesScreen = ({ navigation }) => {
           })
         )}
 
-        {errorText ? (
-          <AppText style={styles.error}>{errorText}</AppText>
+        {boostNote ? (
+          <AppText style={styles.boostNote}>{boostNote}</AppText>
         ) : null}
+        {errorText ? <AppText style={styles.error}>{errorText}</AppText> : null}
       </ScrollView>
 
       {active ? (
@@ -206,7 +261,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: INK,
   },
-  copy: { marginBottom: 28, lineHeight: 22 },
+  copy: { marginBottom: 20, lineHeight: 22 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -261,6 +316,7 @@ const styles = StyleSheet.create({
   },
   greetPillText: { color: ACCENT, fontSize: 11, fontWeight: '700' },
   comment: { fontSize: 13, lineHeight: 18 },
+  boostNote: { color: ACCENT, marginTop: 16, fontWeight: '600' },
   error: { color: '#C0392B', marginTop: 16 },
   sheet: {
     position: 'absolute',

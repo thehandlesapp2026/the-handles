@@ -1,0 +1,164 @@
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, Image, Pressable, StyleSheet, View } from 'react-native';
+import AppText from './AppText';
+import { BrandFont } from '../theme/fonts';
+import { ACCENT, INK, INK_MUTED } from '../theme/brand';
+
+const TEAL = ACCENT;
+
+const ART = {
+  likes: require('../assets/empty/empty-likes.png'),
+  chat: require('../assets/empty/empty-chat.png'),
+  email: require('../assets/empty/empty-email.png'),
+};
+
+/** Soft floating pulse for empty-state art. */
+const useFloat = () => {
+  const y = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(y, {
+          toValue: 1,
+          duration: 1600,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(y, {
+          toValue: 0,
+          duration: 1600,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [y]);
+  return {
+    transform: [
+      {
+        translateY: y.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0, -8],
+        }),
+      },
+    ],
+  };
+};
+
+const EmptyIllustration = ({ source, size = 168 }) => {
+  const float = useFloat();
+  return (
+    <Animated.View style={[{ width: size, height: size }, float]}>
+      <Image source={source} style={{ width: size, height: size }} resizeMode="contain" />
+    </Animated.View>
+  );
+};
+
+/** Hearts illustration — empty likes. */
+export const EmptyLikesArt = ({ size = 220 }) => (
+  <EmptyIllustration source={ART.likes} size={size} />
+);
+
+/** Newsletter illustration — verify email. */
+export const EmptyEmailArt = ({ size = 220 }) => (
+  <EmptyIllustration source={ART.email} size={size} />
+);
+
+/** Chatting illustration — empty matches inbox. */
+export const EmptyChatArt = ({ size = 220 }) => (
+  <EmptyIllustration source={ART.chat} size={size} />
+);
+
+/**
+ * Shared empty state. Use plain to skip the teal card background.
+ */
+export const EmptyStateCard = ({
+  kind = 'likes', // likes | email | chat
+  title,
+  message,
+  ctaLabel,
+  onCta,
+  plain = false,
+}) => {
+  const Art =
+    kind === 'email' ? EmptyEmailArt : kind === 'chat' ? EmptyChatArt : EmptyLikesArt;
+  return (
+    <View style={[styles.wrap, plain && styles.wrapPlain]}>
+      <Art size={plain ? 240 : 210} />
+      {title ? (
+        <AppText align="center" style={styles.title}>
+          {title}
+        </AppText>
+      ) : null}
+      {message ? (
+        <AppText align="center" style={styles.message}>
+          {message}
+        </AppText>
+      ) : null}
+      {ctaLabel && onCta ? (
+        <Pressable
+          onPress={onCta}
+          style={({ pressed }) => [styles.ctaBtn, pressed && { opacity: 0.85 }]}
+        >
+          <AppText style={styles.cta}>{ctaLabel}</AppText>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  wrap: {
+    alignItems: 'center',
+    paddingVertical: 24,
+    paddingHorizontal: 16,
+    marginTop: 12,
+    borderRadius: 24,
+    backgroundColor: '#F4FBFC',
+    borderWidth: 1,
+    borderColor: 'rgba(0,171,187,0.18)',
+  },
+  wrapPlain: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderRadius: 0,
+    paddingHorizontal: 8,
+    marginTop: 8,
+  },
+  title: {
+    marginTop: 12,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '600',
+    color: INK,
+    fontFamily: BrandFont.uiBold,
+  },
+  message: {
+    marginTop: 8,
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: '400',
+    color: INK_MUTED,
+    fontFamily: BrandFont.uiRegular,
+    maxWidth: 280,
+  },
+  ctaBtn: {
+    marginTop: 18,
+    minHeight: 46,
+    paddingHorizontal: 22,
+    borderRadius: 999,
+    backgroundColor: TEAL,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cta: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    fontFamily: BrandFont.ui,
+  },
+});
+
+export default EmptyStateCard;

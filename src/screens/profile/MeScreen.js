@@ -5,6 +5,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Text,
   TextInput,
   View,
 } from 'react-native';
@@ -12,18 +13,15 @@ import { useFocusEffect } from '@react-navigation/native';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
 import { CANVAS, INK, INK_LINE, INK_MUTED, ACCENT } from '../../theme/brand';
-import {
-  fetchMe,
-  updateEmail,
-  verifyEmail,
-  resendVerification,
-} from '../../services/authService';
+import { fetchMe } from '../../services/authService';
 import { getMyProfile, updateMyProfile } from '../../services/profileService';
 import InterestPicker from '../../components/onboarding/InterestPicker';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import {
   GENDER_OPTIONS,
+  PRONOUN_OPTIONS,
   RELIGION_OPTIONS,
+  SEXUALITY_OPTIONS,
 } from '../../data/onboardingOptions';
 import { BrandFont } from '../../theme/fonts';
 
@@ -50,6 +48,8 @@ const defaultDraft = () => ({
   name: '',
   birthday: '',
   gender: '',
+  pronouns: '',
+  sexuality: '',
   height: '',
   city: '',
   intention: '',
@@ -202,10 +202,6 @@ const MeScreen = ({ navigation }) => {
   const [faceVerified, setFaceVerified] = useState(false);
   const [photos, setPhotos] = useState(emptySlots);
   const [draft, setDraft] = useState(defaultDraft);
-  const [accountEmail, setAccountEmail] = useState('');
-  const [emailVerified, setEmailVerified] = useState(false);
-  const [emailDraft, setEmailDraft] = useState('');
-  const [verifyCode, setVerifyCode] = useState('');
   const [saveState, setSaveState] = useState({});
 
   const patchDraft = (key, value) => setDraft((d) => ({ ...d, [key]: value }));
@@ -222,6 +218,8 @@ const MeScreen = ({ navigation }) => {
       name: profile?.name || '',
       birthday: profile?.birthday || '',
       gender: profile?.gender || '',
+      pronouns: profile?.pronouns || '',
+      sexuality: profile?.sexuality || '',
       height: profile?.height || '',
       city: profile?.city || '',
       intention: profile?.intention || '',
@@ -267,10 +265,6 @@ const MeScreen = ({ navigation }) => {
     ]);
     if (me?.user) {
       setFaceVerified(Boolean(me.user.faceVerified));
-      const em = String(me.user.email || '').trim();
-      setAccountEmail(em);
-      setEmailVerified(Boolean(me.user.emailVerified));
-      if (em) setEmailDraft((prev) => (prev.trim() ? prev : em));
     }
     if (profile) applyProfile(profile);
   }, []);
@@ -310,56 +304,6 @@ const MeScreen = ({ navigation }) => {
     }
   };
 
-  const saveEmail = async () => {
-    const next = emailDraft.trim();
-    if (!next.includes('@')) {
-      setSaveState((s) => ({
-        ...s,
-        email: { loading: false, error: 'Enter a valid email address.', success: '' },
-      }));
-      return;
-    }
-    setSaveState((s) => ({ ...s, email: { loading: true, error: '', success: '' } }));
-    try {
-      await updateEmail(next);
-      setAccountEmail(next);
-      setEmailVerified(false);
-      await resendVerification().catch(() => {});
-      await reload();
-      setSaveState((s) => ({
-        ...s,
-        email: { loading: false, error: '', success: 'Email updated — enter the code we sent.' },
-      }));
-    } catch (error) {
-      const message =
-        error?.response?.data?.message || error?.message || 'Could not update email.';
-      setSaveState((s) => ({
-        ...s,
-        email: { loading: false, error: message, success: '' },
-      }));
-    }
-  };
-
-  const submitVerifyCode = async () => {
-    setSaveState((s) => ({ ...s, verify: { loading: true, error: '', success: '' } }));
-    try {
-      await verifyEmail(verifyCode.trim());
-      setEmailVerified(true);
-      setVerifyCode('');
-      await reload();
-      setSaveState((s) => ({
-        ...s,
-        verify: { loading: false, error: '', success: 'Email verified' },
-      }));
-    } catch (error) {
-      const message = error?.response?.data?.message || error?.message || 'Invalid code.';
-      setSaveState((s) => ({
-        ...s,
-        verify: { loading: false, error: message, success: '' },
-      }));
-    }
-  };
-
   const section = (key) => saveState[key] || { loading: false, error: '', success: '' };
 
   return (
@@ -374,9 +318,9 @@ const MeScreen = ({ navigation }) => {
       }
     >
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <AppText color={INK} style={styles.headline}>
+        <Text style={styles.headline}>
           Make it{'\n'}unforgettable
-        </AppText>
+        </Text>
         {faceVerified ? (
           <Pressable onPress={() => navigation.navigate('FaceVerify')}>
             <AppText color={ACCENT} style={styles.verified}>
@@ -389,7 +333,7 @@ const MeScreen = ({ navigation }) => {
           {['Edit', 'View'].map((item) => (
             <Pressable key={item} onPress={() => setMode(item)} style={styles.toggleItem}>
               <AppText
-                color={mode === item ? INK : INK_MUTED}
+                color={mode === item ? ACCENT : INK_MUTED}
                 style={mode === item && styles.toggleOn}
               >
                 {item}
@@ -510,6 +454,8 @@ const MeScreen = ({ navigation }) => {
                   name: draft.name,
                   birthday: draft.birthday,
                   gender: draft.gender,
+                  pronouns: draft.pronouns,
+                  sexuality: draft.sexuality,
                   height: draft.height,
                   city: draft.city,
                   intention: draft.intention,
@@ -539,6 +485,22 @@ const MeScreen = ({ navigation }) => {
               choices={GENDER_OPTIONS}
               value={draft.gender}
               onChange={(v) => patchDraft('gender', v)}
+            />
+            <AppText variant="caption" color={INK_MUTED} style={styles.subLabel}>
+              Pronouns
+            </AppText>
+            <ChoiceChips
+              choices={PRONOUN_OPTIONS}
+              value={draft.pronouns}
+              onChange={(v) => patchDraft('pronouns', v)}
+            />
+            <AppText variant="caption" color={INK_MUTED} style={styles.subLabel}>
+              Sexual orientation
+            </AppText>
+            <ChoiceChips
+              choices={SEXUALITY_OPTIONS}
+              value={draft.sexuality}
+              onChange={(v) => patchDraft('sexuality', v)}
             />
             <LabeledField
               label="Height"
@@ -631,78 +593,12 @@ const MeScreen = ({ navigation }) => {
               }}
             />
 
-            <SectionHeader title="Email ID" />
-            {emailVerified && accountEmail ? (
-              <View style={styles.emailVerifiedCard}>
-                <View style={styles.emailVerifiedDot} />
-                <View style={{ flex: 1 }}>
-                  <AppText style={styles.emailVerifiedTitle}>Email verified</AppText>
-                  <AppText color={INK_MUTED} style={styles.emailVerifiedAddr}>
-                    {accountEmail}
-                  </AppText>
-                </View>
-              </View>
-            ) : (
-              <View style={styles.emailVerifyCard}>
-                <AppText style={styles.emailVerifyTitle}>Verify your email</AppText>
-                <AppText color={INK_MUTED} style={styles.emailVerifyCopy}>
-                  A verified email keeps your likes, matches, and account recovery secure.
-                </AppText>
-                {accountEmail ? (
-                  <AppText style={styles.emailPendingAddr}>{accountEmail}</AppText>
-                ) : null}
-                <LabeledField
-                  label={accountEmail ? 'Update email' : 'Email address'}
-                  value={emailDraft}
-                  onChangeText={setEmailDraft}
-                  placeholder="you@email.com"
-                />
-                <Pressable
-                  onPress={saveEmail}
-                  disabled={section('email').loading}
-                  style={styles.emailVerifyBtn}
-                >
-                  {section('email').loading ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <AppText style={styles.emailVerifyBtnText}>
-                      {accountEmail ? 'Send code' : 'Save & verify'}
-                    </AppText>
-                  )}
-                </Pressable>
-                <SaveFeedback state={section('email')} />
-                {accountEmail ? (
-                  <>
-                    <LabeledField
-                      label="Verification code"
-                      value={verifyCode}
-                      onChangeText={setVerifyCode}
-                      placeholder="6-digit code"
-                    />
-                    <Pressable
-                      onPress={submitVerifyCode}
-                      disabled={section('verify').loading || verifyCode.length < 4}
-                      style={[styles.emailVerifyBtn, styles.emailVerifyBtnSecondary]}
-                    >
-                      {section('verify').loading ? (
-                        <ActivityIndicator size="small" color={ACCENT} />
-                      ) : (
-                        <AppText style={styles.emailVerifyBtnSecondaryText}>
-                          Confirm code
-                        </AppText>
-                      )}
-                    </Pressable>
-                    <SaveFeedback state={section('verify')} />
-                  </>
-                ) : null}
-              </View>
-            )}
           </>
         )}
 
         <Pressable style={styles.cta} onPress={() => navigation.navigate('Subscription')}>
           <AppText variant="button" color={CANVAS} align="center">
-            Explore Handles+
+            Plans & Boosts
           </AppText>
         </Pressable>
 
@@ -717,12 +613,11 @@ const MeScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   content: { paddingBottom: 40 },
   headline: {
-    letterSpacing: -0.6,
+    letterSpacing: -0.4,
     marginBottom: 8,
-    fontSize: 36,
-    lineHeight: 42,
-    fontWeight: '500',
-    fontFamily: BrandFont.quote,
+    fontSize: 34,
+    lineHeight: 41,
+    fontFamily: 'Gabarito-600',
     color: INK,
   },
   viewName: {
@@ -912,8 +807,8 @@ const styles = StyleSheet.create({
     backgroundColor: CANVAS,
   },
   chipOn: {
-    backgroundColor: INK,
-    borderColor: INK,
+    backgroundColor: ACCENT,
+    borderColor: ACCENT,
   },
   chipText: { fontSize: 14, fontWeight: '600', fontFamily: BrandFont.ui },
   chipAdd: {
@@ -963,89 +858,6 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '700',
     fontSize: 12,
-    fontFamily: BrandFont.ui,
-  },
-  emailVerifiedCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 14,
-    borderRadius: 16,
-    backgroundColor: 'rgba(0,171,187,0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(0,171,187,0.28)',
-    marginBottom: 12,
-  },
-  emailVerifiedDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: ACCENT,
-  },
-  emailVerifiedTitle: {
-    fontWeight: '700',
-    color: INK,
-    fontSize: 15,
-    fontFamily: BrandFont.ui,
-  },
-  emailVerifiedAddr: {
-    marginTop: 2,
-    fontSize: 13,
-    fontFamily: BrandFont.uiRegular,
-  },
-  emailVerifyCard: {
-    padding: 16,
-    borderRadius: 18,
-    backgroundColor: '#FFF8F0',
-    borderWidth: 1,
-    borderColor: 'rgba(232, 149, 74, 0.35)',
-    marginBottom: 12,
-  },
-  emailVerifyTitle: {
-    fontWeight: '700',
-    fontSize: 17,
-    color: INK,
-    marginBottom: 6,
-    fontFamily: BrandFont.ui,
-  },
-  emailVerifyCopy: {
-    fontSize: 13,
-    lineHeight: 19,
-    marginBottom: 12,
-    fontFamily: BrandFont.uiRegular,
-  },
-  emailPendingAddr: {
-    fontWeight: '600',
-    color: INK,
-    marginBottom: 10,
-    fontSize: 14,
-    fontFamily: BrandFont.ui,
-  },
-  emailVerifyBtn: {
-    marginTop: 8,
-    marginBottom: 8,
-    minHeight: 46,
-    borderRadius: 999,
-    backgroundColor: ACCENT,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 18,
-  },
-  emailVerifyBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 15,
-    fontFamily: BrandFont.ui,
-  },
-  emailVerifyBtnSecondary: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: ACCENT,
-  },
-  emailVerifyBtnSecondaryText: {
-    color: ACCENT,
-    fontWeight: '700',
-    fontSize: 15,
     fontFamily: BrandFont.ui,
   },
   inlineCta: {

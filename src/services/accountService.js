@@ -64,6 +64,11 @@ export const getSubscriptionMe = async () => {
   return data?.data;
 };
 
+export const activateBoost = async () => {
+  const { data } = await apiClient.post('/subscriptions/boost');
+  return data?.data;
+};
+
 export const createRazorpayOrder = async (planId) => {
   const { data } = await apiClient.post('/subscriptions/razorpay/order', { planId });
   return data?.data?.order;

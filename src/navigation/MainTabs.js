@@ -41,10 +41,12 @@ const CountBadge = ({ count, color, textColor }) => {
 };
 
 const Slot = ({ children }) => (
-  <View style={{ width: 42, height: 30, alignItems: 'center', justifyContent: 'center' }}>
+  <View style={{ width: 48, height: 36, alignItems: 'center', justifyContent: 'center' }}>
     {children}
   </View>
 );
+
+const TAB_ICON = 30;
 
 const MainTabs = ({ navigation }) => {
   const insets = useSafeAreaInsets();
@@ -108,8 +110,8 @@ const MainTabs = ({ navigation }) => {
         headerShown: false,
         tabBarShowLabel: false,
         tabBarStyle: {
-          height: 62 + insets.bottom,
-          paddingTop: 10,
+          height: 68 + insets.bottom,
+          paddingTop: 12,
           paddingBottom: Math.max(insets.bottom, 10),
           backgroundColor: '#FFFFFF',
           borderTopWidth: 0,
@@ -131,7 +133,7 @@ const MainTabs = ({ navigation }) => {
         options={{
           tabBarIcon: ({ focused }) => (
             <Slot>
-              <IconDiscoverMark color={focused ? ACCENT : INACTIVE} size={28} />
+              <IconDiscoverMark color={focused ? ACCENT : INACTIVE} size={TAB_ICON} />
             </Slot>
           ),
         }}
@@ -143,7 +145,7 @@ const MainTabs = ({ navigation }) => {
           tabBarIcon: ({ color, focused }) => (
             <Slot>
               <View>
-                <IconHeart color={color} filled={focused} />
+                <IconHeart color={color} size={TAB_ICON} filled={focused} />
                 <CountBadge count={null} />
               </View>
             </Slot>
@@ -157,7 +159,7 @@ const MainTabs = ({ navigation }) => {
           tabBarIcon: ({ color, focused }) => (
             <Slot>
               <View>
-                <IconChat color={color} filled={focused} />
+                <IconChat color={color} size={TAB_ICON} filled={focused} />
                 <CountBadge count={null} />
               </View>
             </Slot>
@@ -170,7 +172,7 @@ const MainTabs = ({ navigation }) => {
         options={{
           tabBarIcon: ({ color, focused }) => (
             <Slot>
-              <IconProfile color={focused ? color : INACTIVE} size={24} filled={focused} />
+              <IconProfile color={focused ? color : INACTIVE} size={TAB_ICON} filled={focused} />
             </Slot>
           ),
         }}

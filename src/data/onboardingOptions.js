@@ -69,6 +69,26 @@ export const MEET_OPTIONS = [
   { id: 'Everyone', label: 'Everyone', icon: 'everyone' },
 ];
 
+export const PRONOUN_OPTIONS = [
+  { id: 'She/her', label: 'She/her' },
+  { id: 'He/him', label: 'He/him' },
+  { id: 'They/them', label: 'They/them' },
+  { id: 'She/they', label: 'She/they' },
+  { id: 'He/they', label: 'He/they' },
+  { id: 'Prefer not to say', label: 'Prefer not to say' },
+];
+
+export const SEXUALITY_OPTIONS = [
+  { id: 'Straight', label: 'Straight' },
+  { id: 'Gay', label: 'Gay' },
+  { id: 'Lesbian', label: 'Lesbian' },
+  { id: 'Bisexual', label: 'Bisexual' },
+  { id: 'Pansexual', label: 'Pansexual' },
+  { id: 'Queer', label: 'Queer' },
+  { id: 'Asexual', label: 'Asexual' },
+  { id: 'Prefer not to say', label: 'Prefer not to say' },
+];
+
 /** Only cities with verified landmark images. */
 export const INDIA_CITIES = [
   city('Mumbai', 'Maharashtra'),

@@ -2,14 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
-import { ACCENT, CANVAS, INK, INK_MUTED, LINE, MUTED } from '../../theme/brand';
+import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 import {
   DEFAULT_FILTERS,
   loadDiscoverFilters,
   saveDiscoverFilters,
 } from '../../services/discoverFilters';
 
-const DISTANCES = [10, 25, 50, 100];
+const DISTANCES = [10, 20, 25, 50, 100];
 const AGE_PRESETS = [
   { label: '18–25', min: 18, max: 25 },
   { label: '22–35', min: 22, max: 35 },
@@ -70,15 +70,20 @@ const FiltersScreen = ({ navigation, route }) => {
           Distance · {filters.distanceKm} km
         </AppText>
         <View style={styles.rowWrap}>
-          {DISTANCES.map((value) => (
-            <Pressable
-              key={value}
-              onPress={() => setFilters((prev) => ({ ...prev, distanceKm: value }))}
-              style={[styles.chip, filters.distanceKm === value && styles.chipOn]}
-            >
-              <AppText color={filters.distanceKm === value ? CANVAS : MUTED}>{value} km</AppText>
-            </Pressable>
-          ))}
+          {DISTANCES.map((value) => {
+            const active = filters.distanceKm === value;
+            return (
+              <Pressable
+                key={value}
+                onPress={() => setFilters((prev) => ({ ...prev, distanceKm: value }))}
+                style={[styles.chip, active && styles.chipOn]}
+              >
+                <AppText style={[styles.chipText, active && styles.chipTextOn]}>
+                  {value} km
+                </AppText>
+              </Pressable>
+            );
+          })}
         </View>
 
         <View style={styles.divider} />
@@ -118,7 +123,7 @@ const FiltersScreen = ({ navigation, route }) => {
               Only show people in {ageLabel}
             </AppText>
           </View>
-          <AppText color={filters.ageDealbreaker ? ACCENT : MUTED}>
+          <AppText color={filters.ageDealbreaker ? ACCENT : INK_MUTED}>
             {filters.ageDealbreaker ? 'On' : 'Off'}
           </AppText>
         </Pressable>
@@ -191,13 +196,15 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: LINE,
+    borderColor: INK_LINE,
     backgroundColor: CANVAS,
   },
   chipOn: { backgroundColor: ACCENT, borderColor: ACCENT },
+  chipText: { color: INK, fontSize: 14, fontWeight: '600' },
+  chipTextOn: { color: '#FFFFFF' },
   divider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: LINE,
+    backgroundColor: INK_LINE,
     marginVertical: 18,
   },
   listRow: {
@@ -206,7 +213,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(30,33,45,0.12)',
+    borderBottomColor: INK_LINE,
   },
   dot: {
     width: 14,

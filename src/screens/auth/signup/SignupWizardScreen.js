@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, Keyboard, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import CinematicStep from '../../../components/onboarding/CinematicStep';
 import AppToast from '../../../components/AppToast';
 import {
@@ -19,7 +20,9 @@ import {
   INTEREST_OPTIONS,
   LANGUAGE_OPTIONS,
   MEET_OPTIONS,
+  PRONOUN_OPTIONS,
   RELIGION_OPTIONS,
+  SEXUALITY_OPTIONS,
 } from '../../../data/onboardingOptions';
 import { DEFAULT_COUNTRY } from '../../../constants/countryDialCodes';
 import { useKeyboardHeight } from '../../../hooks/useKeyboardHeight';
@@ -70,6 +73,22 @@ const STEPS = [
     type: 'grid',
     options: GENDER_OPTIONS,
     columns: 2,
+  },
+  {
+    key: 'pronouns',
+    title: 'What are your pronouns?',
+    subtitle: 'Shown on your profile. You can change this later.',
+    type: 'choice',
+    choices: PRONOUN_OPTIONS.map((row) => row.id),
+    skippable: true,
+  },
+  {
+    key: 'sexuality',
+    title: 'What’s your sexual orientation?',
+    subtitle: 'Straight, gay, bisexual, and more — helps better matches.',
+    type: 'choice',
+    choices: SEXUALITY_OPTIONS.map((row) => row.id),
+    skippable: true,
   },
   {
     key: 'interestedIn',
@@ -286,6 +305,8 @@ const SignupWizardScreen = ({ navigation, route }) => {
     name: '',
     birthday: '',
     gender: '',
+    pronouns: '',
+    sexuality: '',
     interestedIn: [],
     city: '',
     state: '',
@@ -324,6 +345,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
       return Array.isArray(value) && value.length > 0;
     }
     if (step.type === 'grid' || step.type === 'city' || step.type === 'choice') {
+      if (step.skippable) return true;
       return Boolean(value);
     }
     if (step.key === 'password') return String(value || '').length >= 8;
@@ -370,6 +392,8 @@ const SignupWizardScreen = ({ navigation, route }) => {
         name: nextDraft.name,
         birthday: nextDraft.birthday,
         gender: nextDraft.gender,
+        pronouns: nextDraft.pronouns,
+        sexuality: nextDraft.sexuality,
         interestedIn: nextDraft.interestedIn,
         city: nextDraft.city,
         state: cityMeta?.state || nextDraft.state || '',
@@ -523,13 +547,59 @@ const SignupWizardScreen = ({ navigation, route }) => {
     setIndex((v) => v + 1);
   };
 
-  const goBack = () => {
-    if (index === 0) {
-      navigation.goBack();
-      return;
+  const goBack = useCallback(() => {
+    if (toast.visible) {
+      clearToast();
+      return true;
     }
-    setIndex((v) => v - 1);
-  };
+    if (stage === 'email') {
+      setStage('emailCollect');
+      return true;
+    }
+    if (stage === 'emailCollect') {
+      if (verifyOnly) {
+        navigation.goBack();
+        return true;
+      }
+      setStage('steps');
+      setIndex(STEPS.length - 1);
+      return true;
+    }
+    if (stage === 'face') {
+      if (faceOnly || verifyOnly) {
+        navigation.goBack();
+        return true;
+      }
+      setStage('email');
+      return true;
+    }
+    // stage === 'steps'
+    if (index > 0) {
+      setIndex((v) => v - 1);
+      return true;
+    }
+    navigation.goBack();
+    return true;
+  }, [
+    faceOnly,
+    index,
+    navigation,
+    stage,
+    toast.visible,
+    verifyOnly,
+  ]);
+
+  // Android hardware back → previous signup step (not landing).
+  useFocusEffect(
+    useCallback(() => {
+      const onHardwareBack = () => {
+        goBack();
+        return true;
+      };
+      const sub = BackHandler.addEventListener('hardwareBackPress', onHardwareBack);
+      return () => sub.remove();
+    }, [goBack]),
+  );
 
   const setField = (key, value) => setDraft((prev) => ({ ...prev, [key]: value }));
 

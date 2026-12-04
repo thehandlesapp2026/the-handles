@@ -4,7 +4,6 @@ import {
   Animated,
   Easing,
   Image,
-  Modal,
   PanResponder,
   Pressable,
   StatusBar,
@@ -19,10 +18,7 @@ import AppText from '../../components/AppText';
 import SuccessMoment from '../../components/SuccessMoment';
 import FloatingHearts from '../../components/FloatingHearts';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
-import {
-  IconEmail,
-  IconHeart,
-} from '../../components/icons/SvgIcon';
+import { IconHeart } from '../../components/icons/SvgIcon';
 import { BrandFont } from '../../theme/fonts';
 import {
   DISCOVER_BOOKMARK,
@@ -110,7 +106,6 @@ const DiscoverScreen = ({ navigation, route }) => {
   const [burst, setBurst] = useState(null); // 'like' | 'reject' | null
   const [canUndo, setCanUndo] = useState(false);
   const [me, setMe] = useState(null);
-  const [verifyPrompt, setVerifyPrompt] = useState(false);
 
   const historyRef = useRef([]);
   const burstScale = useRef(new Animated.Value(0.2)).current;
@@ -195,26 +190,15 @@ const DiscoverScreen = ({ navigation, route }) => {
   const needsFaceVerify = Boolean(me?.user && !me.user.faceVerified);
   const isUnverified = needsEmailVerify || needsFaceVerify;
 
-  const goVerifyEmail = useCallback(() => {
-    setVerifyPrompt(false);
-    navigation.getParent()?.navigate('Auth', {
-      screen: 'SignupWizard',
-      params: { verifyOnly: true, draft: { email: me?.user?.email } },
-    });
-  }, [me?.user?.email, navigation]);
-
-  const goVerifyFace = useCallback(() => {
-    setVerifyPrompt(false);
-    navigation.navigate('FaceVerify');
-  }, [navigation]);
-
-  const goVerify = useCallback(() => {
+  const openVerify = useCallback(() => {
     if (needsEmailVerify) {
-      goVerifyEmail();
+      navigation.navigate('VerifyRequired', { email: me?.user?.email });
       return;
     }
-    goVerifyFace();
-  }, [goVerifyEmail, goVerifyFace, needsEmailVerify]);
+    if (needsFaceVerify) {
+      navigation.navigate('FaceVerify');
+    }
+  }, [me?.user?.email, navigation, needsEmailVerify, needsFaceVerify]);
 
   useEffect(() => {
     const loop = Animated.loop(
@@ -325,7 +309,7 @@ const DiscoverScreen = ({ navigation, route }) => {
     const userId = profile?.userId || profile?.id;
     if (!userId || sending) return;
     if (needsEmailVerify || needsFaceVerify) {
-      setVerifyPrompt(true);
+      openVerify();
       return;
     }
     const now = Date.now();
@@ -349,7 +333,7 @@ const DiscoverScreen = ({ navigation, route }) => {
     } catch (error) {
       const code = error?.response?.data?.data?.code;
       if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
-        setVerifyPrompt(true);
+        openVerify();
         return;
       }
       if (code === 'LIKES_EXHAUSTED') {
@@ -384,7 +368,7 @@ const DiscoverScreen = ({ navigation, route }) => {
   const onGreeting = async () => {
     const userId = profile?.userId || profile?.id;
     if (!userId || sending || isUnverified) {
-      if (isUnverified) setVerifyPrompt(true);
+      if (isUnverified) openVerify();
       return;
     }
     const now = Date.now();
@@ -417,7 +401,7 @@ const DiscoverScreen = ({ navigation, route }) => {
         return;
       }
       if (code === 'EMAIL_UNVERIFIED' || code === 'FACE_REQUIRED') {
-        setVerifyPrompt(true);
+        openVerify();
         return;
       }
       setLoadError(error?.response?.data?.message || 'Greeting not sent. Try again.');
@@ -512,16 +496,6 @@ const DiscoverScreen = ({ navigation, route }) => {
           </AppText>
         </View>
         <View style={styles.headerRight}>
-          {isUnverified ? (
-            <Pressable
-              style={[styles.verifyIconBtn, verifyPrompt && styles.verifyIconBtnActive]}
-              onPress={() => setVerifyPrompt(true)}
-              accessibilityLabel={needsEmailVerify ? 'Verify email' : 'Verify face'}
-              hitSlop={8}
-            >
-              <IconEmail color={ACCENT} size={22} />
-            </Pressable>
-          ) : null}
           <Pressable
             style={styles.filterBtn}
             onPress={() =>
@@ -657,7 +631,7 @@ const DiscoverScreen = ({ navigation, route }) => {
                 </View>
               </Pressable>
 
-              {/* Figma teal strip: km · name · | · gender/job (clustered, not space-between) */}
+              {/* Figma teal strip: km · name · | · gender/job — | vertically centered in tab */}
               <View style={[styles.infoBar, { width: cardW, height: infoH }]}>
                 <View style={styles.distance}>
                   <SvgXml xml={DISCOVER_PIN} width={10} height={12} />
@@ -665,28 +639,34 @@ const DiscoverScreen = ({ navigation, route }) => {
                     {profile?.distanceKm ?? profile?.distance ?? '—'} km
                   </AppText>
                 </View>
-                <AppText
-                  style={[
-                    styles.name,
-                    {
-                      fontSize: Math.round(29 * Math.min(scale, 1.05)),
-                      lineHeight: Math.round(36 * Math.min(scale, 1.05)),
-                    },
-                  ]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.7}
-                >
-                  {profile?.name || 'Member'}
-                </AppText>
-                <View style={styles.metaPipe} accessible={false} />
-                <View style={styles.metaCol}>
-                  <AppText style={styles.pronouns} numberOfLines={1}>
-                    {profile?.pronouns || profile?.gender || 'Member'}
-                  </AppText>
-                  <AppText style={styles.job} numberOfLines={1}>
-                    {profile?.occupation || 'Open to connect'}
-                  </AppText>
+                <View style={[styles.infoCluster, { height: infoH }]}>
+                  <View style={styles.nameWrap}>
+                    <AppText
+                      style={[
+                        styles.name,
+                        {
+                          fontSize: Math.round(26 * Math.min(scale, 1.05)),
+                          lineHeight: Math.round(28 * Math.min(scale, 1.05)),
+                        },
+                      ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.7}
+                    >
+                      {profile?.name || 'Member'}
+                    </AppText>
+                  </View>
+                  <View style={styles.metaPipeCol} accessible={false}>
+                    <View style={styles.metaPipe} />
+                  </View>
+                  <View style={styles.metaCol}>
+                    <AppText style={styles.pronouns} numberOfLines={1}>
+                      {profile?.pronouns || profile?.gender || 'Member'}
+                    </AppText>
+                    <AppText style={styles.job} numberOfLines={1}>
+                      {profile?.occupation || 'Open to connect'}
+                    </AppText>
+                  </View>
                 </View>
               </View>
             </View>
@@ -727,36 +707,6 @@ const DiscoverScreen = ({ navigation, route }) => {
       />
       </Animated.View>
 
-      <Modal
-        visible={verifyPrompt && isUnverified}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setVerifyPrompt(false)}
-      >
-        <Pressable style={styles.verifyModalBackdrop} onPress={() => setVerifyPrompt(false)}>
-          <View style={styles.verifyModalCard}>
-            <View style={styles.verifyModalIcon}>
-              <IconEmail color={ACCENT} size={28} />
-            </View>
-            <AppText align="center" style={styles.verifyModalTitle}>
-              You’re unverified
-            </AppText>
-            <AppText align="center" style={styles.verifyModalBody}>
-              {needsEmailVerify
-                ? 'Verify your email to like profiles and unlock Matches.'
-                : 'Complete face verification so others know you’re real. Likes stay locked until you finish.'}
-            </AppText>
-            <Pressable style={styles.verifyModalCta} onPress={goVerify}>
-              <AppText style={styles.verifyModalCtaText}>
-                {needsEmailVerify ? 'Verify email' : 'Verify face'}
-              </AppText>
-            </Pressable>
-            <Pressable style={styles.verifyModalDismiss} onPress={() => setVerifyPrompt(false)}>
-              <AppText style={styles.verifyModalDismissText}>Not now</AppText>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Modal>
     </View>
   );
 };
@@ -770,46 +720,47 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     minHeight: 44,
     marginBottom: 4,
+    position: 'relative',
   },
   headerLeft: {
     zIndex: 2,
-    minWidth: 88,
-    maxWidth: '34%',
+    width: 96,
     alignItems: 'flex-start',
+    justifyContent: 'center',
   },
   headerCenter: {
-    flex: 1,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 6,
     zIndex: 1,
+    pointerEvents: 'none',
   },
-  headerTitle: { color: INK, fontSize: 18, fontWeight: '500' },
-  headerCity: { color: '#9B9B9B', fontSize: 11, fontWeight: '300', marginTop: 1 },
+  headerTitle: {
+    color: INK,
+    fontSize: 18,
+    fontWeight: '500',
+    textAlign: 'center',
+    fontFamily: BrandFont.ui,
+  },
+  headerCity: {
+    color: '#9B9B9B',
+    fontSize: 11,
+    fontWeight: '300',
+    marginTop: 1,
+    textAlign: 'center',
+    fontFamily: BrandFont.uiRegular,
+  },
   headerRight: {
     zIndex: 2,
+    width: 96,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 8,
-    minWidth: 88,
-    maxWidth: '34%',
-  },
-  verifyIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,171,187,0.1)',
-    borderWidth: 0.8,
-    borderColor: '#E8E6EA',
-    marginRight: 4,
-  },
-  verifyIconBtnActive: {
-    backgroundColor: 'rgba(0,171,187,0.22)',
-    borderWidth: 1.5,
-    borderColor: ACCENT,
   },
   undoOnCard: {
     position: 'absolute',
@@ -829,55 +780,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginTop: -2,
   },
-  verifyModalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(28,28,28,0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 28,
-  },
-  verifyModalCard: {
-    width: '100%',
-    maxWidth: 340,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 22,
-    paddingTop: 22,
-    paddingBottom: 18,
-    alignItems: 'center',
-  },
-  verifyModalIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: 'rgba(0,171,187,0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  verifyModalTitle: {
-    color: INK,
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 8,
-  },
-  verifyModalBody: {
-    color: '#5F5F5F',
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 18,
-  },
-  verifyModalCta: {
-    alignSelf: 'stretch',
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: INK,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  verifyModalCtaText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
-  verifyModalDismiss: { marginTop: 12, paddingVertical: 8 },
-  verifyModalDismissText: { color: '#8A8A8A', fontSize: 14, fontWeight: '500' },
   filterBtn: {
     width: 40,
     height: 40,
@@ -1010,6 +912,14 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
     paddingHorizontal: 12,
     gap: 10,
+    overflow: 'hidden',
+  },
+  infoCluster: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   distance: {
     flexDirection: 'row',
@@ -1027,41 +937,62 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     fontFamily: BrandFont.uiRegular,
   },
-  name: {
+  nameWrap: {
     flexShrink: 1,
     minWidth: 0,
-    maxWidth: '48%',
+    maxWidth: '52%',
+    height: '100%',
+    justifyContent: 'center',
+  },
+  name: {
     color: '#FFFFFF',
-    fontSize: 29,
-    lineHeight: 36,
+    fontSize: 26,
+    lineHeight: 28,
     fontWeight: '600',
     fontFamily: BrandFont.uiBold,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+    paddingTop: 0,
+    paddingBottom: 0,
+  },
+  metaPipeCol: {
+    height: '100%',
+    width: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   metaPipe: {
-    width: StyleSheet.hairlineWidth * 2,
-    height: 28,
-    backgroundColor: 'rgba(255,255,255,0.75)',
+    width: 1.5,
+    height: 32,
+    borderRadius: 1,
+    backgroundColor: 'rgba(255,255,255,0.85)',
   },
   metaCol: {
     flexShrink: 1,
     minWidth: 0,
-    maxWidth: '36%',
+    maxWidth: '40%',
+    height: '100%',
+    justifyContent: 'center',
     alignItems: 'flex-start',
   },
   pronouns: {
     color: 'rgba(255,255,255,0.45)',
     fontSize: 10,
+    lineHeight: 12,
     fontWeight: '600',
     fontFamily: BrandFont.ui,
     textAlign: 'left',
+    includeFontPadding: false,
   },
   job: {
     color: '#FFFFFF',
     fontSize: 14,
-    marginTop: 2,
+    lineHeight: 18,
+    marginTop: 1,
     fontFamily: BrandFont.ui,
     fontWeight: '600',
     textAlign: 'left',
+    includeFontPadding: false,
   },
   hint: {
     color: '#B4B4B4',
