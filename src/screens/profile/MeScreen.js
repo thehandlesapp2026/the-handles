@@ -870,7 +870,7 @@ const styles = StyleSheet.create({
     marginTop: 28,
     minHeight: 56,
     borderRadius: 999,
-    backgroundColor: INK,
+    backgroundColor: ACCENT,
     alignItems: 'center',
     justifyContent: 'center',
   },

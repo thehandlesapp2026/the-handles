@@ -3,8 +3,6 @@ import {
   Animated,
   Dimensions,
   Easing,
-  Image,
-  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,11 +15,10 @@ import FloatingHearts from '../../components/FloatingHearts';
 import ProfileBasicsCard from '../../components/dating/ProfileBasicsCard';
 import LikeComposerSheet from '../../components/dating/LikeComposerSheet';
 import LoadingSkeleton from '../../components/dating/LoadingSkeleton';
-import CircleControl from '../../components/dating/CircleControl';
+import StackedMatchCarousel from '../../components/dating/StackedMatchCarousel';
 import {
   IconCake,
   IconChat,
-  IconHeart,
   IconPeople,
   IconPin,
   IconVerified,
@@ -37,137 +34,6 @@ const { width: SCREEN_W } = Dimensions.get('window');
 const PAGE_PAD = 16;
 const PHOTO_W = SCREEN_W - PAGE_PAD * 2;
 const PHOTO_H = Math.round(PHOTO_W * (5 / 4));
-const CAROUSEL_W = PHOTO_W - 20;
-const CAROUSEL_H = Math.round(CAROUSEL_W * (5 / 4));
-const SWIPE_THRESHOLD = 90;
-
-/** Stacked photo carousel — front card tilts over a peeking back card. */
-const PhotoCarousel = ({ photos, canLike, onLike }) => {
-  const [index, setIndex] = useState(0);
-  const pan = useRef(new Animated.ValueXY()).current;
-  const safeIndex = photos.length ? index % photos.length : 0;
-  const frontUri = photos[safeIndex];
-  const backUri = photos.length > 1 ? photos[(safeIndex + 1) % photos.length] : null;
-
-  useEffect(() => {
-    setIndex(0);
-    pan.setValue({ x: 0, y: 0 });
-  }, [photos, pan]);
-
-  const advance = useCallback(
-    (dir) => {
-      if (photos.length < 2) {
-        Animated.spring(pan, {
-          toValue: { x: 0, y: 0 },
-          useNativeDriver: true,
-          friction: 7,
-        }).start();
-        return;
-      }
-      Animated.timing(pan, {
-        toValue: { x: dir * (SCREEN_W + 40), y: 12 },
-        duration: 220,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start(() => {
-        setIndex((prev) => {
-          const next = prev + (dir > 0 ? 1 : -1);
-          return ((next % photos.length) + photos.length) % photos.length;
-        });
-        pan.setValue({ x: 0, y: 0 });
-      });
-    },
-    [pan, photos.length],
-  );
-
-  const responder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) =>
-          Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
-        onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], {
-          useNativeDriver: false,
-        }),
-        onPanResponderRelease: (_, g) => {
-          if (g.dx > SWIPE_THRESHOLD || g.vx > 0.55) {
-            advance(1);
-            return;
-          }
-          if (g.dx < -SWIPE_THRESHOLD || g.vx < -0.55) {
-            advance(-1);
-            return;
-          }
-          Animated.spring(pan, {
-            toValue: { x: 0, y: 0 },
-            useNativeDriver: true,
-            friction: 6,
-          }).start();
-        },
-      }),
-    [advance, pan],
-  );
-
-  const rotate = pan.x.interpolate({
-    inputRange: [-200, 0, 200],
-    outputRange: ['-10deg', '6deg', '14deg'],
-    extrapolate: 'clamp',
-  });
-
-  if (!frontUri) return null;
-
-  return (
-    <View style={styles.carouselWrap}>
-      {backUri || photos.length > 1 ? (
-        <View style={[styles.carouselBack, { width: CAROUSEL_W, height: CAROUSEL_H }]}>
-          {backUri ? (
-            <Image source={{ uri: backUri }} style={styles.photo} resizeMode="cover" />
-          ) : null}
-          <View style={styles.carouselBackTint} />
-        </View>
-      ) : null}
-
-      <Animated.View
-        style={[
-          styles.carouselFront,
-          {
-            width: CAROUSEL_W,
-            height: CAROUSEL_H,
-            transform: [
-              { translateX: pan.x },
-              { translateY: pan.y },
-              { rotate },
-            ],
-          },
-        ]}
-        {...responder.panHandlers}
-      >
-        <Image source={{ uri: frontUri }} style={styles.photo} resizeMode="cover" />
-        {canLike ? (
-          <View style={styles.carouselLikeWrap} pointerEvents="box-none">
-            <CircleControl
-              onPress={() => onLike?.(frontUri, safeIndex + 1)}
-              size={56}
-              style={styles.carouselLike}
-            >
-              <IconHeart size={26} color={ACCENT} />
-            </CircleControl>
-          </View>
-        ) : null}
-      </Animated.View>
-
-      {photos.length > 1 ? (
-        <View style={styles.carouselDots}>
-          {photos.map((_, i) => (
-            <View
-              key={`c-dot-${i}`}
-              style={[styles.carouselDot, i === safeIndex && styles.carouselDotActive]}
-            />
-          ))}
-        </View>
-      ) : null}
-    </View>
-  );
-};
 
 const norm = (value = '') =>
   String(value)
@@ -319,6 +185,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   const [floatHearts, setFloatHearts] = useState(false);
   const [me, setMe] = useState(null);
   const [likeTarget, setLikeTarget] = useState(null);
+  const [photoIndex, setPhotoIndex] = useState(0);
   const [displayMatch, setDisplayMatch] = useState(0);
   const matchAnim = useRef(new Animated.Value(0)).current;
   const openGreeting = Boolean(route.params?.openGreeting);
@@ -381,8 +248,13 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     const list = Array.isArray(profile?.photos) ? profile.photos.filter(Boolean) : [];
     return list.length ? list : [];
   }, [profile]);
-  const mainPhoto = photos[0] || null;
-  const extraPhotos = photos.slice(1);
+  const safePhotoIndex = photos.length ? photoIndex % photos.length : 0;
+  const frontUri = photos[safePhotoIndex] || null;
+  const backUri = photos.length > 1 ? photos[(safePhotoIndex + 1) % photos.length] : null;
+
+  useEffect(() => {
+    setPhotoIndex(0);
+  }, [userId, photos.length]);
 
   const { top, rest } = useMemo(() => splitBasics(profile), [profile]);
   const matchPercent = useMemo(
@@ -508,28 +380,49 @@ const ProfileDetailScreen = ({ navigation, route }) => {
               </View>
             </View>
 
-            <View style={[styles.mainPhoto, { height: PHOTO_H }]}>
-              {mainPhoto ? (
-                <>
-                  <Image source={{ uri: mainPhoto }} style={styles.photo} resizeMode="cover" />
-                  {canLikeItems ? (
-                    <CircleControl
-                      onPress={() =>
-                        openLike({ type: 'photo', uri: mainPhoto, index: 0 })
-                      }
-                      size={48}
-                      style={styles.likeBtn}
-                    >
-                      <IconHeart size={22} color={INK} />
-                    </CircleControl>
-                  ) : null}
-                </>
-              ) : (
-                <View style={styles.photoEmpty}>
-                  <AppText color={INK_MUTED}>No photos yet</AppText>
-                </View>
-              )}
-            </View>
+            {photos.length ? (
+              <>
+                <StackedMatchCarousel
+                  frontUri={frontUri}
+                  backUri={backUri}
+                  width={PHOTO_W}
+                  height={PHOTO_H}
+                  canLike={canLikeItems}
+                  onLike={() =>
+                    openLike({
+                      type: 'photo',
+                      uri: frontUri,
+                      index: safePhotoIndex,
+                    })
+                  }
+                  onSwipeNext={() =>
+                    setPhotoIndex((i) => (i + 1) % Math.max(photos.length, 1))
+                  }
+                  onSwipePrev={() =>
+                    setPhotoIndex(
+                      (i) => (i - 1 + photos.length) % Math.max(photos.length, 1),
+                    )
+                  }
+                />
+                {photos.length > 1 ? (
+                  <View style={styles.carouselDots}>
+                    {photos.map((_, i) => (
+                      <View
+                        key={`dot-${i}`}
+                        style={[
+                          styles.carouselDot,
+                          i === safePhotoIndex && styles.carouselDotActive,
+                        ]}
+                      />
+                    ))}
+                  </View>
+                ) : null}
+              </>
+            ) : (
+              <View style={[styles.photoEmpty, { height: PHOTO_H }]}>
+                <AppText color={INK_MUTED}>No photos yet</AppText>
+              </View>
+            )}
 
             <View style={styles.topRow}>
               <View style={styles.topCol}>
@@ -555,16 +448,6 @@ const ProfileDetailScreen = ({ navigation, route }) => {
             </View>
 
             {rest.length ? <ProfileBasicsCard items={rest} /> : null}
-
-            {extraPhotos.length ? (
-              <PhotoCarousel
-                photos={extraPhotos}
-                canLike={canLikeItems}
-                onLike={(uri, photoIndex) =>
-                  openLike({ type: 'photo', uri, index: photoIndex })
-                }
-              />
-            ) : null}
 
             {(profile?.interests?.length || profile?.languages?.length) ? (
               <View style={styles.infoCard}>
@@ -718,71 +601,20 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     fontFamily: BrandFont.uiRegular,
   },
-  mainPhoto: {
+  photoEmpty: {
     width: '100%',
-    borderRadius: 18,
-    overflow: 'hidden',
+    borderRadius: 24,
     backgroundColor: '#E8E8E8',
+    alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: 16,
   },
-  photo: {
-    width: '100%',
-    height: '100%',
-  },
-  photoEmpty: {
-    flex: 1,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  likeBtn: {
-    position: 'absolute',
-    right: 14,
-    bottom: 14,
-  },
-  carouselWrap: {
-    width: '100%',
-    height: CAROUSEL_H + 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-    marginTop: 4,
-  },
-  carouselBack: {
-    position: 'absolute',
-    borderRadius: 28,
-    overflow: 'hidden',
-    backgroundColor: ACCENT,
-    transform: [{ rotate: '-10deg' }, { scale: 0.94 }, { translateY: 10 }],
-    opacity: 0.95,
-  },
-  carouselBackTint: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,171,187,0.55)',
-  },
-  carouselFront: {
-    borderRadius: 28,
-    overflow: 'hidden',
-    backgroundColor: '#E8E8E8',
-    elevation: 10,
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-  },
-  carouselLikeWrap: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  carouselLike: {
-    backgroundColor: 'rgba(255,255,255,0.94)',
-  },
   carouselDots: {
-    position: 'absolute',
-    bottom: 0,
     flexDirection: 'row',
+    justifyContent: 'center',
     gap: 6,
+    marginTop: 2,
+    marginBottom: 14,
   },
   carouselDot: {
     width: 7,

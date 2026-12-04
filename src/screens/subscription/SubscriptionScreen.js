@@ -1,61 +1,87 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Dimensions,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
 import SuccessMoment from '../../components/SuccessMoment';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
+import { BrandFont } from '../../theme/fonts';
 import {
   createRazorpayOrder,
   getSubscriptionMe,
   purchasePlan,
 } from '../../services/accountService';
 
-const FALLBACK_SUBS = [
+const { width: SCREEN_W } = Dimensions.get('window');
+const PAGE_PAD = 16;
+const CARD_GAP = 14;
+const CARD_W = Math.min(SCREEN_W - PAGE_PAD * 2 - 24, 320);
+
+const TIERS = [
   {
-    id: 'plus_weekly',
-    kind: 'subscription',
+    id: 'plus',
     name: 'Handles+',
-    price: 399,
-    period: 'per week',
-    badge: 'Flexible',
-    tagline: 'Unlimited likes for a week — cancel anytime.',
+    badge: 'Starter',
+    tagline: 'Your gateway to unlimited likes.',
     perks: [
-      'Unlimited likes',
+      'Unlimited likes while subscribed',
       'See who liked you',
       'Chat with mutual matches',
       'Advanced preference filters',
     ],
+    periods: {
+      week: { id: 'plus_weekly', price: 399, period: 'per week' },
+      month: { id: 'plus_monthly', price: 999, period: 'per month' },
+      year: { id: 'plus_yearly', price: 4999, period: 'per year' },
+    },
   },
   {
-    id: 'plus_monthly',
-    kind: 'subscription',
-    name: 'Handles+',
-    price: 999,
-    period: 'per month',
-    badge: 'Most popular',
-    tagline: 'Best balance of price and features for serious dating.',
+    id: 'pro',
+    name: 'Handles Pro',
+    badge: 'Popular',
+    tagline: 'More visibility and smarter matching.',
     perks: [
-      'Everything in weekly',
+      'Everything in Handles+',
       'Priority likes in Discover',
       'Filters that stick',
       'Faster match notifications',
+      'See likes before they expire',
     ],
+    periods: {
+      week: { id: 'pro_weekly', price: 599, period: 'per week' },
+      month: { id: 'pro_monthly', price: 1499, period: 'per month' },
+      year: { id: 'pro_yearly', price: 7999, period: 'per year' },
+    },
   },
   {
-    id: 'plus_yearly',
-    kind: 'subscription',
-    name: 'Handles+',
-    price: 4999,
-    period: 'per year',
-    badge: 'Best value',
-    tagline: 'Save more with a full year of Handles+.',
+    id: 'premium',
+    name: 'Handles Premium',
+    badge: 'Best',
+    tagline: 'Maximum control for people ready to meet.',
     perks: [
-      'Everything in monthly',
-      'Lowest price per month',
-      'Top Discover placement',
+      'Everything in Handles Pro',
+      'Top placement in Discover',
+      'Undo last pass',
+      'Incognito browsing',
       'Priority support',
     ],
+    periods: {
+      week: { id: 'premium_weekly', price: 799, period: 'per week' },
+      month: { id: 'premium_monthly', price: 1999, period: 'per month' },
+      year: { id: 'premium_yearly', price: 9999, period: 'per year' },
+    },
   },
+];
+
+const PERIOD_TABS = [
+  { id: 'week', label: 'Week' },
+  { id: 'month', label: 'Month' },
+  { id: 'year', label: 'Year' },
 ];
 
 const FALLBACK_BOOSTS = [
@@ -65,10 +91,13 @@ const FALLBACK_BOOSTS = [
     name: '2 Boosts',
     price: 299,
     period: 'one-time',
-    badge: '',
-    tagline: 'Stand out for 1 hour each — great for peak evenings.',
-    perks: ['2 profile Boosts', '1 hour of extra visibility each', 'Use anytime'],
-    boostCount: 2,
+    badge: 'Starter',
+    perks: [
+      '2 profile Boosts',
+      '1 hour of extra visibility each',
+      'Use anytime you want',
+      'Higher in Discover while live',
+    ],
   },
   {
     id: 'boost_5',
@@ -77,145 +106,110 @@ const FALLBACK_BOOSTS = [
     price: 599,
     period: 'one-time',
     badge: 'Best deal',
-    tagline: 'More Boosts at a lower price per boost.',
-    perks: ['5 profile Boosts', '1 hour of extra visibility each', 'Use anytime'],
-    boostCount: 5,
+    perks: [
+      '5 profile Boosts',
+      '1 hour of extra visibility each',
+      'Best value per Boost',
+      'Use anytime you want',
+    ],
   },
 ];
 
-const mergeCatalog = (apiPlans = []) => {
-  const byId = new Map(apiPlans.map((plan) => [plan.id, plan]));
-  const mapRow = (fallback) => {
-    const plan = byId.get(fallback.id) || {};
-    return {
-      ...fallback,
-      name: plan.name || fallback.name,
-      price: plan.price ?? fallback.price,
-      period: plan.period || fallback.period,
-      badge: plan.badge || fallback.badge || '',
-      tagline: plan.tagline || fallback.tagline || '',
-      perks:
-        Array.isArray(plan.perks) && plan.perks.length ? plan.perks : fallback.perks || [],
-      kind: plan.kind || fallback.kind,
-      boostCount: plan.boostCount ?? fallback.boostCount,
-    };
-  };
-  const hasApi = apiPlans.length > 0;
-  const subs = hasApi
-    ? apiPlans
-        .filter((p) => p.kind === 'subscription' || String(p.id).startsWith('plus_'))
-        .map((plan) => {
-          const fallback =
-            FALLBACK_SUBS.find((row) => row.id === plan.id) || FALLBACK_SUBS[1];
-          return mapRow({ ...fallback, ...plan, kind: 'subscription' });
-        })
-    : FALLBACK_SUBS;
-  const boosts = hasApi
-    ? apiPlans
-        .filter((p) => p.kind === 'boost' || String(p.id).startsWith('boost_'))
-        .map((plan) => {
-          const fallback =
-            FALLBACK_BOOSTS.find((row) => row.id === plan.id) || FALLBACK_BOOSTS[0];
-          return mapRow({ ...fallback, ...plan, kind: 'boost' });
-        })
-    : FALLBACK_BOOSTS;
-  return {
-    subscriptions: subs.length ? subs : FALLBACK_SUBS,
-    boosts: boosts.length ? boosts : FALLBACK_BOOSTS,
-  };
-};
+const FeatureRow = ({ text }) => (
+  <View style={styles.featureRow}>
+    <View style={styles.check}>
+      <AppText style={styles.checkMark}>✓</AppText>
+    </View>
+    <AppText style={styles.featureText}>{text}</AppText>
+  </View>
+);
 
-const PlanCard = ({ plan, index, active, onPress }) => {
-  const anim = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.timing(anim, {
-      toValue: 1,
-      duration: 420,
-      delay: index * 70,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, [anim, index]);
-
+const TierCard = ({ tier, billing, selected, onSelect }) => {
+  const slot = tier.periods[billing] || tier.periods.month;
   return (
-    <Animated.View
-      style={{
-        opacity: anim,
-        transform: [
-          {
-            translateY: anim.interpolate({
-              inputRange: [0, 1],
-              outputRange: [16, 0],
-            }),
-          },
-        ],
-      }}
+    <Pressable
+      onPress={onSelect}
+      style={[styles.planCard, selected && styles.planCardSelected]}
     >
-      <Pressable
-        onPress={onPress}
-        style={[styles.card, active && styles.cardActive]}
-      >
-        <View style={styles.cardTop}>
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            <View style={styles.nameRow}>
-              <AppText style={styles.planName}>{plan.name}</AppText>
-              {plan.badge ? (
-                <View style={[styles.badge, active && styles.badgeOn]}>
-                  <AppText style={[styles.badgeText, active && styles.badgeTextOn]}>
-                    {plan.badge}
-                  </AppText>
-                </View>
-              ) : null}
-            </View>
-            {plan.tagline ? (
-              <AppText color={INK_MUTED} style={styles.tagline}>
-                {plan.tagline}
-              </AppText>
-            ) : null}
+      <View style={styles.planBanner}>
+        <AppText style={styles.planBannerText}>{tier.name}</AppText>
+        {tier.badge ? (
+          <View style={styles.planBadge}>
+            <AppText style={styles.planBadgeText}>{tier.badge}</AppText>
           </View>
-          <View style={[styles.radio, active && styles.radioOn]}>
-            {active ? <View style={styles.radioDot} /> : null}
-          </View>
-        </View>
-
-        <AppText style={styles.price}>
-          ₹{plan.price}
-          <AppText style={styles.period}>  {plan.period}</AppText>
+        ) : null}
+      </View>
+      <View style={styles.planBody}>
+        <AppText color={INK_MUTED} style={styles.tierTagline}>
+          {tier.tagline}
         </AppText>
-
-        <View style={styles.perkList}>
-          {(plan.perks || []).map((perk) => (
-            <View key={perk} style={styles.perkRow}>
-              <View style={styles.perkTick}>
-                <AppText style={styles.perkTickText}>✓</AppText>
-              </View>
-              <AppText color={INK_MUTED} style={styles.perk}>
-                {perk}
-              </AppText>
-            </View>
-          ))}
-        </View>
-      </Pressable>
-    </Animated.View>
+        {(tier.perks || []).map((perk) => (
+          <FeatureRow key={perk} text={perk} />
+        ))}
+        <AppText style={styles.planPrice}>
+          ₹{slot.price}
+          <AppText style={styles.planPeriod}>
+            {' '}
+            / {slot.period.replace(/^per\s+/i, '')}
+          </AppText>
+        </AppText>
+      </View>
+    </Pressable>
   );
 };
 
+const BoostCard = ({ plan }) => (
+  <View style={styles.planCard}>
+    <View style={styles.planBanner}>
+      <AppText style={styles.planBannerText}>{plan.name}</AppText>
+      {plan.badge ? (
+        <View style={styles.planBadge}>
+          <AppText style={styles.planBadgeText}>{plan.badge}</AppText>
+        </View>
+      ) : null}
+    </View>
+    <View style={styles.planBody}>
+      {(plan.perks || []).map((perk) => (
+        <FeatureRow key={perk} text={perk} />
+      ))}
+      <AppText style={styles.planPrice}>
+        ₹{plan.price}
+        <AppText style={styles.planPeriod}>  / one-time</AppText>
+      </AppText>
+    </View>
+  </View>
+);
+
 const SubscriptionScreen = ({ navigation, route }) => {
-  const [selected, setSelected] = useState('plus_monthly');
+  const [tierIndex, setTierIndex] = useState(0);
+  const [period, setPeriod] = useState('month');
+  const [showPay, setShowPay] = useState(false);
+  const [boostIndex, setBoostIndex] = useState(0);
+  const [showBoostPay, setShowBoostPay] = useState(false);
   const [loading, setLoading] = useState(false);
   const [razorpayConfigured, setRazorpayConfigured] = useState(false);
-  const [subscriptions, setSubscriptions] = useState(FALLBACK_SUBS);
+  const [tiers, setTiers] = useState(TIERS);
   const [boosts, setBoosts] = useState(FALLBACK_BOOSTS);
   const [activePlan, setActivePlan] = useState(null);
   const [boostInfo, setBoostInfo] = useState({ active: false, credits: 0 });
   const [errorText, setErrorText] = useState('');
   const [success, setSuccess] = useState({ visible: false, title: '', message: '' });
+  const tierPager = useRef(null);
 
-  const catalog = useMemo(
-    () => [...subscriptions, ...boosts],
-    [boosts, subscriptions],
-  );
-  const selectedPlan = catalog.find((plan) => plan.id === selected) || subscriptions[0];
+  const selectedTier = tiers[tierIndex] || tiers[0];
+  const selectedSub = useMemo(() => {
+    const slot = selectedTier?.periods?.[period] || selectedTier?.periods?.month;
+    if (!slot) return null;
+    return {
+      id: slot.id,
+      kind: 'subscription',
+      name: selectedTier.name,
+      price: slot.price,
+      period: slot.period,
+    };
+  }, [period, selectedTier]);
+
+  const selectedBoost = boosts[boostIndex] || boosts[0];
 
   useEffect(() => {
     getSubscriptionMe()
@@ -225,74 +219,104 @@ const SubscriptionScreen = ({ navigation, route }) => {
         setBoostInfo({
           active: Boolean(data?.boost?.active),
           credits: Math.max(0, Number(data?.boost?.credits) || 0),
-          boostedUntil: data?.boost?.boostedUntil || null,
         });
-        const next = mergeCatalog(data?.plans || []);
-        setSubscriptions(next.subscriptions);
-        setBoosts(next.boosts);
-        const ids = [...next.subscriptions, ...next.boosts].map((p) => p.id);
-        if (!ids.includes(selected)) {
-          setSelected(next.subscriptions[1]?.id || next.subscriptions[0]?.id || 'plus_monthly');
+        const apiPlans = Array.isArray(data?.plans) ? data.plans : [];
+        if (apiPlans.length) {
+          const byId = new Map(apiPlans.map((p) => [p.id, p]));
+          setTiers(
+            TIERS.map((tier) => ({
+              ...tier,
+              periods: Object.fromEntries(
+                Object.entries(tier.periods).map(([key, slot]) => {
+                  const api = byId.get(slot.id);
+                  return [
+                    key,
+                    {
+                      ...slot,
+                      price: api?.price ?? slot.price,
+                      period: api?.period || slot.period,
+                      id: api?.id || slot.id,
+                    },
+                  ];
+                }),
+              ),
+              perks:
+                byId.get(tier.periods.month.id)?.perks?.length
+                  ? byId.get(tier.periods.month.id).perks
+                  : tier.perks,
+              tagline: byId.get(tier.periods.month.id)?.tagline || tier.tagline,
+              badge: byId.get(tier.periods.month.id)?.badge || tier.badge,
+            })),
+          );
+          const nextBoosts = apiPlans
+            .filter((p) => p.kind === 'boost' || String(p.id).startsWith('boost_'))
+            .map((plan) => {
+              const fallback =
+                FALLBACK_BOOSTS.find((row) => row.id === plan.id) || FALLBACK_BOOSTS[0];
+              return {
+                ...fallback,
+                ...plan,
+                perks:
+                  Array.isArray(plan.perks) && plan.perks.length
+                    ? plan.perks
+                    : fallback.perks,
+              };
+            });
+          if (nextBoosts.length) setBoosts(nextBoosts);
         }
       })
       .catch(() => {});
   }, []);
 
   useEffect(() => {
-    if (route.params?.paid) {
-      setSuccess({
-        visible: true,
-        title: 'Payment successful',
-        message: 'Your purchase is ready.',
-      });
-      getSubscriptionMe()
-        .then((data) => {
-          setActivePlan(data?.subscription || null);
-          setBoostInfo({
-            active: Boolean(data?.boost?.active),
-            credits: Math.max(0, Number(data?.boost?.credits) || 0),
-            boostedUntil: data?.boost?.boostedUntil || null,
-          });
-        })
-        .catch(() => {});
-      navigation.setParams?.({ paid: undefined });
-    }
+    if (!route.params?.paid) return;
+    setSuccess({
+      visible: true,
+      title: 'Payment successful',
+      message: 'Your purchase is ready.',
+    });
+    getSubscriptionMe()
+      .then((data) => {
+        setActivePlan(data?.subscription || null);
+        setBoostInfo({
+          active: Boolean(data?.boost?.active),
+          credits: Math.max(0, Number(data?.boost?.credits) || 0),
+        });
+      })
+      .catch(() => {});
+    navigation.setParams?.({ paid: undefined });
   }, [navigation, route.params?.paid]);
 
-  const pay = async () => {
-    if (!selectedPlan) return;
+  const buy = async (plan) => {
+    if (!plan) return;
     setLoading(true);
     setErrorText('');
-    const isBoost = selectedPlan.kind === 'boost';
+    const isBoost = plan.kind === 'boost';
     try {
       if (razorpayConfigured) {
-        const order = await createRazorpayOrder(selectedPlan.id);
-        navigation.navigate('RazorpayCheckout', {
-          order,
-          planId: selectedPlan.id,
-        });
+        const order = await createRazorpayOrder(plan.id);
+        navigation.navigate('RazorpayCheckout', { order, planId: plan.id });
         return;
       }
-      await purchasePlan(selectedPlan.id);
+      await purchasePlan(plan.id);
       setSuccess({
         visible: true,
         title: isBoost ? 'Boost pack added' : 'Plan activated',
         message: isBoost
-          ? `${selectedPlan.name} is ready to use from Likes.`
-          : `${selectedPlan.name} is ready. Enjoy unlimited likes.`,
+          ? `${plan.name} is ready to use from Likes.`
+          : `${plan.name} is ready. Enjoy unlimited likes.`,
       });
       const data = await getSubscriptionMe().catch(() => null);
       setActivePlan(data?.subscription || null);
       setBoostInfo({
         active: Boolean(data?.boost?.active),
         credits: Math.max(0, Number(data?.boost?.credits) || 0),
-        boostedUntil: data?.boost?.boostedUntil || null,
       });
     } catch (error) {
       const code = error?.response?.data?.data?.code;
       if (code === 'RAZORPAY_NOT_CONFIGURED') {
         try {
-          await purchasePlan(selectedPlan.id);
+          await purchasePlan(plan.id);
           setSuccess({
             visible: true,
             title: isBoost ? 'Boost pack added' : 'Plan activated',
@@ -303,7 +327,6 @@ const SubscriptionScreen = ({ navigation, route }) => {
           setBoostInfo({
             active: Boolean(data?.boost?.active),
             credits: Math.max(0, Number(data?.boost?.credits) || 0),
-            boostedUntil: data?.boost?.boostedUntil || null,
           });
           return;
         } catch (inner) {
@@ -317,22 +340,19 @@ const SubscriptionScreen = ({ navigation, route }) => {
     }
   };
 
-  const ctaLabel = () => {
-    if (loading) return 'Please wait…';
-    const name = selectedPlan?.name || 'Plan';
-    if (razorpayConfigured) return `Pay with Razorpay · ${name}`;
-    return `Continue with ${name}`;
+  const onTierScrollEnd = (e) => {
+    const next = Math.round(e.nativeEvent.contentOffset.x / (CARD_W + CARD_GAP));
+    const clamped = Math.max(0, Math.min(tiers.length - 1, next));
+    setTierIndex(clamped);
+    setShowPay(true);
   };
 
   return (
     <InkScaffold title="Plans" onBack={() => navigation.goBack()}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <AppText variant="hero" color={INK} style={styles.headline}>
-          Handles+ &{'\n'}Boosts
-        </AppText>
+        <AppText style={styles.headline}>Your gateway to{'\n'}Handles privileges</AppText>
         <AppText color={INK_MUTED} style={styles.copy}>
-          Pick a Handles+ plan for unlimited likes, or grab Boost packs to stand out in
-          Discover — same idea as Hinge Preferred and Boosts.
+          Swipe Handles+, Pro, or Premium — then pick Week, Month, or Year and pay.
         </AppText>
 
         {activePlan?.eligible ? (
@@ -347,48 +367,167 @@ const SubscriptionScreen = ({ navigation, route }) => {
           </View>
         ) : null}
 
+        <AppText style={styles.sectionTitle}>Membership</AppText>
+        <View style={styles.tabs}>
+          {PERIOD_TABS.map((tab) => {
+            const on = period === tab.id;
+            return (
+              <Pressable
+                key={tab.id}
+                onPress={() => {
+                  setPeriod(tab.id);
+                  setShowPay(true);
+                }}
+                style={[styles.tab, on && styles.tabOn]}
+              >
+                <AppText style={[styles.tabText, on && styles.tabTextOn]}>{tab.label}</AppText>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <ScrollView
+          ref={tierPager}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          decelerationRate="fast"
+          snapToInterval={CARD_W + CARD_GAP}
+          snapToAlignment="start"
+          disableIntervalMomentum
+          contentContainerStyle={styles.tierPager}
+          onMomentumScrollEnd={onTierScrollEnd}
+          onScrollEndDrag={onTierScrollEnd}
+        >
+          {tiers.map((tier, index) => (
+            <View key={tier.id} style={{ width: CARD_W, marginRight: CARD_GAP }}>
+              <TierCard
+                tier={tier}
+                billing={period}
+                selected={index === tierIndex}
+                onSelect={() => {
+                  setTierIndex(index);
+                  setShowPay(true);
+                  tierPager.current?.scrollTo({
+                    x: index * (CARD_W + CARD_GAP),
+                    animated: true,
+                  });
+                }}
+              />
+            </View>
+          ))}
+        </ScrollView>
+
+        <View style={styles.dots}>
+          {tiers.map((tier, i) => (
+            <View
+              key={tier.id}
+              style={[styles.dot, i === tierIndex && styles.dotActive]}
+            />
+          ))}
+        </View>
+
+        {showPay && selectedSub ? (
+          <Pressable
+            style={({ pressed }) => [styles.cta, { opacity: pressed || loading ? 0.85 : 1 }]}
+            onPress={() => buy(selectedSub)}
+            disabled={loading}
+          >
+            <AppText variant="button" color={CANVAS} align="center">
+              {loading
+                ? 'Please wait…'
+                : `Continue and pay · ₹${selectedSub.price}`}
+            </AppText>
+          </Pressable>
+        ) : (
+          <Pressable style={styles.ctaOutline} onPress={() => setShowPay(true)}>
+            <AppText style={styles.ctaOutlineText} align="center">
+              Select your plan
+            </AppText>
+          </Pressable>
+        )}
+        <AppText align="center" color={INK_MUTED} style={styles.cancelNote}>
+          Cancel anytime
+        </AppText>
+
+        <View style={styles.divider} />
+
+        <AppText style={styles.sectionTitle}>Boosts</AppText>
+        <AppText color={INK_MUTED} style={styles.sectionCopy}>
+          Swipe packs, then pay when you’re ready.
+        </AppText>
+
         {boostInfo.credits > 0 || boostInfo.active ? (
           <View style={styles.boostBanner}>
             <AppText style={styles.boostTitle}>
               {boostInfo.credits} Boost{boostInfo.credits === 1 ? '' : 's'} ready
               {boostInfo.active ? ' · live now' : ''}
             </AppText>
-            <AppText color={INK_MUTED} style={styles.activeCopy}>
-              Use a Boost from Likes when you want more visibility.
-            </AppText>
           </View>
         ) : null}
 
-        <AppText variant="label" color={INK_MUTED} style={styles.sectionLabel}>
-          Handles+ · weekly · monthly · yearly
-        </AppText>
-        {subscriptions.map((plan, index) => (
-          <PlanCard
-            key={plan.id}
-            plan={plan}
-            index={index}
-            active={selected === plan.id}
-            onPress={() => setSelected(plan.id)}
-          />
-        ))}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          decelerationRate="fast"
+          snapToInterval={CARD_W + CARD_GAP}
+          snapToAlignment="start"
+          disableIntervalMomentum
+          contentContainerStyle={styles.tierPager}
+          onMomentumScrollEnd={(e) => {
+            const next = Math.round(
+              e.nativeEvent.contentOffset.x / (CARD_W + CARD_GAP),
+            );
+            setBoostIndex(Math.max(0, Math.min(boosts.length - 1, next)));
+            setShowBoostPay(true);
+          }}
+        >
+          {boosts.map((plan, index) => (
+            <Pressable
+              key={plan.id}
+              style={{ width: CARD_W, marginRight: CARD_GAP }}
+              onPress={() => {
+                setBoostIndex(index);
+                setShowBoostPay(true);
+              }}
+            >
+              <BoostCard plan={plan} />
+            </Pressable>
+          ))}
+        </ScrollView>
 
-        <View style={styles.divider} />
+        {boosts.length > 1 ? (
+          <View style={styles.dots}>
+            {boosts.map((plan, i) => (
+              <View
+                key={plan.id}
+                style={[styles.dot, i === boostIndex && styles.dotActive]}
+              />
+            ))}
+          </View>
+        ) : null}
 
-        <AppText variant="label" color={INK_MUTED} style={styles.sectionLabel}>
-          Boost packs
-        </AppText>
-        <AppText color={INK_MUTED} style={styles.sectionCopy}>
-          One-time packs. Each Boost elevates your profile for 1 hour.
-        </AppText>
-        {boosts.map((plan, index) => (
-          <PlanCard
-            key={plan.id}
-            plan={plan}
-            index={index + subscriptions.length}
-            active={selected === plan.id}
-            onPress={() => setSelected(plan.id)}
-          />
-        ))}
+        {showBoostPay && selectedBoost ? (
+          <Pressable
+            style={({ pressed }) => [
+              styles.cta,
+              { opacity: pressed || loading ? 0.85 : 1 },
+            ]}
+            onPress={() => buy({ ...selectedBoost, kind: 'boost' })}
+            disabled={loading}
+          >
+            <AppText variant="button" color={CANVAS} align="center">
+              {loading
+                ? 'Please wait…'
+                : `Continue and pay · ₹${selectedBoost.price}`}
+            </AppText>
+          </Pressable>
+        ) : (
+          <Pressable style={styles.ctaOutline} onPress={() => setShowBoostPay(true)}>
+            <AppText style={styles.ctaOutlineText} align="center">
+              Select Boost pack
+            </AppText>
+          </Pressable>
+        )}
 
         {errorText ? (
           <AppText align="center" style={styles.errorInline}>
@@ -396,15 +535,6 @@ const SubscriptionScreen = ({ navigation, route }) => {
           </AppText>
         ) : null}
 
-        <Pressable
-          style={({ pressed }) => [styles.cta, { opacity: pressed || loading ? 0.85 : 1 }]}
-          onPress={pay}
-          disabled={loading}
-        >
-          <AppText variant="button" color={CANVAS} align="center">
-            {ctaLabel()}
-          </AppText>
-        </Pressable>
         <Pressable onPress={() => navigation.goBack()} style={styles.restore}>
           <AppText align="center" color={INK_MUTED}>
             Not now
@@ -423,15 +553,164 @@ const SubscriptionScreen = ({ navigation, route }) => {
 };
 
 const styles = StyleSheet.create({
-  content: { paddingBottom: 36 },
-  headline: { letterSpacing: -1, marginTop: 8, marginBottom: 12 },
-  copy: { lineHeight: 22, marginBottom: 22, maxWidth: 360 },
-  sectionLabel: { marginBottom: 12, letterSpacing: 0.4 },
+  content: { paddingBottom: 40 },
+  headline: {
+    marginTop: 6,
+    marginBottom: 10,
+    fontSize: 30,
+    lineHeight: 36,
+    letterSpacing: -0.6,
+    color: INK,
+    fontFamily: BrandFont.uiBold,
+    fontWeight: '600',
+  },
+  copy: { lineHeight: 22, marginBottom: 20, maxWidth: 360 },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: INK,
+    marginBottom: 12,
+    fontFamily: BrandFont.ui,
+  },
   sectionCopy: { marginTop: -4, marginBottom: 14, lineHeight: 20, fontSize: 13 },
+  tabs: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(30,33,45,0.05)',
+    borderRadius: 999,
+    padding: 4,
+    marginBottom: 16,
+    gap: 4,
+  },
+  tab: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabOn: { backgroundColor: ACCENT },
+  tabText: {
+    color: INK_MUTED,
+    fontSize: 14,
+    fontWeight: '600',
+    fontFamily: BrandFont.ui,
+  },
+  tabTextOn: { color: '#FFFFFF' },
+  tierPager: { paddingRight: 8 },
+  planCard: {
+    borderRadius: 22,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: 'rgba(0,171,187,0.28)',
+    backgroundColor: CANVAS,
+    marginBottom: 8,
+  },
+  planCardSelected: {
+    borderColor: ACCENT,
+    borderWidth: 2,
+  },
+  planBanner: {
+    backgroundColor: ACCENT,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  planBannerText: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '700',
+    fontFamily: BrandFont.uiBold,
+    flexShrink: 1,
+  },
+  planBadge: {
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  planBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+    fontFamily: BrandFont.ui,
+  },
+  planBody: { padding: 16, gap: 10 },
+  tierTagline: { fontSize: 13, lineHeight: 18, marginBottom: 2 },
+  featureRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  check: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: 'rgba(0,171,187,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  checkMark: { color: ACCENT, fontSize: 12, fontWeight: '700' },
+  featureText: {
+    flex: 1,
+    color: INK,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: BrandFont.uiRegular,
+  },
+  planPrice: {
+    marginTop: 6,
+    color: INK,
+    fontSize: 22,
+    fontWeight: '700',
+    fontFamily: BrandFont.uiBold,
+  },
+  planPeriod: {
+    color: INK_MUTED,
+    fontSize: 13,
+    fontWeight: '500',
+    fontFamily: BrandFont.uiRegular,
+  },
+  dots: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 6,
+    marginBottom: 16,
+    marginTop: 6,
+  },
+  dot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: 'rgba(30,33,45,0.18)',
+  },
+  dotActive: { width: 18, backgroundColor: ACCENT },
+  cta: {
+    minHeight: 56,
+    borderRadius: 999,
+    backgroundColor: ACCENT,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ctaOutline: {
+    minHeight: 56,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: ACCENT,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: CANVAS,
+  },
+  ctaOutlineText: {
+    color: ACCENT,
+    fontWeight: '700',
+    fontSize: 16,
+    fontFamily: BrandFont.ui,
+  },
+  cancelNote: { marginTop: 12, fontSize: 13 },
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: INK_LINE,
-    marginVertical: 22,
+    marginVertical: 26,
   },
   activeBanner: {
     marginBottom: 16,
@@ -441,101 +720,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(0,171,187,0.25)',
   },
+  activeTitle: { color: ACCENT, fontWeight: '700', fontSize: 14 },
+  activeCopy: { marginTop: 4, fontSize: 13 },
   boostBanner: {
-    marginBottom: 16,
-    padding: 14,
-    borderRadius: 16,
+    marginBottom: 14,
+    padding: 12,
+    borderRadius: 14,
     backgroundColor: 'rgba(30,33,45,0.05)',
     borderWidth: 1,
     borderColor: INK_LINE,
   },
-  activeTitle: { color: ACCENT, fontWeight: '700', fontSize: 14 },
   boostTitle: { color: INK, fontWeight: '700', fontSize: 14 },
-  activeCopy: { marginTop: 4, fontSize: 13 },
-  card: {
-    marginBottom: 14,
-    padding: 18,
-    borderRadius: 22,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: 'rgba(30,33,45,0.1)',
-    shadowColor: '#1E212D',
-    shadowOpacity: 0.06,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
-  },
-  cardActive: {
-    borderColor: ACCENT,
-    backgroundColor: 'rgba(0,171,187,0.06)',
-    shadowColor: ACCENT,
-    shadowOpacity: 0.16,
-  },
-  cardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 10,
-  },
-  nameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  planName: { color: INK, fontSize: 18, fontWeight: '700' },
-  badge: {
-    backgroundColor: 'rgba(30,33,45,0.08)',
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  badgeOn: { backgroundColor: ACCENT },
-  badgeText: { color: INK, fontSize: 10, fontWeight: '700' },
-  badgeTextOn: { color: '#FFFFFF' },
-  tagline: { marginTop: 6, lineHeight: 18, fontSize: 13 },
-  radio: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: 'rgba(30,33,45,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
-  radioOn: { borderColor: ACCENT },
-  radioDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: ACCENT,
-  },
-  price: {
-    color: INK,
-    fontSize: 28,
-    fontWeight: '700',
-    letterSpacing: -0.6,
-    marginBottom: 12,
-  },
-  period: { color: INK_MUTED, fontSize: 13, fontWeight: '500' },
-  perkList: { gap: 8 },
-  perkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  perkTick: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: 'rgba(0,171,187,0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
-  perkTickText: { color: ACCENT, fontSize: 11, fontWeight: '700' },
-  perk: { flex: 1, lineHeight: 20, fontSize: 13 },
-  errorInline: { color: '#E4574C', marginTop: 8, marginBottom: 4, fontSize: 13 },
-  cta: {
-    marginTop: 20,
-    minHeight: 56,
-    borderRadius: 999,
-    backgroundColor: INK,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  errorInline: { color: '#E4574C', marginTop: 12, fontSize: 13 },
   restore: { marginTop: 18, paddingVertical: 8 },
 });
 
