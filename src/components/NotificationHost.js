@@ -8,31 +8,48 @@ import {
 } from '@react-native-firebase/messaging';
 import { connectSocket, getSocket } from '../services/socketService';
 import { getAccessToken } from '../services/apiClient';
-import { displaySystemPush, ensurePushChannel } from '../services/systemPush';
+import {
+  displaySystemPush,
+  ensurePushChannel,
+  registerNotifeeForeground,
+} from '../services/systemPush';
 import { openFromPushData } from '../navigation/navigationRef';
 
 /**
- * Foreground: no in-app push toast (form screens use compact AppToast).
- * Background / killed: system FCM / Notifee only.
+ * Quiet operational types — avoid noisy toasts while onboarding.
+ * Social events (likes/matches/messages) still show as Notifee heads-up.
  */
 const QUIET_TYPES = new Set([
-  'face_verified',
-  'free_likes',
   'welcome',
   'email_verified',
-  'subscription',
-  'subscription_active',
-  'plan',
-  'platinum',
-  'premium',
-  'payment',
-  'purchase',
+  'engagement_tip',
+  'free_likes',
+]);
+
+const SOCIAL_TYPES = new Set([
+  'liked_you',
+  'new_like',
+  'new_match',
+  'match',
+  'chat_message',
+  'new_recommendation',
+  'face_verified',
+  'plan_active',
+  'payment_success',
+  'subscription_renewed',
+  'subscription_expired',
+  'subscription_cancelled',
+  'subscription_tomorrow',
+  'subscription_5_days',
+  'trial_ending',
+  'trial_tomorrow',
+  'trial_5_days',
 ]);
 
 const NotificationHost = () => {
   const recentKeys = useRef(new Set());
 
-  const present = useCallback((payload) => {
+  const present = useCallback(async (payload) => {
     const type = String(payload?.type || payload?.data?.type || '').toLowerCase();
     if (QUIET_TYPES.has(type)) return;
 
@@ -46,15 +63,24 @@ const NotificationHost = () => {
       setTimeout(() => recentKeys.current.delete(key), 12000);
     }
 
-    // Active app: skip toast overlays — user asked to remove them.
-    if (AppState.currentState === 'active') return;
+    const foreground = AppState.currentState === 'active';
+    // Foreground: only show rich system notification for social / billing events.
+    if (foreground && !SOCIAL_TYPES.has(type)) return;
 
-    displaySystemPush(payload).catch(() => {});
+    await displaySystemPush({
+      title: payload?.title,
+      body: payload?.body,
+      type,
+      notificationId: payload?.notificationId || payload?.data?.notificationId,
+      data: payload?.data || {},
+      imageUrl: payload?.imageUrl || payload?.data?.imageUrl,
+    }).catch(() => {});
   }, []);
 
   useEffect(() => {
     let unsubMessage = () => {};
     let unsubOpened = () => {};
+    let unsubNotifee = () => {};
     let socketHandler = null;
     let socket = null;
 
@@ -66,12 +92,12 @@ const NotificationHost = () => {
         socket.off('notification:new', socketHandler);
       }
       socketHandler = (payload) => {
-        if (AppState.currentState !== 'active') return;
         present({
           title: payload?.title,
           body: payload?.body,
           type: payload?.type || payload?.data?.type,
           notificationId: payload?.id || payload?.data?.notificationId,
+          imageUrl: payload?.imageUrl || payload?.data?.imageUrl,
           data: payload?.data || {},
         });
       };
@@ -81,6 +107,7 @@ const NotificationHost = () => {
     (async () => {
       try {
         await ensurePushChannel();
+        unsubNotifee = registerNotifeeForeground();
         const messaging = getMessaging();
         unsubMessage = onMessage(messaging, async (remoteMessage) => {
           present({
@@ -88,6 +115,9 @@ const NotificationHost = () => {
             body: remoteMessage?.notification?.body || remoteMessage?.data?.body,
             type: remoteMessage?.data?.type,
             notificationId: remoteMessage?.data?.notificationId,
+            imageUrl:
+              remoteMessage?.data?.imageUrl ||
+              remoteMessage?.notification?.android?.imageUrl,
             data: remoteMessage?.data || {},
           });
         });
@@ -109,6 +139,7 @@ const NotificationHost = () => {
     return () => {
       unsubMessage();
       unsubOpened();
+      if (typeof unsubNotifee === 'function') unsubNotifee();
       appStateSub.remove();
       if (socket && socketHandler) {
         socket.off('notification:new', socketHandler);

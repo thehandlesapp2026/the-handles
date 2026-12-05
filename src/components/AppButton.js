@@ -1,6 +1,7 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { useTheme } from '../theme';
+import AppLoader from './AppLoader';
 import AppText from './AppText';
 
 const AppButton = ({
@@ -38,6 +39,9 @@ const AppButton = ({
   };
 
   const palette = stylesByVariant[variant] || stylesByVariant.primary;
+  const invertedLoader =
+    palette.textColor === theme.colors.textOnPrimary ||
+    palette.textColor === theme.colors.navIcon;
 
   return (
     <Pressable
@@ -58,7 +62,11 @@ const AppButton = ({
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={palette.textColor} />
+        <AppLoader
+          size="small"
+          variant={invertedLoader ? 'inverted' : 'light'}
+          style={{ padding: 0 }}
+        />
       ) : (
         <AppText variant="button" color={palette.textColor} align="center">
           {title}

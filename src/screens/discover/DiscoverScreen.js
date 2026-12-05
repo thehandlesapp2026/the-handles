@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Easing,
   Image,
@@ -14,6 +13,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Stop, Rect, Path, SvgXml } from 'react-native-svg';
+import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
 import SuccessMoment from '../../components/SuccessMoment';
 import FloatingHearts from '../../components/FloatingHearts';
@@ -497,6 +497,13 @@ const DiscoverScreen = ({ navigation, route }) => {
         </View>
         <View style={styles.headerRight}>
           <Pressable
+            style={styles.advancedBtn}
+            onPress={() => navigation.navigate('AdvancedMatches')}
+            accessibilityLabel="Open advanced matches"
+          >
+            <AppText style={styles.advancedBtnText}>Advanced</AppText>
+          </Pressable>
+          <Pressable
             style={styles.filterBtn}
             onPress={() =>
               navigation.navigate('Filters', {
@@ -525,7 +532,7 @@ const DiscoverScreen = ({ navigation, route }) => {
       >
       {loading ? (
         <View style={styles.centerState}>
-          <ActivityIndicator color={ACCENT} size="large" />
+          <AppLoader size="large" />
           <AppText style={styles.stateCopy}>Loading people for your filters…</AppText>
         </View>
       ) : !profile ? (
@@ -756,11 +763,24 @@ const styles = StyleSheet.create({
   },
   headerRight: {
     zIndex: 2,
-    width: 96,
+    minWidth: 96,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    gap: 8,
+    gap: 6,
+  },
+  advancedBtn: {
+    paddingHorizontal: 8,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  advancedBtnText: {
+    color: ACCENT,
+    fontSize: 12,
+    fontWeight: '700',
+    fontFamily: BrandFont.ui,
   },
   undoOnCard: {
     position: 'absolute',

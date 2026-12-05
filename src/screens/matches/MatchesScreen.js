@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
   Pressable,
   RefreshControl,
@@ -10,6 +9,7 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import InkScaffold from '../../components/layout/InkScaffold';
+import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
 import { EmptyStateCard } from '../../components/EmptyStateArt';
 import { listConversations } from '../../services/chatService';
@@ -63,7 +63,7 @@ const MatchesScreen = ({ navigation }) => {
         </AppText>
 
         {loading ? (
-          <ActivityIndicator color={ACCENT} style={{ marginTop: 24 }} />
+          <AppLoader size="medium" style={{ marginTop: 24 }} />
         ) : conversations.length === 0 ? (
           <EmptyStateCard
             plain

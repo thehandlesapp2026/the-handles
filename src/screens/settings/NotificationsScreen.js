@@ -8,9 +8,15 @@ import { INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 
 const openRoute = (navigation, item) => {
   const route = item?.data?.route;
+  const conversationId = item?.data?.conversationId;
   if (route === 'Subscription') navigation.navigate('Subscription');
   else if (route === 'FaceVerify') navigation.navigate('FaceVerify');
-  else if (route === 'Matches' || route === 'Chat') {
+  else if ((route === 'Matches' || route === 'Chat') && conversationId) {
+    navigation.getParent()?.navigate('Matches', {
+      screen: 'Chat',
+      params: { conversationId, threadId: conversationId },
+    });
+  } else if (route === 'Matches' || route === 'Chat') {
     navigation.getParent()?.navigate('Matches');
   } else if (route === 'Discover' || route === 'Likes') {
     navigation.getParent()?.navigate(route === 'Likes' ? 'Likes' : 'Discover');

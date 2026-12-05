@@ -4,6 +4,7 @@ import notifee, {
   AndroidVisibility,
   EventType,
 } from '@notifee/react-native';
+import { openFromPushData } from '../navigation/navigationRef';
 
 export const CHANNEL_ID = 'handles_branded';
 const ACCENT = '#00ABBB';
@@ -24,9 +25,62 @@ export const ensurePushChannel = async () => {
   return CHANNEL_ID;
 };
 
+const parseActions = (data = {}) => {
+  const raw = data.actions;
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  try {
+    const parsed = JSON.parse(String(raw));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const androidActionsFor = (type, actions) => {
+  const fromPayload = (actions || [])
+    .slice(0, 3)
+    .map((action) => ({
+      title: action.label || action.title || 'Open',
+      pressAction: { id: String(action.id || 'default') },
+    }))
+    .filter((a) => a.title);
+
+  if (fromPayload.length) return fromPayload;
+
+  const t = String(type || '').toLowerCase();
+  if (t === 'liked_you' || t === 'new_like') {
+    return [
+      { title: 'View Likes', pressAction: { id: 'VIEW_LIKES' } },
+      { title: 'Membership', pressAction: { id: 'OPEN_SUBSCRIPTION' } },
+    ];
+  }
+  if (t === 'new_match' || t === 'match') {
+    return [
+      { title: 'Send Message', pressAction: { id: 'SEND_MESSAGE' } },
+      { title: 'View Match', pressAction: { id: 'VIEW_MATCH' } },
+    ];
+  }
+  if (t === 'chat_message') {
+    return [
+      { title: 'Open Chat', pressAction: { id: 'OPEN_CHAT' } },
+      { title: 'Reply', pressAction: { id: 'REPLY' } },
+    ];
+  }
+  if (t === 'new_recommendation') {
+    return [{ title: 'Discover', pressAction: { id: 'DISCOVER_PROFILE' } }];
+  }
+  if (t === 'face_verified') {
+    return [{ title: 'View Profile', pressAction: { id: 'VIEW_PROFILE' } }];
+  }
+  if (t === 'plan_active' || t === 'payment_success' || t === 'subscription_renewed') {
+    return [{ title: 'Explore Premium', pressAction: { id: 'EXPLORE_PREMIUM' } }];
+  }
+  return [];
+};
+
 /**
- * OS shade notification for background / killed states.
- * Foreground uses InAppPushBanner instead (Handles theme).
+ * OS shade notification — rich image + action buttons when available.
  */
 export const displaySystemPush = async ({
   title,
@@ -34,17 +88,48 @@ export const displaySystemPush = async ({
   type = 'general',
   notificationId,
   data = {},
+  imageUrl,
 } = {}) => {
   if (!title && !body) return null;
   await ensurePushChannel();
 
   const id = String(notificationId || `${type}-${Date.now()}`);
+  const media =
+    String(imageUrl || data.imageUrl || data.fallbackImageUrl || '').trim() || '';
+  const actions = parseActions(data);
   const payload = {
     ...data,
     type: String(type || data.type || 'general'),
     notificationId: id,
+    imageUrl: media,
   };
   const text = body || '';
+  const androidActionButtons = androidActionsFor(payload.type, actions);
+
+  const android = {
+    channelId: CHANNEL_ID,
+    smallIcon: 'ic_stat_handles',
+    largeIcon: media || 'ic_notification_large',
+    color: ACCENT,
+    pressAction: { id: 'default' },
+    importance: AndroidImportance.HIGH,
+    visibility: AndroidVisibility.PUBLIC,
+    showTimestamp: true,
+    actions: androidActionButtons,
+  };
+
+  if (media && /^https?:\/\//i.test(media)) {
+    android.style = {
+      type: AndroidStyle.BIGPICTURE,
+      picture: media,
+      largeIcon: media,
+    };
+  } else if (text) {
+    android.style = {
+      type: AndroidStyle.BIGTEXT,
+      text,
+    };
+  }
 
   return notifee.displayNotification({
     id,
@@ -52,24 +137,12 @@ export const displaySystemPush = async ({
     body: text,
     subtitle: 'Handles',
     data: Object.fromEntries(
-      Object.entries(payload).map(([k, v]) => [k, v == null ? '' : String(v)]),
+      Object.entries(payload).map(([k, v]) => [
+        k,
+        v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v),
+      ]),
     ),
-    android: {
-      channelId: CHANNEL_ID,
-      smallIcon: 'ic_stat_handles',
-      largeIcon: 'ic_notification_large',
-      color: ACCENT,
-      pressAction: { id: 'default' },
-      importance: AndroidImportance.HIGH,
-      visibility: AndroidVisibility.PUBLIC,
-      showTimestamp: true,
-      style: text
-        ? {
-            type: AndroidStyle.BIGTEXT,
-            text,
-          }
-        : undefined,
-    },
+    android,
   });
 };
 
@@ -78,20 +151,34 @@ export const displayFromRemoteMessage = async (remoteMessage) => {
     remoteMessage?.notification?.title || remoteMessage?.data?.title || 'Handles';
   const body =
     remoteMessage?.notification?.body || remoteMessage?.data?.body || '';
+  const imageUrl =
+    remoteMessage?.notification?.android?.imageUrl ||
+    remoteMessage?.data?.imageUrl ||
+    remoteMessage?.data?.fallbackImageUrl ||
+    '';
   return displaySystemPush({
     title,
     body,
     type: remoteMessage?.data?.type,
     notificationId: remoteMessage?.data?.notificationId,
     data: remoteMessage?.data || {},
+    imageUrl,
   });
+};
+
+const handleNotifeeEvent = async ({ type, detail }) => {
+  if (type !== EventType.PRESS && type !== EventType.ACTION_PRESS) return;
+  const data = detail?.notification?.data || {};
+  const actionId =
+    type === EventType.ACTION_PRESS ? detail?.pressAction?.id : 'default';
+  openFromPushData({ ...data, actionId });
 };
 
 /** Background / quit-state tap handlers (register once from index.js). */
 export const registerNotifeeBackground = () => {
-  notifee.onBackgroundEvent(async ({ type }) => {
-    if (type === EventType.PRESS || type === EventType.ACTION_PRESS) {
-      // Navigation is handled when the app resumes.
-    }
-  });
+  notifee.onBackgroundEvent(handleNotifeeEvent);
 };
+
+/** Foreground tap / action handlers. */
+export const registerNotifeeForeground = () =>
+  notifee.onForegroundEvent(handleNotifeeEvent);

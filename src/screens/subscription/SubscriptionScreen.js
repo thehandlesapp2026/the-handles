@@ -1,272 +1,505 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Dimensions,
+  Animated,
+  LayoutAnimation,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  UIManager,
   View,
 } from 'react-native';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
 import SuccessMoment from '../../components/SuccessMoment';
-import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
+import {
+  IconBolt,
+  IconEye,
+  IconEyeOff,
+  IconHeart,
+  IconPremiumPlus,
+  IconRose,
+  IconSearch,
+  IconStar,
+  IconVerified,
+} from '../../components/icons/SvgIcon';
+import {
+  ACCENT,
+  CANVAS,
+  CANVAS_SOFT,
+  INK,
+  INK_FAINT,
+  INK_LINE,
+  INK_MUTED,
+} from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
 import {
   createRazorpayOrder,
   getSubscriptionMe,
+  getSubscriptionPackages,
   purchasePlan,
 } from '../../services/accountService';
 
-const { width: SCREEN_W } = Dimensions.get('window');
-const PAGE_PAD = 16;
-const CARD_GAP = 14;
-const CARD_W = Math.min(SCREEN_W - PAGE_PAD * 2 - 24, 320);
+if (
+  Platform.OS === 'android' &&
+  UIManager.setLayoutAnimationEnabledExperimental
+) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
-const TIERS = [
-  {
-    id: 'plus',
-    name: 'Handles+',
-    badge: 'Starter',
-    tagline: 'Your gateway to unlimited likes.',
-    perks: [
-      'Unlimited likes while subscribed',
-      'See who liked you',
-      'Chat with mutual matches',
-      'Advanced preference filters',
-    ],
-    periods: {
-      week: { id: 'plus_weekly', price: 399, period: 'per week' },
-      month: { id: 'plus_monthly', price: 999, period: 'per month' },
-      year: { id: 'plus_yearly', price: 4999, period: 'per year' },
-    },
-  },
-  {
-    id: 'pro',
-    name: 'Handles Pro',
-    badge: 'Popular',
-    tagline: 'More visibility and smarter matching.',
-    perks: [
-      'Everything in Handles+',
-      'Priority likes in Discover',
-      'Filters that stick',
-      'Faster match notifications',
-      'See likes before they expire',
-    ],
-    periods: {
-      week: { id: 'pro_weekly', price: 599, period: 'per week' },
-      month: { id: 'pro_monthly', price: 1499, period: 'per month' },
-      year: { id: 'pro_yearly', price: 7999, period: 'per year' },
-    },
-  },
-  {
-    id: 'premium',
-    name: 'Handles Premium',
-    badge: 'Best',
-    tagline: 'Maximum control for people ready to meet.',
-    perks: [
-      'Everything in Handles Pro',
-      'Top placement in Discover',
-      'Undo last pass',
-      'Incognito browsing',
-      'Priority support',
-    ],
-    periods: {
-      week: { id: 'premium_weekly', price: 799, period: 'per week' },
-      month: { id: 'premium_monthly', price: 1999, period: 'per month' },
-      year: { id: 'premium_yearly', price: 9999, period: 'per year' },
-    },
-  },
+const IVORY = '#FBF8F3';
+const CHARCOAL = '#1A1C1E';
+const PLUS_ACCENT = '#5B6B73';
+const PREMIUM_ACCENT = ACCENT;
+const ULTRA_ACCENT = '#2C3A3D';
+
+const PERIOD_META = [
+  { id: 'week', label: 'Weekly', short: 'week', days: 7 },
+  { id: 'month', label: 'Monthly', short: 'month', days: 30 },
+  { id: 'year', label: 'Yearly', short: 'year', days: 365 },
 ];
 
-const PERIOD_TABS = [
-  { id: 'week', label: 'Week' },
-  { id: 'month', label: 'Month' },
-  { id: 'year', label: 'Year' },
+const FEATURE_ICONS = [
+  IconHeart,
+  IconEye,
+  IconVerified,
+  IconSearch,
+  IconStar,
+  IconBolt,
+  IconPremiumPlus,
+  IconRose,
+  IconEyeOff,
 ];
 
-const FALLBACK_BOOSTS = [
-  {
-    id: 'boost_2',
+const weightTheme = (weight, accentColor, lightOnDark) => {
+  if (weight === 'exclusive' || lightOnDark) {
+    return {
+      accent: accentColor || ULTRA_ACCENT,
+      surface: '#1E212D',
+      selectedSurface: '#15171F',
+      lightOnDark: true,
+    };
+  }
+  if (weight === 'aspirational') {
+    return {
+      accent: accentColor || PREMIUM_ACCENT,
+      surface: '#E8F7F8',
+      selectedSurface: '#DDF3F5',
+      lightOnDark: false,
+      highlight: 'Most chosen',
+    };
+  }
+  return {
+    accent: accentColor || PLUS_ACCENT,
+    surface: '#F4F6F7',
+    selectedSurface: '#EEF1F2',
+    lightOnDark: false,
+  };
+};
+
+const mapPackageToTier = (pkg) => {
+  const theme = weightTheme(pkg.weight, pkg.accentColor, pkg.lightOnDark);
+  const periods = {};
+  (pkg.durations || []).forEach((duration) => {
+    const key = duration.id || duration.duration;
+    if (!['week', 'month', 'year'].includes(key)) return;
+    periods[key] = {
+      id: duration.planId,
+      price: duration.price,
+      period: duration.period,
+      discountPercent: duration.discountPercent || 0,
+    };
+  });
+  return {
+    id: pkg.slug || pkg.id,
+    packageId: pkg.id,
+    name: pkg.name,
+    displayName: pkg.name,
+    ctaVerb: pkg.ctaLabel || `Continue with ${pkg.name}`,
+    positioning: pkg.subtitle || pkg.description || '',
+    badge: pkg.badge || '',
+    terms: pkg.terms || '',
+    features: pkg.features || [],
+    weight: pkg.weight || 'accessible',
+    ...theme,
+    highlight: pkg.badge || theme.highlight,
+    periods,
+  };
+};
+
+const mapBoostPackage = (pkg) => {
+  const once = (pkg.durations || []).find((d) => d.id === 'once' || d.duration === 'once')
+    || pkg.durations?.[0];
+  return {
+    id: once?.planId || pkg.slug || pkg.id,
     kind: 'boost',
-    name: '2 Boosts',
-    price: 299,
-    period: 'one-time',
-    badge: 'Starter',
-    perks: [
-      '2 profile Boosts',
-      '1 hour of extra visibility each',
-      'Use anytime you want',
-      'Higher in Discover while live',
-    ],
-  },
-  {
-    id: 'boost_5',
-    kind: 'boost',
-    name: '5 Boosts',
-    price: 599,
-    period: 'one-time',
-    badge: 'Best deal',
-    perks: [
-      '5 profile Boosts',
-      '1 hour of extra visibility each',
-      'Best value per Boost',
-      'Use anytime you want',
-    ],
-  },
-];
+    name: pkg.name,
+    price: once?.price || 0,
+    boostCount: pkg.boostCount || 1,
+    period: once?.period || 'one-time',
+    badge: pkg.badge || '',
+    tagline: pkg.subtitle || pkg.description || '',
+    perks: (pkg.features || []).map((f) => f.label).filter(Boolean),
+  };
+};
 
-const FeatureRow = ({ text }) => (
-  <View style={styles.featureRow}>
-    <View style={styles.check}>
-      <AppText style={styles.checkMark}>✓</AppText>
-    </View>
-    <AppText style={styles.featureText}>{text}</AppText>
+const buildComparison = (tiers) => {
+  const rows = [];
+  const seen = new Set();
+  tiers.forEach((tier) => {
+    (tier.features || []).forEach((feature) => {
+      const key = feature.key || feature.label;
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      const levels = {};
+      tiers.forEach((other) => {
+        levels[other.id] = (other.features || []).some(
+          (f) => (f.key || f.label) === key || f.label === feature.label,
+        );
+      });
+      rows.push({
+        id: key,
+        label: feature.label,
+        detail: feature.description || '',
+        Icon: FEATURE_ICONS[rows.length % FEATURE_ICONS.length],
+        levels,
+      });
+    });
+  });
+  return rows;
+};
+
+const formatInr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+
+const monthlyEquivalent = (price, periodId) => {
+  const p = Number(price) || 0;
+  if (periodId === 'week') return p * (30 / 7);
+  if (periodId === 'year') return p / 12;
+  return p;
+};
+
+const savingsVsMonthly = (tier, periodId) => {
+  const monthPrice = Number(tier?.periods?.month?.price) || 0;
+  const slot = tier?.periods?.[periodId];
+  if (!slot || !monthPrice || periodId === 'month') return 0;
+  const equivMonth = monthlyEquivalent(slot.price, periodId);
+  if (equivMonth >= monthPrice) return 0;
+  return Math.round(((monthPrice - equivMonth) / monthPrice) * 100);
+};
+
+const billingExplanation = (periodId) => {
+  if (periodId === 'week') return 'Billed every week. Cancel anytime.';
+  if (periodId === 'year') return 'Billed once a year. Cancel anytime before renewal.';
+  return 'Billed every month. Cancel anytime.';
+};
+
+const softLayout = () => {
+  LayoutAnimation.configureNext(
+    LayoutAnimation.create(240, 'easeInEaseOut', 'opacity'),
+  );
+};
+
+const CheckCell = ({ on, dark }) => (
+  <View
+    style={[
+      styles.checkCell,
+      on
+        ? { backgroundColor: dark ? 'rgba(255,255,255,0.16)' : 'rgba(0,171,187,0.12)' }
+        : { backgroundColor: 'transparent' },
+    ]}
+  >
+    <AppText
+      style={[
+        styles.checkGlyph,
+        { color: on ? (dark ? '#FFFFFF' : ACCENT) : INK_FAINT },
+      ]}
+    >
+      {on ? '✓' : '—'}
+    </AppText>
   </View>
 );
 
-const TierCard = ({ tier, billing, selected, onSelect }) => {
-  const slot = tier.periods[billing] || tier.periods.month;
+const MembershipChip = ({ tier, selected, onPress }) => {
+  const dark = Boolean(tier.lightOnDark);
+  const scale = useRef(new Animated.Value(selected ? 1 : 0.98)).current;
+
+  useEffect(() => {
+    Animated.timing(scale, {
+      toValue: selected ? 1 : 0.98,
+      duration: 220,
+      useNativeDriver: true,
+    }).start();
+  }, [scale, selected]);
+
+  return (
+    <Animated.View style={{ flex: 1, transform: [{ scale }] }}>
+      <Pressable
+        onPress={onPress}
+        style={[
+          styles.memberChip,
+          {
+            backgroundColor: selected
+              ? tier.selectedSurface || tier.surface
+              : IVORY,
+            borderColor: selected ? tier.accent : INK_LINE,
+            borderWidth: selected ? 1.5 : 1,
+          },
+          selected && tier.weight === 'aspirational' && styles.memberChipLift,
+          selected && dark && styles.memberChipDark,
+        ]}
+      >
+        {tier.highlight && selected ? (
+          <View style={[styles.chipRibbon, { backgroundColor: tier.accent }]}>
+            <AppText style={styles.chipRibbonText}>{tier.highlight}</AppText>
+          </View>
+        ) : (
+          <View style={styles.chipRibbonSpacer} />
+        )}
+        <AppText
+          style={[
+            styles.memberName,
+            { color: selected && dark ? '#FFFFFF' : CHARCOAL },
+            selected && tier.weight === 'exclusive' && styles.memberNameExclusive,
+          ]}
+        >
+          {tier.displayName}
+        </AppText>
+        <View
+          style={[
+            styles.memberRule,
+            {
+              backgroundColor: selected
+                ? dark
+                  ? 'rgba(255,255,255,0.35)'
+                  : tier.accent
+                : INK_LINE,
+            },
+          ]}
+        />
+        <AppText
+          style={[
+            styles.memberHint,
+            { color: selected && dark ? 'rgba(255,255,255,0.72)' : INK_MUTED },
+          ]}
+          numberOfLines={2}
+        >
+          {tier.weight === 'accessible'
+            ? 'Discover'
+            : tier.weight === 'aspirational'
+              ? 'Stand out'
+              : 'Exclusive'}
+        </AppText>
+      </Pressable>
+    </Animated.View>
+  );
+};
+
+const DurationOption = ({ meta, slot, savings, selected, bestValue, onPress }) => {
+  if (!slot) return null;
+  const monthly =
+    meta.id !== 'month'
+      ? formatInr(Math.round(monthlyEquivalent(slot.price, meta.id)))
+      : null;
+
   return (
     <Pressable
-      onPress={onSelect}
-      style={[styles.planCard, selected && styles.planCardSelected]}
+      onPress={onPress}
+      style={[
+        styles.durationCard,
+        selected && styles.durationCardOn,
+      ]}
     >
-      <View style={styles.planBanner}>
-        <AppText style={styles.planBannerText}>{tier.name}</AppText>
-        {tier.badge ? (
-          <View style={styles.planBadge}>
-            <AppText style={styles.planBadgeText}>{tier.badge}</AppText>
+      <View style={styles.durationTop}>
+        <AppText style={[styles.durationLabel, selected && styles.durationLabelOn]}>
+          {meta.label}
+        </AppText>
+        {bestValue ? (
+          <View style={styles.bestPill}>
+            <AppText style={styles.bestPillText}>Best value</AppText>
+          </View>
+        ) : savings > 0 ? (
+          <View style={styles.savePill}>
+            <AppText style={styles.savePillText}>Save {savings}%</AppText>
           </View>
         ) : null}
       </View>
-      <View style={styles.planBody}>
-        <AppText color={INK_MUTED} style={styles.tierTagline}>
-          {tier.tagline}
+      <AppText style={[styles.durationPrice, selected && styles.durationPriceOn]}>
+        {formatInr(slot.price)}
+        <AppText style={styles.durationUnit}> / {meta.short}</AppText>
+      </AppText>
+      {monthly ? (
+        <AppText style={styles.durationEquiv}>
+          {monthly} / month effective
         </AppText>
-        {(tier.perks || []).map((perk) => (
-          <FeatureRow key={perk} text={perk} />
-        ))}
-        <AppText style={styles.planPrice}>
-          ₹{slot.price}
-          <AppText style={styles.planPeriod}>
-            {' '}
-            / {slot.period.replace(/^per\s+/i, '')}
+      ) : (
+        <AppText style={styles.durationEquiv}>Full monthly access</AppText>
+      )}
+    </Pressable>
+  );
+};
+
+const BoostPack = ({ plan, selected, onSelect }) => {
+  const count = plan.boostCount || (String(plan.id).includes('5') ? 5 : 2);
+  const per = plan.price && count ? Math.round(plan.price / count) : null;
+
+  return (
+    <Pressable
+      onPress={onSelect}
+      style={[styles.boostPack, selected && styles.boostPackOn]}
+    >
+      <View style={styles.boostPackLeft}>
+        <View style={styles.boostGlyph}>
+          <IconBolt color={selected ? ACCENT : INK} size={18} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <AppText style={styles.boostName}>{plan.name}</AppText>
+          <AppText style={styles.boostTag}>
+            {plan.tagline || 'One-time purchase · use anytime'}
           </AppText>
-        </AppText>
+          {per != null ? (
+            <AppText style={styles.boostPer}>{formatInr(per)} per Boost</AppText>
+          ) : null}
+        </View>
+      </View>
+      <View style={styles.boostPackRight}>
+        {plan.badge ? (
+          <AppText style={styles.boostBadge}>{plan.badge}</AppText>
+        ) : null}
+        <AppText style={styles.boostPrice}>{formatInr(plan.price)}</AppText>
       </View>
     </Pressable>
   );
 };
 
-const BoostCard = ({ plan }) => (
-  <View style={styles.planCard}>
-    <View style={styles.planBanner}>
-      <AppText style={styles.planBannerText}>{plan.name}</AppText>
-      {plan.badge ? (
-        <View style={styles.planBadge}>
-          <AppText style={styles.planBadgeText}>{plan.badge}</AppText>
-        </View>
-      ) : null}
-    </View>
-    <View style={styles.planBody}>
-      {(plan.perks || []).map((perk) => (
-        <FeatureRow key={perk} text={perk} />
-      ))}
-      <AppText style={styles.planPrice}>
-        ₹{plan.price}
-        <AppText style={styles.planPeriod}>  / one-time</AppText>
-      </AppText>
-    </View>
-  </View>
-);
-
 const SubscriptionScreen = ({ navigation, route }) => {
   const [tierIndex, setTierIndex] = useState(0);
   const [period, setPeriod] = useState('month');
-  const [showPay, setShowPay] = useState(false);
   const [boostIndex, setBoostIndex] = useState(0);
-  const [showBoostPay, setShowBoostPay] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [buyingKind, setBuyingKind] = useState(null);
   const [razorpayConfigured, setRazorpayConfigured] = useState(false);
-  const [tiers, setTiers] = useState(TIERS);
-  const [boosts, setBoosts] = useState(FALLBACK_BOOSTS);
+  const [tiers, setTiers] = useState([]);
+  const [boosts, setBoosts] = useState([]);
   const [activePlan, setActivePlan] = useState(null);
   const [boostInfo, setBoostInfo] = useState({ active: false, credits: 0 });
   const [errorText, setErrorText] = useState('');
+  const [catalogError, setCatalogError] = useState('');
   const [success, setSuccess] = useState({ visible: false, title: '', message: '' });
-  const tierPager = useRef(null);
+  const purchaseLock = useRef(false);
 
   const selectedTier = tiers[tierIndex] || tiers[0];
+  const availablePeriods = useMemo(
+    () => PERIOD_META.filter((meta) => selectedTier?.periods?.[meta.id]),
+    [selectedTier],
+  );
   const selectedSub = useMemo(() => {
-    const slot = selectedTier?.periods?.[period] || selectedTier?.periods?.month;
+    const slot =
+      selectedTier?.periods?.[period] ||
+      selectedTier?.periods?.[availablePeriods[0]?.id] ||
+      selectedTier?.periods?.month;
     if (!slot) return null;
     return {
       id: slot.id,
       kind: 'subscription',
-      name: selectedTier.name,
+      name: selectedTier.displayName || selectedTier.name,
       price: slot.price,
       period: slot.period,
+      ctaVerb: selectedTier.ctaVerb,
     };
-  }, [period, selectedTier]);
+  }, [availablePeriods, period, selectedTier]);
 
   const selectedBoost = boosts[boostIndex] || boosts[0];
+  const comparison = useMemo(() => buildComparison(tiers), [tiers]);
+
+  const durationSavings = useMemo(() => {
+    const map = {};
+    PERIOD_META.forEach((meta) => {
+      map[meta.id] = savingsVsMonthly(selectedTier, meta.id);
+    });
+    return map;
+  }, [selectedTier]);
+
+  const bestDurationId = useMemo(() => {
+    let best = null;
+    let bestSave = 0;
+    PERIOD_META.forEach((meta) => {
+      const s = durationSavings[meta.id] || 0;
+      if (s > bestSave) {
+        bestSave = s;
+        best = meta.id;
+      }
+    });
+    return bestSave >= 15 ? best : null;
+  }, [durationSavings]);
+
+  const applyCatalog = useCallback((catalog) => {
+    const nextTiers = (catalog?.packages || [])
+      .map(mapPackageToTier)
+      .filter((tier) => Object.keys(tier.periods || {}).length > 0);
+    const nextBoosts = (catalog?.boosts || []).map(mapBoostPackage).filter((b) => b.price > 0);
+    if (nextTiers.length) {
+      setTiers(nextTiers);
+      setTierIndex((prev) => Math.min(prev, nextTiers.length - 1));
+      const preferred = nextTiers[Math.min(1, nextTiers.length - 1)] || nextTiers[0];
+      const periodKeys = Object.keys(preferred.periods || {});
+      if (periodKeys.length && !preferred.periods.month) {
+        setPeriod(periodKeys.includes('month') ? 'month' : periodKeys[0]);
+      }
+    } else {
+      setTiers([]);
+    }
+    setBoosts(nextBoosts);
+    if (nextBoosts.length) {
+      setBoostIndex((prev) => Math.min(prev, nextBoosts.length - 1));
+    }
+  }, []);
+
+  const refreshMe = useCallback(async () => {
+    setCatalogLoading(true);
+    setCatalogError('');
+    try {
+      const [data, catalog] = await Promise.all([
+        getSubscriptionMe(),
+        getSubscriptionPackages().catch(() => null),
+      ]);
+      setRazorpayConfigured(Boolean(data?.razorpayConfigured));
+      setActivePlan(data?.subscription || null);
+      setBoostInfo({
+        active: Boolean(data?.boost?.active),
+        credits: Math.max(0, Number(data?.boost?.credits) || 0),
+      });
+      const source = catalog?.packages?.length
+        ? catalog
+        : {
+            packages: data?.packages || [],
+            boosts: data?.boosts || [],
+          };
+      if (!source.packages?.length && !source.boosts?.length) {
+        setCatalogError('No membership packages are available right now.');
+      }
+      applyCatalog(source);
+    } catch {
+      setCatalogError('Could not load membership packages. Pull to refresh or try again.');
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, [applyCatalog]);
 
   useEffect(() => {
-    getSubscriptionMe()
-      .then((data) => {
-        setRazorpayConfigured(Boolean(data?.razorpayConfigured));
-        setActivePlan(data?.subscription || null);
-        setBoostInfo({
-          active: Boolean(data?.boost?.active),
-          credits: Math.max(0, Number(data?.boost?.credits) || 0),
-        });
-        const apiPlans = Array.isArray(data?.plans) ? data.plans : [];
-        if (apiPlans.length) {
-          const byId = new Map(apiPlans.map((p) => [p.id, p]));
-          setTiers(
-            TIERS.map((tier) => ({
-              ...tier,
-              periods: Object.fromEntries(
-                Object.entries(tier.periods).map(([key, slot]) => {
-                  const api = byId.get(slot.id);
-                  return [
-                    key,
-                    {
-                      ...slot,
-                      price: api?.price ?? slot.price,
-                      period: api?.period || slot.period,
-                      id: api?.id || slot.id,
-                    },
-                  ];
-                }),
-              ),
-              perks:
-                byId.get(tier.periods.month.id)?.perks?.length
-                  ? byId.get(tier.periods.month.id).perks
-                  : tier.perks,
-              tagline: byId.get(tier.periods.month.id)?.tagline || tier.tagline,
-              badge: byId.get(tier.periods.month.id)?.badge || tier.badge,
-            })),
-          );
-          const nextBoosts = apiPlans
-            .filter((p) => p.kind === 'boost' || String(p.id).startsWith('boost_'))
-            .map((plan) => {
-              const fallback =
-                FALLBACK_BOOSTS.find((row) => row.id === plan.id) || FALLBACK_BOOSTS[0];
-              return {
-                ...fallback,
-                ...plan,
-                perks:
-                  Array.isArray(plan.perks) && plan.perks.length
-                    ? plan.perks
-                    : fallback.perks,
-              };
-            });
-          if (nextBoosts.length) setBoosts(nextBoosts);
-        }
-      })
-      .catch(() => {});
-  }, []);
+    refreshMe();
+  }, [refreshMe]);
+
+  useEffect(() => {
+    if (!selectedTier?.periods) return;
+    if (!selectedTier.periods[period]) {
+      const next =
+        selectedTier.periods.month
+          ? 'month'
+          : Object.keys(selectedTier.periods)[0];
+      if (next) setPeriod(next);
+    }
+  }, [period, selectedTier]);
 
   useEffect(() => {
     if (!route.params?.paid) return;
@@ -275,23 +508,17 @@ const SubscriptionScreen = ({ navigation, route }) => {
       title: 'Payment successful',
       message: 'Your purchase is ready.',
     });
-    getSubscriptionMe()
-      .then((data) => {
-        setActivePlan(data?.subscription || null);
-        setBoostInfo({
-          active: Boolean(data?.boost?.active),
-          credits: Math.max(0, Number(data?.boost?.credits) || 0),
-        });
-      })
-      .catch(() => {});
+    refreshMe();
     navigation.setParams?.({ paid: undefined });
-  }, [navigation, route.params?.paid]);
+  }, [navigation, refreshMe, route.params?.paid]);
 
-  const buy = async (plan) => {
-    if (!plan) return;
+  const buy = async (plan, kind) => {
+    if (!plan || purchaseLock.current || loading) return;
+    purchaseLock.current = true;
     setLoading(true);
+    setBuyingKind(kind);
     setErrorText('');
-    const isBoost = plan.kind === 'boost';
+    const isBoost = plan.kind === 'boost' || kind === 'boost';
     try {
       if (razorpayConfigured) {
         const order = await createRazorpayOrder(plan.id);
@@ -301,17 +528,12 @@ const SubscriptionScreen = ({ navigation, route }) => {
       await purchasePlan(plan.id);
       setSuccess({
         visible: true,
-        title: isBoost ? 'Boost pack added' : 'Plan activated',
+        title: isBoost ? 'Boost pack added' : 'Membership active',
         message: isBoost
           ? `${plan.name} is ready to use from Likes.`
-          : `${plan.name} is ready. Enjoy unlimited likes.`,
+          : `${plan.name} is ready. Enjoy your membership.`,
       });
-      const data = await getSubscriptionMe().catch(() => null);
-      setActivePlan(data?.subscription || null);
-      setBoostInfo({
-        active: Boolean(data?.boost?.active),
-        credits: Math.max(0, Number(data?.boost?.credits) || 0),
-      });
+      await refreshMe();
     } catch (error) {
       const code = error?.response?.data?.data?.code;
       if (code === 'RAZORPAY_NOT_CONFIGURED') {
@@ -319,215 +541,310 @@ const SubscriptionScreen = ({ navigation, route }) => {
           await purchasePlan(plan.id);
           setSuccess({
             visible: true,
-            title: isBoost ? 'Boost pack added' : 'Plan activated',
+            title: isBoost ? 'Boost pack added' : 'Membership active',
             message: 'Dev checkout used — Razorpay keys can be added later.',
           });
-          const data = await getSubscriptionMe().catch(() => null);
-          setActivePlan(data?.subscription || null);
-          setBoostInfo({
-            active: Boolean(data?.boost?.active),
-            credits: Math.max(0, Number(data?.boost?.credits) || 0),
-          });
+          await refreshMe();
           return;
         } catch (inner) {
           setErrorText(inner?.response?.data?.message || 'Purchase failed.');
           return;
         }
       }
-      setErrorText(error?.response?.data?.message || 'Purchase failed. Try again.');
+      const msg = error?.response?.data?.message || '';
+      if (/cancel/i.test(msg)) {
+        setErrorText('Purchase cancelled.');
+      } else {
+        setErrorText(msg || 'Purchase failed. Try again.');
+      }
+    } finally {
+      setLoading(false);
+      setBuyingKind(null);
+      purchaseLock.current = false;
+    }
+  };
+
+  const selectTier = (index) => {
+    softLayout();
+    setTierIndex(index);
+  };
+
+  const selectPeriod = (id) => {
+    softLayout();
+    setPeriod(id);
+  };
+
+  const restore = async () => {
+    setErrorText('');
+    setLoading(true);
+    try {
+      const data = await getSubscriptionMe();
+      setRazorpayConfigured(Boolean(data?.razorpayConfigured));
+      setActivePlan(data?.subscription || null);
+      setBoostInfo({
+        active: Boolean(data?.boost?.active),
+        credits: Math.max(0, Number(data?.boost?.credits) || 0),
+      });
+      const sub = data?.subscription;
+      setSuccess({
+        visible: true,
+        title: 'Purchases restored',
+        message: sub?.eligible
+          ? `Active membership: ${sub.planName || 'Membership'}`
+          : 'No active membership found on this account.',
+      });
+    } catch {
+      setErrorText('Could not restore purchases. Try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  const onTierScrollEnd = (e) => {
-    const next = Math.round(e.nativeEvent.contentOffset.x / (CARD_W + CARD_GAP));
-    const clamped = Math.max(0, Math.min(tiers.length - 1, next));
-    setTierIndex(clamped);
-    setShowPay(true);
+  const ctaLabel = () => {
+    if (loading && buyingKind === 'subscription') return 'Please wait…';
+    if (!selectedSub) return 'Select a membership';
+    return `${selectedSub.ctaVerb} · ${formatInr(selectedSub.price)}`;
   };
 
   return (
-    <InkScaffold title="Plans" onBack={() => navigation.goBack()}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <AppText style={styles.headline}>Your gateway to{'\n'}Handles privileges</AppText>
-        <AppText color={INK_MUTED} style={styles.copy}>
-          Swipe Handles+, Pro, or Premium — then pick Week, Month, or Year and pay.
-        </AppText>
+    <InkScaffold
+      title="Membership"
+      onBack={() => navigation.goBack()}
+      right={
+        <Pressable onPress={restore} hitSlop={10} disabled={loading}>
+          <AppText style={styles.restoreHeader}>Restore</AppText>
+        </Pressable>
+      }
+    >
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      >
+        <View style={styles.hero}>
+          <AppText style={styles.heroEyebrow}>Premium membership</AppText>
+          <AppText style={styles.heroTitle}>Meet better.{'\n'}Connect deeper.</AppText>
+          <AppText style={styles.heroSub}>
+            Choose the membership that matches how you want to date — then pick how
+            you bill.
+          </AppText>
+        </View>
 
         {activePlan?.eligible ? (
           <View style={styles.activeBanner}>
             <AppText style={styles.activeTitle}>
-              Active · {activePlan.planName || 'Handles+'}
+              Active · {activePlan.planName || 'Membership'}
             </AppText>
-            <AppText color={INK_MUTED} style={styles.activeCopy}>
+            <AppText style={styles.activeCopy}>
               Valid through{' '}
-              {activePlan.expiresAt ? new Date(activePlan.expiresAt).toDateString() : '—'}
+              {activePlan.expiresAt
+                ? new Date(activePlan.expiresAt).toDateString()
+                : '—'}
             </AppText>
           </View>
         ) : null}
 
-        <AppText style={styles.sectionTitle}>Membership</AppText>
-        <View style={styles.tabs}>
-          {PERIOD_TABS.map((tab) => {
-            const on = period === tab.id;
-            return (
-              <Pressable
-                key={tab.id}
-                onPress={() => {
-                  setPeriod(tab.id);
-                  setShowPay(true);
-                }}
-                style={[styles.tab, on && styles.tabOn]}
-              >
-                <AppText style={[styles.tabText, on && styles.tabTextOn]}>{tab.label}</AppText>
-              </Pressable>
-            );
-          })}
-        </View>
+        {catalogLoading ? (
+          <AppText style={styles.sectionHint}>Loading membership packages…</AppText>
+        ) : null}
+        {catalogError ? (
+          <View style={styles.activeBanner}>
+            <AppText style={styles.activeTitle}>{catalogError}</AppText>
+            <Pressable onPress={refreshMe} style={{ marginTop: 8 }}>
+              <AppText style={{ color: ACCENT, fontWeight: '600' }}>Try again</AppText>
+            </Pressable>
+          </View>
+        ) : null}
 
-        <ScrollView
-          ref={tierPager}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          decelerationRate="fast"
-          snapToInterval={CARD_W + CARD_GAP}
-          snapToAlignment="start"
-          disableIntervalMomentum
-          contentContainerStyle={styles.tierPager}
-          onMomentumScrollEnd={onTierScrollEnd}
-          onScrollEndDrag={onTierScrollEnd}
-        >
-          {tiers.map((tier, index) => (
-            <View key={tier.id} style={{ width: CARD_W, marginRight: CARD_GAP }}>
-              <TierCard
-                tier={tier}
-                billing={period}
-                selected={index === tierIndex}
-                onSelect={() => {
-                  setTierIndex(index);
-                  setShowPay(true);
-                  tierPager.current?.scrollTo({
-                    x: index * (CARD_W + CARD_GAP),
-                    animated: true,
-                  });
-                }}
-              />
+        {selectedTier ? (
+          <>
+            <AppText style={styles.sectionLabel}>Membership</AppText>
+            <View style={styles.memberRow}>
+              {tiers.map((tier, index) => (
+                <MembershipChip
+                  key={tier.id}
+                  tier={tier}
+                  selected={index === tierIndex}
+                  onPress={() => selectTier(index)}
+                />
+              ))}
             </View>
-          ))}
-        </ScrollView>
 
-        <View style={styles.dots}>
-          {tiers.map((tier, i) => (
             <View
-              key={tier.id}
-              style={[styles.dot, i === tierIndex && styles.dotActive]}
-            />
-          ))}
-        </View>
+              style={[
+                styles.positionCard,
+                selectedTier.lightOnDark && styles.positionCardDark,
+                {
+                  borderColor: selectedTier.accent,
+                  backgroundColor: selectedTier.lightOnDark
+                    ? selectedTier.selectedSurface
+                    : selectedTier.surface,
+                },
+              ]}
+            >
+              <AppText
+                style={[
+                  styles.positionName,
+                  selectedTier.lightOnDark && { color: '#FFFFFF' },
+                ]}
+              >
+                {selectedTier.displayName}
+              </AppText>
+              <AppText
+                style={[
+                  styles.positionCopy,
+                  selectedTier.lightOnDark && { color: 'rgba(255,255,255,0.72)' },
+                ]}
+              >
+                {selectedTier.positioning}
+              </AppText>
+            </View>
 
-        {showPay && selectedSub ? (
-          <Pressable
-            style={({ pressed }) => [styles.cta, { opacity: pressed || loading ? 0.85 : 1 }]}
-            onPress={() => buy(selectedSub)}
-            disabled={loading}
-          >
-            <AppText variant="button" color={CANVAS} align="center">
-              {loading
-                ? 'Please wait…'
-                : `Continue and pay · ₹${selectedSub.price}`}
+            <AppText style={[styles.sectionLabel, { marginTop: 28 }]}>Billing</AppText>
+            <View style={styles.durationStack}>
+              {availablePeriods.map((meta) => (
+                <DurationOption
+                  key={meta.id}
+                  meta={meta}
+                  slot={selectedTier.periods[meta.id]}
+                  savings={
+                    selectedTier.periods[meta.id]?.discountPercent ||
+                    durationSavings[meta.id] ||
+                    0
+                  }
+                  selected={period === meta.id}
+                  bestValue={bestDurationId === meta.id}
+                  onPress={() => selectPeriod(meta.id)}
+                />
+              ))}
+            </View>
+            <AppText style={styles.billingNote}>
+              {selectedTier.terms || billingExplanation(period)}
             </AppText>
-          </Pressable>
-        ) : (
-          <Pressable style={styles.ctaOutline} onPress={() => setShowPay(true)}>
-            <AppText style={styles.ctaOutlineText} align="center">
-              Select your plan
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.cta,
+                selectedTier.lightOnDark && styles.ctaUltra,
+                {
+                  opacity:
+                    pressed || (loading && buyingKind === 'subscription') ? 0.88 : 1,
+                },
+              ]}
+              onPress={() => buy(selectedSub, 'subscription')}
+              disabled={loading || !selectedSub}
+            >
+              <AppText style={styles.ctaText}>{ctaLabel()}</AppText>
+            </Pressable>
+            <AppText style={styles.cancelNote}>
+              Amount charged: {selectedSub ? formatInr(selectedSub.price) : '—'}.
             </AppText>
-          </Pressable>
-        )}
-        <AppText align="center" color={INK_MUTED} style={styles.cancelNote}>
-          Cancel anytime
-        </AppText>
+
+            <View style={styles.divider} />
+
+            <AppText style={styles.sectionLabel}>Compare memberships</AppText>
+            <AppText style={styles.sectionHint}>
+              Features configured for each membership package.
+            </AppText>
+
+            <View style={styles.compareCard}>
+              <View style={styles.compareHead}>
+                <View style={styles.compareFeatureCol} />
+                {tiers.map((tier, index) => (
+                  <View key={tier.id} style={styles.compareTierCol}>
+                    <AppText
+                      style={[
+                        styles.compareTierLabel,
+                        tierIndex === index && { color: tier.accent },
+                      ]}
+                    >
+                      {tier.displayName}
+                    </AppText>
+                  </View>
+                ))}
+              </View>
+
+              {comparison.map((row) => {
+                const Icon = row.Icon;
+                return (
+                  <View key={row.id} style={styles.compareRow}>
+                    <View style={styles.compareFeatureCol}>
+                      <View style={styles.compareIconWrap}>
+                        {Icon ? <Icon color={ACCENT} size={16} /> : null}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <AppText style={styles.compareLabel}>{row.label}</AppText>
+                        {row.detail ? (
+                          <AppText style={styles.compareDetail}>{row.detail}</AppText>
+                        ) : null}
+                      </View>
+                    </View>
+                    {tiers.map((tier) => (
+                      <View key={tier.id} style={styles.compareTierCol}>
+                        <CheckCell on={Boolean(row.levels[tier.id])} />
+                      </View>
+                    ))}
+                  </View>
+                );
+              })}
+            </View>
+          </>
+        ) : null}
 
         <View style={styles.divider} />
 
-        <AppText style={styles.sectionTitle}>Boosts</AppText>
-        <AppText color={INK_MUTED} style={styles.sectionCopy}>
-          Swipe packs, then pay when you’re ready.
-        </AppText>
-
-        {boostInfo.credits > 0 || boostInfo.active ? (
-          <View style={styles.boostBanner}>
-            <AppText style={styles.boostTitle}>
-              {boostInfo.credits} Boost{boostInfo.credits === 1 ? '' : 's'} ready
-              {boostInfo.active ? ' · live now' : ''}
+        {boosts.length ? (
+          <>
+            <AppText style={styles.sectionLabel}>Boosts</AppText>
+            <AppText style={styles.sectionHint}>
+              One-time purchases — separate from membership. Use when you want a short
+              visibility lift.
             </AppText>
-          </View>
-        ) : null}
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          decelerationRate="fast"
-          snapToInterval={CARD_W + CARD_GAP}
-          snapToAlignment="start"
-          disableIntervalMomentum
-          contentContainerStyle={styles.tierPager}
-          onMomentumScrollEnd={(e) => {
-            const next = Math.round(
-              e.nativeEvent.contentOffset.x / (CARD_W + CARD_GAP),
-            );
-            setBoostIndex(Math.max(0, Math.min(boosts.length - 1, next)));
-            setShowBoostPay(true);
-          }}
-        >
-          {boosts.map((plan, index) => (
+            {boostInfo.credits > 0 || boostInfo.active ? (
+              <View style={styles.boostBanner}>
+                <IconBolt color={ACCENT} size={16} />
+                <AppText style={styles.boostBannerText}>
+                  {boostInfo.credits} Boost{boostInfo.credits === 1 ? '' : 's'} ready
+                  {boostInfo.active ? ' · live now' : ''}
+                </AppText>
+              </View>
+            ) : null}
+
+            <View style={styles.boostList}>
+              {boosts.map((plan, index) => (
+                <BoostPack
+                  key={plan.id}
+                  plan={plan}
+                  selected={index === boostIndex}
+                  onSelect={() => {
+                    softLayout();
+                    setBoostIndex(index);
+                  }}
+                />
+              ))}
+            </View>
+
             <Pressable
-              key={plan.id}
-              style={{ width: CARD_W, marginRight: CARD_GAP }}
-              onPress={() => {
-                setBoostIndex(index);
-                setShowBoostPay(true);
-              }}
+              style={({ pressed }) => [
+                styles.boostCta,
+                { opacity: pressed || (loading && buyingKind === 'boost') ? 0.88 : 1 },
+              ]}
+              onPress={() => buy({ ...selectedBoost, kind: 'boost' }, 'boost')}
+              disabled={loading || !selectedBoost}
             >
-              <BoostCard plan={plan} />
+              <AppText style={styles.boostCtaText}>
+                {loading && buyingKind === 'boost'
+                  ? 'Please wait…'
+                  : `Buy ${selectedBoost?.name || 'Boosts'} · ${formatInr(
+                      selectedBoost?.price,
+                    )}`}
+              </AppText>
             </Pressable>
-          ))}
-        </ScrollView>
-
-        {boosts.length > 1 ? (
-          <View style={styles.dots}>
-            {boosts.map((plan, i) => (
-              <View
-                key={plan.id}
-                style={[styles.dot, i === boostIndex && styles.dotActive]}
-              />
-            ))}
-          </View>
+            <AppText style={styles.cancelNote}>
+              One-time charge. Boosts do not renew.
+            </AppText>
+          </>
         ) : null}
-
-        {showBoostPay && selectedBoost ? (
-          <Pressable
-            style={({ pressed }) => [
-              styles.cta,
-              { opacity: pressed || loading ? 0.85 : 1 },
-            ]}
-            onPress={() => buy({ ...selectedBoost, kind: 'boost' })}
-            disabled={loading}
-          >
-            <AppText variant="button" color={CANVAS} align="center">
-              {loading
-                ? 'Please wait…'
-                : `Continue and pay · ₹${selectedBoost.price}`}
-            </AppText>
-          </Pressable>
-        ) : (
-          <Pressable style={styles.ctaOutline} onPress={() => setShowBoostPay(true)}>
-            <AppText style={styles.ctaOutlineText} align="center">
-              Select Boost pack
-            </AppText>
-          </Pressable>
-        )}
 
         {errorText ? (
           <AppText align="center" style={styles.errorInline}>
@@ -535,8 +852,8 @@ const SubscriptionScreen = ({ navigation, route }) => {
           </AppText>
         ) : null}
 
-        <Pressable onPress={() => navigation.goBack()} style={styles.restore}>
-          <AppText align="center" color={INK_MUTED}>
+        <Pressable onPress={() => navigation.goBack()} style={styles.dismiss}>
+          <AppText align="center" style={styles.dismissText}>
             Not now
           </AppText>
         </Pressable>
@@ -553,186 +870,479 @@ const SubscriptionScreen = ({ navigation, route }) => {
 };
 
 const styles = StyleSheet.create({
-  content: { paddingBottom: 40 },
-  headline: {
-    marginTop: 6,
-    marginBottom: 10,
-    fontSize: 30,
-    lineHeight: 36,
-    letterSpacing: -0.6,
-    color: INK,
-    fontFamily: BrandFont.uiBold,
-    fontWeight: '600',
-  },
-  copy: { lineHeight: 22, marginBottom: 20, maxWidth: 360 },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: INK,
-    marginBottom: 12,
-    fontFamily: BrandFont.ui,
-  },
-  sectionCopy: { marginTop: -4, marginBottom: 14, lineHeight: 20, fontSize: 13 },
-  tabs: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(30,33,45,0.05)',
-    borderRadius: 999,
-    padding: 4,
-    marginBottom: 16,
-    gap: 4,
-  },
-  tab: {
-    flex: 1,
-    minHeight: 40,
-    borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabOn: { backgroundColor: ACCENT },
-  tabText: {
-    color: INK_MUTED,
-    fontSize: 14,
-    fontWeight: '600',
-    fontFamily: BrandFont.ui,
-  },
-  tabTextOn: { color: '#FFFFFF' },
-  tierPager: { paddingRight: 8 },
-  planCard: {
-    borderRadius: 22,
-    overflow: 'hidden',
-    borderWidth: 1.5,
-    borderColor: 'rgba(0,171,187,0.28)',
+  content: {
+    paddingBottom: 48,
     backgroundColor: CANVAS,
+  },
+  restoreHeader: {
+    color: ACCENT,
+    fontSize: 13,
+    fontFamily: BrandFont.ui,
+    fontWeight: '600',
+  },
+  hero: {
+    marginTop: 4,
+    marginBottom: 22,
+    paddingBottom: 8,
+  },
+  heroEyebrow: {
+    color: ACCENT,
+    fontSize: 12,
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+    fontFamily: BrandFont.ui,
+    fontWeight: '600',
+    marginBottom: 10,
+  },
+  heroTitle: {
+    color: CHARCOAL,
+    fontSize: 34,
+    lineHeight: 40,
+    letterSpacing: -0.8,
+    fontFamily: BrandFont.quote,
+    marginBottom: 12,
+  },
+  heroSub: {
+    color: INK_MUTED,
+    fontSize: 15,
+    lineHeight: 22,
+    maxWidth: 340,
+    fontFamily: BrandFont.uiRegular,
+  },
+  activeBanner: {
+    marginBottom: 20,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    backgroundColor: 'rgba(0,171,187,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(0,171,187,0.22)',
+  },
+  activeTitle: {
+    color: ACCENT,
+    fontWeight: '600',
+    fontSize: 14,
+    fontFamily: BrandFont.ui,
+  },
+  activeCopy: {
+    marginTop: 4,
+    fontSize: 13,
+    color: INK_MUTED,
+    fontFamily: BrandFont.uiRegular,
+  },
+  sectionLabel: {
+    fontSize: 13,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: INK_MUTED,
+    fontFamily: BrandFont.ui,
+    fontWeight: '600',
+    marginBottom: 12,
+  },
+  sectionHint: {
+    marginTop: -6,
+    marginBottom: 14,
+    fontSize: 13,
+    lineHeight: 19,
+    color: INK_MUTED,
+    fontFamily: BrandFont.uiRegular,
+  },
+  memberRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 14,
+  },
+  memberChip: {
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingBottom: 14,
+    paddingTop: 8,
+    minHeight: 108,
+    justifyContent: 'flex-start',
+  },
+  memberChipLift: {
+    shadowColor: ACCENT,
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+  memberChipDark: {
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+  chipRibbon: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     marginBottom: 8,
   },
-  planCardSelected: {
-    borderColor: ACCENT,
-    borderWidth: 2,
+  chipRibbonSpacer: {
+    height: 20,
+    marginBottom: 8,
   },
-  planBanner: {
-    backgroundColor: ACCENT,
-    paddingHorizontal: 16,
+  chipRibbonText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    letterSpacing: 0.4,
+    fontWeight: '700',
+    fontFamily: BrandFont.ui,
+    textTransform: 'uppercase',
+  },
+  memberName: {
+    fontSize: 18,
+    fontFamily: BrandFont.uiBold,
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  memberNameExclusive: {
+    letterSpacing: 0.4,
+  },
+  memberRule: {
+    height: 2,
+    width: 28,
+    borderRadius: 2,
+    marginBottom: 8,
+  },
+  memberHint: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: BrandFont.uiRegular,
+  },
+  positionCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+  },
+  positionCardDark: {},
+  positionName: {
+    fontSize: 16,
+    fontFamily: BrandFont.uiBold,
+    fontWeight: '600',
+    color: CHARCOAL,
+    marginBottom: 6,
+  },
+  positionCopy: {
+    fontSize: 14,
+    lineHeight: 21,
+    color: INK_MUTED,
+    fontFamily: BrandFont.uiRegular,
+  },
+  durationStack: {
+    gap: 10,
+  },
+  durationCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: INK_LINE,
+    backgroundColor: IVORY,
     paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  durationCardOn: {
+    borderColor: ACCENT,
+    borderWidth: 1.5,
+    backgroundColor: '#F2FBFC',
+  },
+  durationTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    marginBottom: 6,
+    gap: 8,
   },
-  planBannerText: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '700',
-    fontFamily: BrandFont.uiBold,
-    flexShrink: 1,
+  durationLabel: {
+    fontSize: 14,
+    color: INK_MUTED,
+    fontFamily: BrandFont.ui,
+    fontWeight: '600',
   },
-  planBadge: {
-    backgroundColor: 'rgba(255,255,255,0.22)',
+  durationLabelOn: {
+    color: ACCENT,
+  },
+  bestPill: {
+    backgroundColor: CHARCOAL,
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
   },
-  planBadgeText: {
+  bestPillText: {
     color: '#FFFFFF',
-    fontSize: 11,
+    fontSize: 10,
+    fontWeight: '700',
+    fontFamily: BrandFont.ui,
+    letterSpacing: 0.3,
+  },
+  savePill: {
+    backgroundColor: 'rgba(0,171,187,0.12)',
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  savePillText: {
+    color: ACCENT,
+    fontSize: 10,
     fontWeight: '700',
     fontFamily: BrandFont.ui,
   },
-  planBody: { padding: 16, gap: 10 },
-  tierTagline: { fontSize: 13, lineHeight: 18, marginBottom: 2 },
-  featureRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  check: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: 'rgba(0,171,187,0.14)',
+  durationPrice: {
+    fontSize: 22,
+    color: CHARCOAL,
+    fontFamily: BrandFont.uiBold,
+    fontWeight: '600',
+  },
+  durationPriceOn: {
+    color: INK,
+  },
+  durationUnit: {
+    fontSize: 13,
+    color: INK_MUTED,
+    fontFamily: BrandFont.uiRegular,
+    fontWeight: '500',
+  },
+  durationEquiv: {
+    marginTop: 4,
+    fontSize: 12,
+    color: INK_MUTED,
+    fontFamily: BrandFont.uiRegular,
+  },
+  billingNote: {
+    marginTop: 10,
+    marginBottom: 18,
+    fontSize: 12,
+    color: INK_MUTED,
+    fontFamily: BrandFont.uiRegular,
+  },
+  cta: {
+    minHeight: 56,
+    borderRadius: 14,
+    backgroundColor: ACCENT,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+  },
+  ctaUltra: {
+    backgroundColor: ULTRA_ACCENT,
+  },
+  ctaText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontFamily: BrandFont.uiBold,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  cancelNote: {
+    marginTop: 12,
+    fontSize: 12,
+    lineHeight: 18,
+    color: INK_MUTED,
+    textAlign: 'center',
+    fontFamily: BrandFont.uiRegular,
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: INK_LINE,
+    marginVertical: 28,
+  },
+  compareCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: INK_LINE,
+    backgroundColor: CANVAS_SOFT,
+    overflow: 'hidden',
+  },
+  compareHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: INK_LINE,
+    backgroundColor: IVORY,
+  },
+  compareRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: INK_LINE,
+  },
+  compareFeatureCol: {
+    flex: 1.6,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingRight: 4,
+  },
+  compareTierCol: {
+    width: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compareTierLabel: {
+    fontSize: 11,
+    fontFamily: BrandFont.ui,
+    fontWeight: '600',
+    color: INK_MUTED,
+  },
+  compareIconWrap: {
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    backgroundColor: 'rgba(0,171,187,0.1)',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
   },
-  checkMark: { color: ACCENT, fontSize: 12, fontWeight: '700' },
-  featureText: {
-    flex: 1,
-    color: INK,
-    fontSize: 14,
-    lineHeight: 20,
-    fontFamily: BrandFont.uiRegular,
-  },
-  planPrice: {
-    marginTop: 6,
-    color: INK,
-    fontSize: 22,
-    fontWeight: '700',
-    fontFamily: BrandFont.uiBold,
-  },
-  planPeriod: {
-    color: INK_MUTED,
+  compareLabel: {
     fontSize: 13,
-    fontWeight: '500',
+    color: CHARCOAL,
+    fontFamily: BrandFont.ui,
+    fontWeight: '600',
+  },
+  compareDetail: {
+    fontSize: 11,
+    color: INK_MUTED,
+    marginTop: 2,
     fontFamily: BrandFont.uiRegular,
   },
-  dots: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 6,
-    marginBottom: 16,
-    marginTop: 6,
-  },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: 'rgba(30,33,45,0.18)',
-  },
-  dotActive: { width: 18, backgroundColor: ACCENT },
-  cta: {
-    minHeight: 56,
-    borderRadius: 999,
-    backgroundColor: ACCENT,
+  checkCell: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ctaOutline: {
-    minHeight: 56,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: ACCENT,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: CANVAS,
-  },
-  ctaOutlineText: {
-    color: ACCENT,
+  checkGlyph: {
+    fontSize: 13,
     fontWeight: '700',
-    fontSize: 16,
-    fontFamily: BrandFont.ui,
   },
-  cancelNote: { marginTop: 12, fontSize: 13 },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: INK_LINE,
-    marginVertical: 26,
-  },
-  activeBanner: {
-    marginBottom: 16,
-    padding: 14,
-    borderRadius: 16,
-    backgroundColor: 'rgba(0,171,187,0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(0,171,187,0.25)',
-  },
-  activeTitle: { color: ACCENT, fontWeight: '700', fontSize: 14 },
-  activeCopy: { marginTop: 4, fontSize: 13 },
   boostBanner: {
-    marginBottom: 14,
-    padding: 12,
-    borderRadius: 14,
-    backgroundColor: 'rgba(30,33,45,0.05)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: IVORY,
     borderWidth: 1,
     borderColor: INK_LINE,
   },
-  boostTitle: { color: INK, fontWeight: '700', fontSize: 14 },
-  errorInline: { color: '#E4574C', marginTop: 12, fontSize: 13 },
-  restore: { marginTop: 18, paddingVertical: 8 },
+  boostBannerText: {
+    color: INK,
+    fontSize: 13,
+    fontFamily: BrandFont.ui,
+    fontWeight: '600',
+  },
+  boostList: {
+    gap: 10,
+    marginBottom: 14,
+  },
+  boostPack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: INK_LINE,
+    backgroundColor: IVORY,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+  },
+  boostPackOn: {
+    borderColor: ACCENT,
+    borderWidth: 1.5,
+    backgroundColor: '#F2FBFC',
+  },
+  boostPackLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  boostGlyph: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: CANVAS,
+    borderWidth: 1,
+    borderColor: INK_LINE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  boostName: {
+    fontSize: 15,
+    color: CHARCOAL,
+    fontFamily: BrandFont.uiBold,
+    fontWeight: '600',
+  },
+  boostTag: {
+    marginTop: 2,
+    fontSize: 12,
+    color: INK_MUTED,
+    fontFamily: BrandFont.uiRegular,
+  },
+  boostPer: {
+    marginTop: 4,
+    fontSize: 12,
+    color: ACCENT,
+    fontFamily: BrandFont.ui,
+    fontWeight: '600',
+  },
+  boostPackRight: {
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  boostBadge: {
+    fontSize: 10,
+    color: ACCENT,
+    fontFamily: BrandFont.ui,
+    fontWeight: '700',
+  },
+  boostPrice: {
+    fontSize: 18,
+    color: CHARCOAL,
+    fontFamily: BrandFont.uiBold,
+    fontWeight: '600',
+  },
+  boostCta: {
+    minHeight: 52,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: CHARCOAL,
+    backgroundColor: CANVAS,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  boostCtaText: {
+    color: CHARCOAL,
+    fontSize: 15,
+    fontFamily: BrandFont.uiBold,
+    fontWeight: '600',
+  },
+  errorInline: {
+    color: '#C23B32',
+    marginTop: 16,
+    fontSize: 13,
+    fontFamily: BrandFont.uiRegular,
+  },
+  dismiss: {
+    marginTop: 22,
+    paddingVertical: 10,
+  },
+  dismissText: {
+    color: INK_MUTED,
+    fontSize: 14,
+    fontFamily: BrandFont.uiRegular,
+  },
 });
 
 export default SubscriptionScreen;

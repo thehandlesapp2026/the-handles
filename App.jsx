@@ -9,6 +9,7 @@ import { bootstrapFirebaseMessaging } from './src/services/firebaseApp';
 import { getAccessToken } from './src/services/apiClient';
 import { connectSocket } from './src/services/socketService';
 import NotificationHost from './src/components/NotificationHost';
+import PrivacyOverlay from './src/components/PrivacyOverlay';
 
 function App() {
   useEffect(() => {
@@ -33,6 +34,7 @@ function App() {
           <StatusBar barStyle="light-content" backgroundColor="#00ABBB" />
           <RootNavigator />
           <NotificationHost />
+          <PrivacyOverlay />
         </ThemeProvider>
       </SafeAreaProvider>
     </Provider>

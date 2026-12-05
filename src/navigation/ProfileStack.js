@@ -9,6 +9,7 @@ import RazorpayCheckoutScreen from '../screens/subscription/RazorpayCheckoutScre
 import DiscoverScreen from '../screens/discover/DiscoverScreen';
 import FaceVerifyScreen from '../screens/auth/FaceVerifyScreen';
 import NotificationsScreen from '../screens/settings/NotificationsScreen';
+import NotificationPrefsScreen from '../screens/settings/NotificationPrefsScreen';
 import PhotoUploadScreen from '../screens/profile/PhotoUploadScreen';
 
 const Stack = createNativeStackNavigator();
@@ -26,6 +27,7 @@ const ProfileStack = () => (
     <Stack.Screen name="RazorpayCheckout" component={RazorpayCheckoutScreen} />
     <Stack.Screen name="FaceVerify" component={FaceVerifyScreen} />
     <Stack.Screen name="Notifications" component={NotificationsScreen} />
+    <Stack.Screen name="NotificationPrefs" component={NotificationPrefsScreen} />
     <Stack.Screen name="ProfilePreview" component={ProfilePreview} />
   </Stack.Navigator>
 );

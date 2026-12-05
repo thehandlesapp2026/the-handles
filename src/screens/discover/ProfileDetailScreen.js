@@ -14,7 +14,7 @@ import SuccessMoment from '../../components/SuccessMoment';
 import FloatingHearts from '../../components/FloatingHearts';
 import ProfileBasicsCard from '../../components/dating/ProfileBasicsCard';
 import LikeComposerSheet from '../../components/dating/LikeComposerSheet';
-import LoadingSkeleton from '../../components/dating/LoadingSkeleton';
+import AppLoader from '../../components/AppLoader';
 import StackedMatchCarousel from '../../components/dating/StackedMatchCarousel';
 import {
   IconCake,
@@ -351,8 +351,8 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     <View style={styles.root}>
       <InkScaffold title="" onBack={() => navigation.goBack()}>
         {loading && !profile ? (
-          <View style={styles.pad}>
-            <LoadingSkeleton />
+          <View style={[styles.pad, styles.loaderWrap]}>
+            <AppLoader size="large" />
           </View>
         ) : (
           <ScrollView
@@ -546,6 +546,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   pad: { paddingHorizontal: 16, paddingTop: 8 },
+  loaderWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 80 },
   content: {
     paddingHorizontal: PAGE_PAD,
     paddingBottom: 40,

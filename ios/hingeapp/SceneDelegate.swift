@@ -6,6 +6,7 @@ import UIKit
 class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate {
   var window: UIWindow?
   var reactNativeFactory: RCTReactNativeFactory?
+  private var privacyWindow: UIWindow?
 
   func scene(
     _ scene: UIScene,
@@ -36,6 +37,40 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     )
 
    
+  }
+
+  func sceneDidBecomeActive(_ scene: UIScene) {
+    hidePrivacyScreen()
+  }
+
+  func sceneWillResignActive(_ scene: UIScene) {
+    showPrivacyScreen()
+  }
+
+  func sceneDidEnterBackground(_ scene: UIScene) {
+    showPrivacyScreen()
+  }
+
+  func sceneWillEnterForeground(_ scene: UIScene) {
+    hidePrivacyScreen()
+  }
+
+  private func showPrivacyScreen() {
+    guard let windowScene = window?.windowScene else { return }
+    if privacyWindow == nil {
+      let privacy = UIWindow(windowScene: windowScene)
+      privacy.windowLevel = .alert + 1
+      privacy.rootViewController = UIViewController()
+      privacy.rootViewController?.view.backgroundColor = .white
+      privacyWindow = privacy
+    }
+    privacyWindow?.isHidden = false
+    privacyWindow?.makeKeyAndVisible()
+  }
+
+  private func hidePrivacyScreen() {
+    privacyWindow?.isHidden = true
+    window?.makeKeyAndVisible()
   }
 
   func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

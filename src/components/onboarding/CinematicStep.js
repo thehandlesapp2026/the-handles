@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Easing,
   PermissionsAndroid,
@@ -14,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Geolocation from '@react-native-community/geolocation';
+import AppLoader from '../AppLoader';
 import AppText from '../AppText';
 import SelectionGrid from './SelectionGrid';
 import BirthdayPicker from './BirthdayPicker';
@@ -506,7 +506,7 @@ const CinematicStep = ({
                   ]}
                 >
                   {locating ? (
-                    <ActivityIndicator color={TEAL} />
+                    <AppLoader size="small" style={{ padding: 0 }} />
                   ) : (
                     <AppText style={styles.locateText}>Select your location</AppText>
                   )}

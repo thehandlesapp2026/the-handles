@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
   Pressable,
   ScrollView,
@@ -9,6 +8,7 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import InkScaffold from '../../components/layout/InkScaffold';
+import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
 import MatchConfirmModal from '../../components/dating/MatchConfirmModal';
 import { EmptyStateCard } from '../../components/EmptyStateArt';
@@ -154,7 +154,7 @@ const LikesScreen = ({ navigation }) => {
         </AppText>
 
         {loading ? (
-          <ActivityIndicator color={ACCENT} style={{ marginTop: 24 }} />
+          <AppLoader size="medium" style={{ marginTop: 24 }} />
         ) : sortedLikes.length === 0 ? (
           <EmptyStateCard
             plain

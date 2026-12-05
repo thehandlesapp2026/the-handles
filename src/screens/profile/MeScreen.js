@@ -1,9 +1,10 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -11,10 +12,16 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import InkScaffold from '../../components/layout/InkScaffold';
+import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
 import { CANVAS, INK, INK_LINE, INK_MUTED, ACCENT } from '../../theme/brand';
 import { fetchMe } from '../../services/authService';
-import { getMyProfile, updateMyProfile } from '../../services/profileService';
+import {
+  createShareLink,
+  getMyProfile,
+  getMyProfileBundle,
+  updateMyProfile,
+} from '../../services/profileService';
 import InterestPicker from '../../components/onboarding/InterestPicker';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import {
@@ -32,7 +39,7 @@ const ageFromBirthday = (birthday) => {
   return Math.max(18, Math.floor(ms / (365.25 * 24 * 60 * 60 * 1000)));
 };
 
-const emptySlots = [null, null, null, null, null, null];
+const emptySlots = [null, null, null, null, null, null, null, null];
 
 const PREFERENCE_CHOICES = ['Yes', 'Sometimes', 'No', 'Prefer not to say'];
 const INTENTION_CHOICES = [
@@ -77,7 +84,7 @@ const SectionHeader = ({ title, onSave, saving, disabled }) => (
         ]}
       >
         {saving ? (
-          <ActivityIndicator size="small" color={ACCENT} />
+          <AppLoader size="small" style={{ padding: 0 }} />
         ) : (
           <AppText variant="caption" color={ACCENT} style={styles.saveBtnText}>
             Save
@@ -203,13 +210,15 @@ const MeScreen = ({ navigation }) => {
   const [photos, setPhotos] = useState(emptySlots);
   const [draft, setDraft] = useState(defaultDraft);
   const [saveState, setSaveState] = useState({});
+  const [membership, setMembership] = useState(null);
+  const [shareBusy, setShareBusy] = useState(false);
 
   const patchDraft = (key, value) => setDraft((d) => ({ ...d, [key]: value }));
 
   const applyProfile = (profile) => {
     const list = Array.isArray(profile?.photos) ? profile.photos : [];
     const next = [...emptySlots];
-    list.slice(0, 6).forEach((uri, i) => {
+    list.slice(0, 8).forEach((uri, i) => {
       next[i] = uri;
     });
     setPhotos(next);
@@ -258,16 +267,52 @@ const MeScreen = ({ navigation }) => {
     [draft],
   );
 
+  const completion = useMemo(() => {
+    const checks = [
+      Boolean(draft.name),
+      Boolean(draft.birthday),
+      Boolean(draft.gender),
+      Boolean(draft.city),
+      Boolean(draft.bio),
+      Boolean(draft.intention),
+      (draft.interests || []).length > 0,
+      photos.filter(Boolean).length >= 1,
+      photos.filter(Boolean).length >= 3,
+      faceVerified,
+    ];
+    const done = checks.filter(Boolean).length;
+    return Math.round((done / checks.length) * 100);
+  }, [draft, faceVerified, photos]);
+
   const reload = useCallback(async () => {
-    const [me, profile] = await Promise.all([
+    const [me, bundle] = await Promise.all([
       fetchMe().catch(() => null),
-      getMyProfile().catch(() => null),
+      getMyProfileBundle().catch(() => null),
     ]);
     if (me?.user) {
-      setFaceVerified(Boolean(me.user.faceVerified));
+      setFaceVerified(Boolean(me.user.faceVerified || bundle?.profile?.faceVerified));
     }
-    if (profile) applyProfile(profile);
+    if (bundle?.profile) applyProfile(bundle.profile);
+    if (bundle?.membership) setMembership(bundle.membership);
   }, []);
+
+  const onShareProfile = async () => {
+    setShareBusy(true);
+    try {
+      const share = await createShareLink();
+      await Share.share({
+        message:
+          share?.message ||
+          `Check out my profile on Handles 💚\nLet's connect!\n${share?.url || ''}`,
+        url: share?.url,
+        title: 'Share my Handles profile',
+      });
+    } catch (error) {
+      Alert.alert('Share unavailable', error?.response?.data?.message || 'Try again later.');
+    } finally {
+      setShareBusy(false);
+    }
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -321,13 +366,50 @@ const MeScreen = ({ navigation }) => {
         <Text style={styles.headline}>
           Make it{'\n'}unforgettable
         </Text>
-        {faceVerified ? (
-          <Pressable onPress={() => navigation.navigate('FaceVerify')}>
-            <AppText color={ACCENT} style={styles.verified}>
-              Face verified
+        <View style={styles.metaRow}>
+          {faceVerified ? (
+            <Pressable onPress={() => navigation.navigate('FaceVerify')}>
+              <AppText color={ACCENT} style={styles.verified}>
+                Face verified
+              </AppText>
+            </Pressable>
+          ) : (
+            <Pressable onPress={() => navigation.navigate('FaceVerify')}>
+              <AppText color={INK_MUTED} style={styles.verified}>
+                Verify face
+              </AppText>
+            </Pressable>
+          )}
+          {membership?.eligible && membership?.planName ? (
+            <AppText style={styles.memberBadge}>{membership.planName}</AppText>
+          ) : null}
+        </View>
+        <AppText color={INK_MUTED} style={styles.completion}>
+          Profile {completion}% complete
+        </AppText>
+        <View style={styles.actionRow}>
+          <Pressable
+            style={styles.actionChip}
+            onPress={onShareProfile}
+            disabled={shareBusy}
+          >
+            <AppText style={styles.actionChipText}>
+              {shareBusy ? 'Preparing…' : 'Share profile'}
             </AppText>
           </Pressable>
-        ) : null}
+          <Pressable
+            style={styles.actionChipGhost}
+            onPress={() => navigation.navigate('PhotoUpload')}
+          >
+            <AppText style={styles.actionChipGhostText}>Edit photos</AppText>
+          </Pressable>
+          <Pressable
+            style={styles.actionChipGhost}
+            onPress={() => setMode('View')}
+          >
+            <AppText style={styles.actionChipGhostText}>Preview</AppText>
+          </Pressable>
+        </View>
 
         <View style={styles.toggle}>
           {['Edit', 'View'].map((item) => (
@@ -630,7 +712,59 @@ const styles = StyleSheet.create({
   },
   verified: {
     fontWeight: '700',
+    fontFamily: BrandFont.ui,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 8,
+  },
+  memberBadge: {
+    color: ACCENT,
+    fontSize: 12,
+    fontWeight: '700',
+    borderWidth: 1,
+    borderColor: 'rgba(0,171,187,0.35)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  completion: {
+    marginBottom: 12,
+    fontSize: 13,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
     marginBottom: 18,
+  },
+  actionChip: {
+    backgroundColor: ACCENT,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  actionChipText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13,
+    fontFamily: BrandFont.ui,
+  },
+  actionChipGhost: {
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1.5,
+    borderColor: ACCENT,
+    backgroundColor: CANVAS,
+  },
+  actionChipGhostText: {
+    color: ACCENT,
+    fontWeight: '700',
+    fontSize: 13,
     fontFamily: BrandFont.ui,
   },
   bioCard: {

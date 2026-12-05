@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { Linking } from 'react-native';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useTheme } from '../theme';
@@ -7,7 +8,11 @@ import WelcomeScreen from '../screens/auth/WelcomeScreen';
 import AuthStack from './AuthStack';
 import MainTabs from './MainTabs';
 import ProfileSetupScreen from '../screens/onboarding/ProfileSetupScreen';
-import { navigationRef } from './navigationRef';
+import {
+  flushPendingPushNavigation,
+  navigationRef,
+  openFromShareUrl,
+} from './navigationRef';
 
 const Stack = createNativeStackNavigator();
 
@@ -18,6 +23,15 @@ const Stack = createNativeStackNavigator();
  */
 const RootNavigator = () => {
   const { theme } = useTheme();
+
+  useEffect(() => {
+    const handleUrl = ({ url }) => openFromShareUrl(url);
+    Linking.getInitialURL().then((url) => {
+      if (url) openFromShareUrl(url);
+    });
+    const sub = Linking.addEventListener('url', handleUrl);
+    return () => sub.remove();
+  }, []);
 
   const navigationTheme = {
     ...DefaultTheme,
@@ -33,7 +47,12 @@ const RootNavigator = () => {
   };
 
   return (
-    <NavigationContainer ref={navigationRef} theme={navigationTheme}>
+    <NavigationContainer
+      ref={navigationRef}
+      theme={navigationTheme}
+      onReady={flushPendingPushNavigation}
+      onStateChange={flushPendingPushNavigation}
+    >
       <Stack.Navigator
         initialRouteName="Splash"
         screenOptions={{ headerShown: false, animation: 'fade' }}

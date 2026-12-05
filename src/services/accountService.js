@@ -64,6 +64,11 @@ export const getSubscriptionMe = async () => {
   return data?.data;
 };
 
+export const getSubscriptionPackages = async () => {
+  const { data } = await apiClient.get('/subscriptions/packages');
+  return data?.data;
+};
+
 export const activateBoost = async () => {
   const { data } = await apiClient.post('/subscriptions/boost');
   return data?.data;
@@ -86,5 +91,15 @@ export const listNotifications = async () => {
 
 export const markNotificationRead = async (id) => {
   const { data } = await apiClient.post(`/notifications/${id}/read`);
+  return data?.data;
+};
+
+export const getNotificationPreferences = async () => {
+  const { data } = await apiClient.get('/notifications/preferences');
+  return data?.data;
+};
+
+export const updateNotificationPreferences = async (prefs) => {
+  const { data } = await apiClient.patch('/notifications/preferences', prefs);
   return data?.data;
 };

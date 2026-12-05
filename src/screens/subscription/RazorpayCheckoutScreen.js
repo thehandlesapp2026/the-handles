@@ -1,10 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import InkScaffold from '../../components/layout/InkScaffold';
+import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
 import { verifyRazorpayPayment } from '../../services/accountService';
-import { ACCENT, INK_MUTED } from '../../theme/brand';
+import { INK_MUTED } from '../../theme/brand';
 
 const buildHtml = ({ keyId, orderId, amount, currency, planName, name, email }) => `
 <!DOCTYPE html>
@@ -112,7 +113,7 @@ const RazorpayCheckoutScreen = ({ navigation, route }) => {
     <InkScaffold title="Checkout" onBack={() => navigation.goBack()}>
       {busy ? (
         <View style={styles.center}>
-          <ActivityIndicator color={ACCENT} />
+          <AppLoader size="medium" />
           <AppText color={INK_MUTED} style={{ marginTop: 12 }}>
             Confirming payment…
           </AppText>
@@ -123,6 +124,7 @@ const RazorpayCheckoutScreen = ({ navigation, route }) => {
           source={{ html }}
           onMessage={onMessage}
           startInLoadingState
+          renderLoading={() => <AppLoader size="medium" fullScreen />}
           style={styles.web}
         />
       )}

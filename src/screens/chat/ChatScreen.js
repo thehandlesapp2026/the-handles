@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -11,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
 import { IconBack, IconMore, IconSend } from '../../components/icons/SvgIcon';
 import { getMessages, sendMessage as apiSendMessage } from '../../services/chatService';
@@ -182,7 +182,7 @@ const ChatScreen = ({ navigation, route }) => {
 
       {loading ? (
         <View style={styles.loading}>
-          <ActivityIndicator color={ACCENT} />
+          <AppLoader size="medium" />
         </View>
       ) : loadError && messages.length === 0 ? (
         <View style={styles.loading}>

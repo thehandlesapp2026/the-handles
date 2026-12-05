@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Image,
   Pressable,
@@ -11,6 +10,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { launchImageLibrary } from 'react-native-image-picker';
 import ImageCropPicker from 'react-native-image-crop-picker';
+import AppLoader from '../AppLoader';
 import AppText from '../AppText';
 import { IconBack } from '../icons/SvgIcon';
 import { BrandFont } from '../../theme/fonts';
@@ -19,8 +19,8 @@ import HandlesLockup from './HandlesLockup';
 const SCREEN = '#FFFFFF';
 const TEAL = '#00ABBB';
 const INK = '#1C1C1C';
-const MAX_BYTES_NOTE = 1_500_000;
-const MAX_PHOTOS = 4;
+const MAX_BYTES_NOTE = 2_000_000;
+const MAX_PHOTOS = 8;
 
 /**
  * Upload step — multi-select gallery fill + circular DP edit/crop outside controls.
@@ -39,12 +39,7 @@ const PhotoUploadStep = ({
 }) => {
   const insets = useSafeAreaInsets();
   const [pickWarning, setPickWarning] = useState('');
-  const slots = [
-    photos[0] || null,
-    photos[1] || null,
-    photos[2] || null,
-    photos[3] || null,
-  ];
+  const slots = Array.from({ length: MAX_PHOTOS }, (_, index) => photos[index] || null);
   const progress = stepCount > 0 ? (stepIndex + 1) / stepCount : 0.95;
 
   const emit = useCallback(
@@ -235,7 +230,7 @@ const PhotoUploadStep = ({
         Upload your image
       </AppText>
       <AppText align="center" style={styles.subtitle}>
-        Add several photos at once. Crop your main photo as a circle.
+        Up to {MAX_PHOTOS} photos. Your first photo is the primary profile image.
       </AppText>
 
       {pickWarning ? (
@@ -281,24 +276,40 @@ const PhotoUploadStep = ({
           ) : null}
         </View>
 
-        <View style={styles.row}>
-          {[1, 2, 3].map((index) => (
-            <Pressable
-              key={index}
-              onPress={() => {
-                if (slots[index]) onDelete(index);
-                else onEmptySecondary();
-              }}
-              style={styles.slot}
-              disabled={busy}
-            >
-              {slots[index] ? (
-                <Image source={{ uri: slots[index] }} style={styles.slotImage} />
-              ) : (
-                <AppText style={styles.plus}>+</AppText>
-              )}
-            </Pressable>
-          ))}
+        <View style={styles.grid}>
+          {Array.from({ length: MAX_PHOTOS - 1 }, (_, offset) => {
+            const index = offset + 1;
+            return (
+              <Pressable
+                key={index}
+                onPress={() => {
+                  if (slots[index]) {
+                    Alert.alert('Photo', 'Choose an action', [
+                      {
+                        text: 'Make primary',
+                        onPress: () => {
+                          const next = [...slots];
+                          const [chosen] = next.splice(index, 1);
+                          next.unshift(chosen);
+                          emit(next.filter(Boolean));
+                        },
+                      },
+                      { text: 'Delete', style: 'destructive', onPress: () => onDelete(index) },
+                      { text: 'Cancel', style: 'cancel' },
+                    ]);
+                  } else onEmptySecondary();
+                }}
+                style={styles.slot}
+                disabled={busy}
+              >
+                {slots[index] ? (
+                  <Image source={{ uri: slots[index] }} style={styles.slotImage} />
+                ) : (
+                  <AppText style={styles.plus}>+</AppText>
+                )}
+              </Pressable>
+            );
+          })}
         </View>
 
         <Pressable
@@ -314,7 +325,7 @@ const PhotoUploadStep = ({
 
         {busy ? (
           <View style={styles.uploadingRow}>
-            <ActivityIndicator color={TEAL} />
+            <AppLoader size="small" style={{ padding: 0 }} />
             <AppText style={styles.uploadingText}>Uploading photos…</AppText>
           </View>
         ) : null}
@@ -469,19 +480,20 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontFamily: BrandFont.ui,
   },
-  row: {
+  grid: {
     marginTop: 22,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'center',
     alignSelf: 'center',
-    gap: 14,
+    gap: 12,
     width: '100%',
-    maxWidth: 320,
+    maxWidth: 340,
   },
   slot: {
-    width: 84,
-    height: 84,
-    borderRadius: 18,
+    width: 72,
+    height: 72,
+    borderRadius: 16,
     borderWidth: 2,
     borderColor: '#BDBDBD',
     alignItems: 'center',

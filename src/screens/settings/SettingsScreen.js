@@ -1,84 +1,403 @@
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import {
+  Alert,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  View,
+} from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
 import { navigationRef } from '../../navigation/navigationRef';
-import { INK, INK_MUTED, LINE } from '../../theme/brand';
+import { ACCENT, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 import { logout } from '../../services/authService';
+import {
+  deleteAccount,
+  getSettings,
+  listBlockedUsers,
+  patchPauseProfile,
+  patchPrivacySettings,
+  unblockUser,
+} from '../../services/profileService';
+import {
+  getHideAppPreviewPref,
+  setHideAppPreviewPref,
+} from '../../components/PrivacyOverlay';
 
-const SECTIONS = [
-  {
-    title: 'Account',
-    items: ['Edit phone / email', 'Subscription', 'Face verification', 'Restore purchases'],
-  },
-  {
-    title: 'Privacy & safety',
-    items: ['Privacy settings', 'Blocked users', 'Pause account', 'Delete account'],
-  },
-  {
-    title: 'Preferences',
-    items: ['Notifications', 'Help & support', 'Terms', 'Privacy policy'],
-  },
-];
-
-const SettingsScreen = ({ navigation }) => (
-  <InkScaffold title="Settings" onBack={() => navigation.goBack()}>
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-      {SECTIONS.map((section) => (
-        <View key={section.title} style={styles.section}>
-          <AppText variant="label" color={INK_MUTED}>
-            {section.title}
-          </AppText>
-          {section.items.map((item) => (
-            <Pressable
-              key={item}
-              style={styles.item}
-              onPress={() => {
-                if (item === 'Subscription') navigation.navigate('Subscription');
-                if (item === 'Face verification') navigation.navigate('FaceVerify');
-                if (item === 'Notifications') navigation.navigate('Notifications');
-              }}
-            >
-              <AppText color={INK}>{item}</AppText>
-            </Pressable>
-          ))}
-        </View>
-      ))}
-
-      <Pressable
-        style={styles.logout}
-        onPress={async () => {
-          await logout();
-          // Climbing parents from ProfileStack → MainTabs is wrong; reset the root stack.
-          if (navigationRef.isReady()) {
-            navigationRef.reset({
-              index: 0,
-              routes: [{ name: 'Splash' }],
-            });
-          }
-        }}
-      >
-        <AppText align="center" color="#F07178">
-          Log out
+const Row = ({ title, subtitle, onPress, right, danger }) => (
+  <Pressable
+    onPress={onPress}
+    disabled={!onPress && !right}
+    style={({ pressed }) => [styles.row, pressed && onPress && { opacity: 0.85 }]}
+  >
+    <View style={styles.rowCopy}>
+      <AppText style={[styles.rowTitle, danger && { color: '#E4574C' }]}>{title}</AppText>
+      {subtitle ? (
+        <AppText color={INK_MUTED} style={styles.rowSub}>
+          {subtitle}
         </AppText>
-      </Pressable>
-    </ScrollView>
-  </InkScaffold>
+      ) : null}
+    </View>
+    {right || (onPress ? <AppText style={styles.chevron}>›</AppText> : null)}
+  </Pressable>
 );
 
+const Section = ({ title, children }) => (
+  <View style={styles.section}>
+    <AppText style={styles.sectionTitle}>{title}</AppText>
+    <View style={styles.card}>{children}</View>
+  </View>
+);
+
+const SettingsScreen = ({ navigation }) => {
+  const [settings, setSettings] = useState(null);
+  const [hidePreview, setHidePreview] = useState(true);
+  const [blocked, setBlocked] = useState([]);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [bundle, preview, blockedRows] = await Promise.all([
+        getSettings().catch(() => null),
+        getHideAppPreviewPref(),
+        listBlockedUsers().catch(() => []),
+      ]);
+      setSettings(bundle);
+      setHidePreview(preview);
+      setBlocked(blockedRows);
+    } catch {
+      /* keep prior */
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  const privacy = settings?.privacySettings || {};
+  const membership = settings?.membership || {};
+  const account = settings?.account || {};
+
+  const togglePrivacy = async (key, value) => {
+    setBusy(true);
+    try {
+      const data = await patchPrivacySettings({ [key]: value });
+      setSettings((prev) => ({
+        ...prev,
+        privacySettings: data?.privacySettings || { ...privacy, [key]: value },
+      }));
+    } catch (error) {
+      Alert.alert('Could not save', error?.response?.data?.message || 'Try again');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleHidePreview = async (value) => {
+    setHidePreview(value);
+    await setHideAppPreviewPref(value);
+    await togglePrivacy('hideAppPreview', value).catch(() => {});
+  };
+
+  const confirmPause = () => {
+    const paused = Boolean(account.paused);
+    Alert.alert(
+      paused ? 'Resume profile?' : 'Pause profile?',
+      paused
+        ? 'You’ll appear in Discover again. Existing matches and chats stay as they are.'
+        : 'Your profile will stop appearing to new people in Discover. Matches, chats and membership stay intact.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: paused ? 'Resume' : 'Pause',
+          onPress: async () => {
+            try {
+              const data = await patchPauseProfile(!paused);
+              setSettings((prev) => ({ ...prev, account: data?.account || prev?.account }));
+            } catch (error) {
+              Alert.alert('Could not update', error?.response?.data?.message || 'Try again');
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const confirmDelete = () => {
+    Alert.alert(
+      'Delete account?',
+      'This closes your account. Matches and chats become unavailable. Payment records are retained as required by law. Type confirmation will be sent as DELETE.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteAccount();
+              await logout();
+              if (navigationRef.isReady()) {
+                navigationRef.reset({ index: 0, routes: [{ name: 'Splash' }] });
+              }
+            } catch (error) {
+              Alert.alert('Could not delete', error?.response?.data?.message || 'Try again');
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  return (
+    <InkScaffold title="Settings" onBack={() => navigation.goBack()}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+        <Section title="Account">
+          <Row
+            title="Phone / email"
+            subtitle={[account.phone, account.email].filter(Boolean).join(' · ') || 'Not set'}
+          />
+          <Row
+            title="Membership"
+            subtitle={
+              membership.planName
+                ? `${membership.planName}${membership.expiresAt ? ` · until ${new Date(membership.expiresAt).toDateString()}` : ''}`
+                : 'Free'
+            }
+            onPress={() => navigation.navigate('Subscription')}
+          />
+          <Row
+            title="Face verification"
+            subtitle="Verify your profile photo"
+            onPress={() => navigation.navigate('FaceVerify')}
+          />
+          <Row
+            title="Log out"
+            danger
+            onPress={async () => {
+              await logout();
+              if (navigationRef.isReady()) {
+                navigationRef.reset({ index: 0, routes: [{ name: 'Splash' }] });
+              }
+            }}
+          />
+        </Section>
+
+        <Section title="Discovery preferences">
+          <Row
+            title="Filters"
+            subtitle="Age, distance, gender, intentions"
+            onPress={() => navigation.navigate('Filters')}
+          />
+          <Row
+            title={account.paused ? 'Resume profile' : 'Pause profile'}
+            subtitle={
+              account.paused
+                ? 'You’re hidden from Discover'
+                : 'Stop appearing to new people without losing matches'
+            }
+            onPress={confirmPause}
+          />
+        </Section>
+
+        <Section title="Privacy">
+          <Row
+            title="Hide app preview"
+            subtitle="White screen when switching apps"
+            right={
+              <Switch
+                value={hidePreview}
+                onValueChange={toggleHidePreview}
+                disabled={busy}
+                trackColor={{ false: INK_LINE, true: 'rgba(0,171,187,0.45)' }}
+                thumbColor={hidePreview ? ACCENT : '#f4f4f4'}
+              />
+            }
+          />
+          <Row
+            title="Show last active"
+            subtitle="Let matches see when you were online"
+            right={
+              <Switch
+                value={privacy.showLastActive !== false}
+                onValueChange={(value) => togglePrivacy('showLastActive', value)}
+                disabled={busy}
+                trackColor={{ false: INK_LINE, true: 'rgba(0,171,187,0.45)' }}
+                thumbColor={privacy.showLastActive !== false ? ACCENT : '#f4f4f4'}
+              />
+            }
+          />
+          <Row
+            title="Profile sharing"
+            subtitle="Allow others to open your share link"
+            right={
+              <Switch
+                value={privacy.shareProfileEnabled !== false}
+                onValueChange={(value) => togglePrivacy('shareProfileEnabled', value)}
+                disabled={busy}
+                trackColor={{ false: INK_LINE, true: 'rgba(0,171,187,0.45)' }}
+                thumbColor={privacy.shareProfileEnabled !== false ? ACCENT : '#f4f4f4'}
+              />
+            }
+          />
+          <Row
+            title="Screenshot protection"
+            subtitle={
+              Platform.OS === 'android'
+                ? 'Stronger FLAG_SECURE option (experimental)'
+                : 'Limited on iOS — app preview still hides content'
+            }
+            right={
+              <Switch
+                value={Boolean(privacy.screenshotProtection)}
+                onValueChange={(value) => togglePrivacy('screenshotProtection', value)}
+                disabled={busy}
+                trackColor={{ false: INK_LINE, true: 'rgba(0,171,187,0.45)' }}
+                thumbColor={privacy.screenshotProtection ? ACCENT : '#f4f4f4'}
+              />
+            }
+          />
+        </Section>
+
+        <Section title="Notifications">
+          <Row
+            title="Notification settings"
+            subtitle="Likes, matches, messages, previews"
+            onPress={() => navigation.navigate('NotificationPrefs')}
+          />
+          <Row
+            title="Notification inbox"
+            onPress={() => navigation.navigate('Notifications')}
+          />
+          <Row
+            title="Device notification settings"
+            onPress={() => Linking.openSettings().catch(() => {})}
+          />
+        </Section>
+
+        <Section title="Subscription & purchases">
+          <Row
+            title="Manage membership"
+            subtitle="Plus, Premium, Ultra"
+            onPress={() => navigation.navigate('Subscription')}
+          />
+          <Row
+            title="Restore purchases"
+            subtitle="Refresh membership from this account"
+            onPress={() => navigation.navigate('Subscription')}
+          />
+        </Section>
+
+        <Section title="Safety & support">
+          <Row
+            title="Blocked accounts"
+            subtitle={
+              blocked.length
+                ? `${blocked.length} blocked`
+                : 'No blocked accounts'
+            }
+            onPress={() => {
+              if (!blocked.length) {
+                Alert.alert('Blocked accounts', 'You haven’t blocked anyone yet.');
+                return;
+              }
+              Alert.alert(
+                'Blocked accounts',
+                blocked.map((row) => row.name).join('\n'),
+                [
+                  ...blocked.slice(0, 3).map((row) => ({
+                    text: `Unblock ${row.name}`,
+                    onPress: async () => {
+                      await unblockUser(row.userId);
+                      load();
+                    },
+                  })),
+                  { text: 'Close', style: 'cancel' },
+                ],
+              );
+            }}
+          />
+          <Row
+            title="Community guidelines"
+            onPress={() =>
+              Linking.openURL('https://handles.app/guidelines').catch(() =>
+                Alert.alert('Coming soon', 'Guidelines will open here.'),
+              )
+            }
+          />
+          <Row
+            title="Privacy policy"
+            onPress={() =>
+              Linking.openURL('https://handles.app/privacy').catch(() =>
+                Alert.alert('Coming soon', 'Privacy policy will open here.'),
+              )
+            }
+          />
+          <Row
+            title="Terms & conditions"
+            onPress={() =>
+              Linking.openURL('https://handles.app/terms').catch(() =>
+                Alert.alert('Coming soon', 'Terms will open here.'),
+              )
+            }
+          />
+          <Row
+            title="Contact support"
+            onPress={() =>
+              Linking.openURL('mailto:support@handles.app').catch(() => {})
+            }
+          />
+        </Section>
+
+        <Section title="Data & account">
+          <Row
+            title="Delete account"
+            subtitle="Permanently close this Handles account"
+            danger
+            onPress={confirmDelete}
+          />
+        </Section>
+      </ScrollView>
+    </InkScaffold>
+  );
+};
+
 const styles = StyleSheet.create({
-  content: { paddingBottom: 40 },
-  section: { marginBottom: 28 },
-  item: {
-    marginTop: 14,
-    paddingVertical: 12,
+  content: { paddingBottom: 48 },
+  section: { marginBottom: 22 },
+  sectionTitle: {
+    fontSize: 12,
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+    color: INK_MUTED,
+    fontWeight: '700',
+    marginBottom: 10,
+  },
+  card: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: INK_LINE,
+    backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: LINE,
+    borderBottomColor: INK_LINE,
   },
-  logout: {
-    marginTop: 12,
-    paddingVertical: 16,
-  },
+  rowCopy: { flex: 1 },
+  rowTitle: { color: INK, fontSize: 15, fontWeight: '600' },
+  rowSub: { marginTop: 3, fontSize: 12, lineHeight: 17 },
+  chevron: { color: INK_MUTED, fontSize: 22, lineHeight: 22 },
 });
 
 export default SettingsScreen;
