@@ -24,6 +24,7 @@ import {
 } from '../../services/profileService';
 import InterestPicker from '../../components/onboarding/InterestPicker';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
+import ProfileShowcase from '../../components/dating/ProfileShowcase';
 import {
   GENDER_OPTIONS,
   PRONOUN_OPTIONS,
@@ -39,7 +40,7 @@ const ageFromBirthday = (birthday) => {
   return Math.max(18, Math.floor(ms / (365.25 * 24 * 60 * 60 * 1000)));
 };
 
-const emptySlots = [null, null, null, null, null, null, null, null];
+const emptySlots = [null, null, null, null];
 
 const PREFERENCE_CHOICES = ['Yes', 'Sometimes', 'No', 'Prefer not to say'];
 const INTENTION_CHOICES = [
@@ -66,6 +67,7 @@ const defaultDraft = () => ({
   smoking: '',
   religion: '',
   interests: [],
+  languages: [],
 });
 
 const SectionHeader = ({ title, onSave, saving, disabled }) => (
@@ -218,7 +220,7 @@ const MeScreen = ({ navigation }) => {
   const applyProfile = (profile) => {
     const list = Array.isArray(profile?.photos) ? profile.photos : [];
     const next = [...emptySlots];
-    list.slice(0, 8).forEach((uri, i) => {
+    list.slice(0, 4).forEach((uri, i) => {
       next[i] = uri;
     });
     setPhotos(next);
@@ -238,34 +240,11 @@ const MeScreen = ({ navigation }) => {
       smoking: profile?.smoking || '',
       religion: profile?.religion || '',
       interests: Array.isArray(profile?.interests) ? profile.interests : [],
+      languages: Array.isArray(profile?.languages) ? profile.languages : [],
     });
   };
 
   const profileAge = useMemo(() => ageFromBirthday(draft.birthday), [draft.birthday]);
-
-  const viewGridTop = useMemo(
-    () =>
-      [
-        { label: 'Age', value: profileAge ? String(profileAge) : '' },
-        { label: 'Gender', value: draft.gender },
-        { label: 'City', value: draft.city },
-      ].filter((item) => item.value),
-    [draft.city, draft.gender, profileAge],
-  );
-
-  const viewGridRest = useMemo(
-    () =>
-      [
-        { label: 'Height', value: draft.height },
-        { label: 'Work', value: draft.occupation },
-        { label: 'Education', value: draft.education },
-        { label: 'Looking for', value: draft.intention },
-        { label: 'Drinking', value: draft.drinking },
-        { label: 'Smoking', value: draft.smoking },
-        { label: 'Religion', value: draft.religion },
-      ].filter((item) => item.value),
-    [draft],
-  );
 
   const completion = useMemo(() => {
     const checks = [
@@ -397,18 +376,6 @@ const MeScreen = ({ navigation }) => {
               {shareBusy ? 'Preparing…' : 'Share profile'}
             </AppText>
           </Pressable>
-          <Pressable
-            style={styles.actionChipGhost}
-            onPress={() => navigation.navigate('PhotoUpload')}
-          >
-            <AppText style={styles.actionChipGhostText}>Edit photos</AppText>
-          </Pressable>
-          <Pressable
-            style={styles.actionChipGhost}
-            onPress={() => setMode('View')}
-          >
-            <AppText style={styles.actionChipGhostText}>Preview</AppText>
-          </Pressable>
         </View>
 
         <View style={styles.toggle}>
@@ -425,94 +392,60 @@ const MeScreen = ({ navigation }) => {
           ))}
         </View>
 
-        {mode === 'View' && draft.name ? (
-          <AppText style={styles.viewName}>{draft.name}</AppText>
-        ) : null}
-
-        <SectionHeader title="Photos" />
-        <Pressable onPress={() => navigation.navigate('PhotoUpload')} style={styles.uploadCue}>
-          <AppText color={ACCENT} style={styles.uploadCueText}>
-            {mode === 'Edit' ? 'Upload photos / show your face' : 'Tap to manage photos'}
-          </AppText>
-        </Pressable>
-        <View style={styles.grid}>
-          {photos.map((uri, index) => (
-            <Pressable
-              key={`photo-${index}`}
-              onPress={() => navigation.navigate('PhotoUpload')}
-              style={styles.tile}
-            >
-              {uri ? (
-                <Image source={{ uri }} style={styles.tileImage} />
-              ) : (
-                <AppText color={INK_MUTED} align="center">
-                  +
-                </AppText>
-              )}
-            </Pressable>
-          ))}
-        </View>
-
         {mode === 'View' ? (
-          <>
-            {draft.bio ? (
-              <View style={styles.bioCard}>
-                <AppText style={styles.bioCardLabel}>About me</AppText>
-                <AppText style={styles.bioCardBody}>{draft.bio}</AppText>
-              </View>
-            ) : (
-              <View style={styles.bioCardEmpty}>
-                <AppText style={styles.bioCardEmptyText}>
-                  Add a short bio in Edit to introduce yourself.
-                </AppText>
-              </View>
-            )}
-
-            <AppText variant="label" color={INK_MUTED} style={styles.sectionGap}>
-              Basics
-            </AppText>
-            {viewGridTop.length || viewGridRest.length ? (
-              <>
-                <View style={styles.infoGrid}>
-                  {viewGridTop.map((item) => (
-                    <View key={item.label} style={styles.infoCell}>
-                      <AppText style={styles.infoLabel}>{item.label}</AppText>
-                      <AppText style={styles.infoValue}>{item.value}</AppText>
-                    </View>
-                  ))}
-                </View>
-                {viewGridRest.length ? (
-                  <View style={[styles.infoGrid, styles.infoGridBelow]}>
-                    {viewGridRest.map((item) => (
-                      <View key={item.label} style={styles.infoCell}>
-                        <AppText style={styles.infoLabel}>{item.label}</AppText>
-                        <AppText style={styles.infoValue}>{item.value}</AppText>
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
-              </>
-            ) : (
-              <AppText color={INK_MUTED}>Add your basics in Edit.</AppText>
-            )}
-
-            {draft.interests?.length ? (
-              <>
-                <AppText variant="label" color={INK_MUTED} style={styles.sectionGap}>
-                  Interests
-                </AppText>
-                <View style={styles.interestWrap}>
-                  {draft.interests.map((item) => (
-                    <View key={item} style={styles.interestChip}>
-                      <AppText style={styles.interestChipText}>{item}</AppText>
-                    </View>
-                  ))}
-                </View>
-              </>
-            ) : null}
-          </>
+          <ProfileShowcase
+            profile={{
+              name: draft.name,
+              birthday: draft.birthday,
+              age: profileAge,
+              city: draft.city,
+              gender: draft.gender,
+              height: draft.height,
+              occupation: draft.occupation,
+              education: draft.education,
+              intention: draft.intention,
+              religion: draft.religion,
+              pronouns: draft.pronouns,
+              sexuality: draft.sexuality,
+              drinking: draft.drinking,
+              smoking: draft.smoking,
+              bio: draft.bio,
+              interests: draft.interests,
+              languages: draft.languages,
+              photos: photos.filter(Boolean),
+              faceVerified,
+              active: 'Active recently',
+            }}
+            matchPercent={null}
+            showHeart={false}
+            pagePad={24}
+          />
         ) : (
           <>
+            <SectionHeader title="Photos" />
+            <Pressable onPress={() => navigation.navigate('PhotoUpload')} style={styles.uploadCue}>
+              <AppText color={ACCENT} style={styles.uploadCueText}>
+                Upload photos / show your face
+              </AppText>
+            </Pressable>
+            <View style={styles.grid}>
+              {photos.map((uri, index) => (
+                <Pressable
+                  key={`photo-${index}`}
+                  onPress={() => navigation.navigate('PhotoUpload')}
+                  style={styles.tile}
+                >
+                  {uri ? (
+                    <Image source={{ uri }} style={styles.tileImage} />
+                  ) : (
+                    <AppText color={INK_MUTED} align="center">
+                      +
+                    </AppText>
+                  )}
+                </Pressable>
+              ))}
+            </View>
+
             <SectionHeader
               title="Answers"
               onSave={() => runSave('answers', { bio: draft.bio })}

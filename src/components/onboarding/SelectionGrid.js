@@ -110,9 +110,14 @@ const GridCell = ({ option, active, columns, onPress }) => {
             style={[
               styles.glyph,
               option.glyph.length > 1 ? styles.glyphWide : null,
+              option.glyphFont ? styles.glyphScript : styles.glyphLatin,
               {
                 color: active ? '#FFFFFF' : INK,
-                fontFamily: option.glyphFont || undefined,
+                // Custom script fonts are Regular-only; fontWeight breaks Android
+                // glyph lookup (Telugu/Malayalam fall back to "…").
+                ...(option.glyphFont
+                  ? { fontFamily: option.glyphFont, fontWeight: 'normal' }
+                  : { fontWeight: '700' }),
               },
             ]}
             numberOfLines={1}
@@ -133,15 +138,15 @@ const GridCell = ({ option, active, columns, onPress }) => {
         )}
         {active && showPhoto ? <View style={styles.check} /> : null}
       </View>
-      <AppText
-        variant="caption"
-        color={active ? INK : INK_MUTED}
-        align="center"
-        style={[styles.label, active && styles.labelActive]}
+      <Text
+        style={[
+          styles.label,
+          active ? styles.labelActive : styles.labelIdle,
+        ]}
         numberOfLines={2}
       >
         {option.label}
-      </AppText>
+      </Text>
     </Pressable>
   );
 };
@@ -228,25 +233,30 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   glyph: {
-    width: 44,
-    height: 44,
-    fontSize: 30,
-    fontWeight: '600',
+    width: 48,
+    height: 48,
+    fontSize: 32,
     letterSpacing: 0,
-    lineHeight: 44,
+    lineHeight: 48,
     textAlign: 'center',
     includeFontPadding: false,
   },
+  glyphLatin: {
+    fontSize: 34,
+  },
+  glyphScript: {
+    fontSize: 34,
+  },
   glyphWide: {
-    fontSize: 26,
-    lineHeight: 44,
+    fontSize: 28,
+    lineHeight: 48,
   },
   glyphFallback: {
-    width: 44,
-    height: 44,
-    fontSize: 26,
+    width: 48,
+    height: 48,
+    fontSize: 28,
     fontWeight: '700',
-    lineHeight: 44,
+    lineHeight: 48,
     textAlign: 'center',
   },
   check: {
@@ -261,11 +271,17 @@ const styles = StyleSheet.create({
     borderColor: '#fff',
   },
   label: {
-    fontWeight: '600',
-    lineHeight: 16,
+    textAlign: 'center',
+    fontSize: 13,
+    lineHeight: 17,
+    fontFamily: 'Gabarito-600',
+    fontWeight: '700',
+  },
+  labelIdle: {
+    color: INK_MUTED,
   },
   labelActive: {
-    fontWeight: '700',
+    color: ACCENT,
   },
 });
 

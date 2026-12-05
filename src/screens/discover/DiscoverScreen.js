@@ -497,13 +497,6 @@ const DiscoverScreen = ({ navigation, route }) => {
         </View>
         <View style={styles.headerRight}>
           <Pressable
-            style={styles.advancedBtn}
-            onPress={() => navigation.navigate('AdvancedMatches')}
-            accessibilityLabel="Open advanced matches"
-          >
-            <AppText style={styles.advancedBtnText}>Advanced</AppText>
-          </Pressable>
-          <Pressable
             style={styles.filterBtn}
             onPress={() =>
               navigation.navigate('Filters', {
@@ -768,19 +761,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 6,
-  },
-  advancedBtn: {
-    paddingHorizontal: 8,
-    height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  advancedBtnText: {
-    color: ACCENT,
-    fontSize: 12,
-    fontWeight: '700',
-    fontFamily: BrandFont.ui,
   },
   undoOnCard: {
     position: 'absolute',

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated,
   LayoutAnimation,
   Platform,
   Pressable,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
+import AppLoader from '../../components/AppLoader';
 import SuccessMoment from '../../components/SuccessMoment';
 import {
   IconBolt,
@@ -59,6 +59,151 @@ const PERIOD_META = [
   { id: 'year', label: 'Yearly', short: 'year', days: 365 },
 ];
 
+/** Local preview catalog — Plus / Premium / Ultra (all durations) + Boost packs. */
+const DUMMY_MEMBERSHIP_CATALOG = {
+  packages: [
+    {
+      id: 'dummy-plus',
+      slug: 'plus',
+      kind: 'subscription',
+      name: 'Plus',
+      description: 'A better way to discover meaningful connections.',
+      subtitle: 'A better way to discover meaningful connections.',
+      badge: '',
+      displayOrder: 10,
+      accentColor: PLUS_ACCENT,
+      ctaLabel: 'Continue with Plus',
+      weight: 'accessible',
+      lightOnDark: false,
+      features: [
+        { key: 'likes', label: 'Unlimited likes while subscribed', description: '' },
+        { key: 'who', label: 'See who liked you', description: '' },
+        { key: 'chat', label: 'Chat with mutual matches', description: '' },
+        { key: 'filters', label: 'Advanced preference filters', description: '' },
+      ],
+      durations: [
+        { id: 'week', planId: 'plus_weekly', price: 399, days: 7, period: 'per week', label: 'Weekly' },
+        { id: 'month', planId: 'plus_monthly', price: 999, days: 30, period: 'per month', label: 'Monthly' },
+        { id: 'year', planId: 'plus_yearly', price: 4999, days: 365, period: 'per year', label: 'Yearly', discountPercent: 58 },
+      ],
+    },
+    {
+      id: 'dummy-pro',
+      slug: 'pro',
+      kind: 'subscription',
+      name: 'Premium',
+      description: 'More visibility, more control and better matches.',
+      subtitle: 'More visibility, more control and better matches.',
+      badge: 'Most popular',
+      displayOrder: 20,
+      accentColor: PREMIUM_ACCENT,
+      ctaLabel: 'Continue with Premium',
+      weight: 'aspirational',
+      lightOnDark: false,
+      features: [
+        { key: 'plus', label: 'Everything in Plus', description: '' },
+        { key: 'priority', label: 'Priority likes in Discover', description: '' },
+        { key: 'sticky', label: 'Filters that stick', description: '' },
+        { key: 'notify', label: 'Faster match notifications', description: '' },
+        { key: 'expire', label: 'See likes before they expire', description: '' },
+      ],
+      durations: [
+        { id: 'week', planId: 'pro_weekly', price: 599, days: 7, period: 'per week', label: 'Weekly' },
+        { id: 'month', planId: 'pro_monthly', price: 1499, days: 30, period: 'per month', label: 'Monthly' },
+        { id: 'year', planId: 'pro_yearly', price: 7999, days: 365, period: 'per year', label: 'Yearly', discountPercent: 55 },
+      ],
+    },
+    {
+      id: 'dummy-ultra',
+      slug: 'premium',
+      kind: 'subscription',
+      name: 'Ultra',
+      description: 'The ultimate dating experience with exclusive privileges.',
+      subtitle: 'The ultimate dating experience with exclusive privileges.',
+      badge: '',
+      displayOrder: 30,
+      accentColor: ULTRA_ACCENT,
+      ctaLabel: 'Unlock Ultra',
+      weight: 'exclusive',
+      lightOnDark: true,
+      features: [
+        { key: 'premium', label: 'Everything in Premium', description: '' },
+        { key: 'top', label: 'Top placement in Discover', description: '' },
+        { key: 'undo', label: 'Undo last pass', description: '' },
+        { key: 'incognito', label: 'Incognito browsing', description: '' },
+        { key: 'support', label: 'Priority support', description: '' },
+      ],
+      durations: [
+        { id: 'week', planId: 'premium_weekly', price: 799, days: 7, period: 'per week', label: 'Weekly' },
+        { id: 'month', planId: 'premium_monthly', price: 1999, days: 30, period: 'per month', label: 'Monthly' },
+        { id: 'year', planId: 'premium_yearly', price: 9999, days: 365, period: 'per year', label: 'Yearly', discountPercent: 58 },
+      ],
+    },
+  ],
+  boosts: [
+    {
+      id: 'dummy-boost-1',
+      slug: 'boost_1',
+      kind: 'boost',
+      name: '1 Boost',
+      description: 'One hour of extra visibility when you need it.',
+      subtitle: 'Stand out for 1 hour — perfect for a peak evening.',
+      badge: 'Try it',
+      boostCount: 1,
+      accentColor: ACCENT,
+      ctaLabel: 'Buy 1 Boost',
+      features: [
+        { key: 'b1', label: '1 profile Boost' },
+        { key: 'b2', label: '1 hour of extra visibility' },
+        { key: 'b3', label: 'Use anytime' },
+      ],
+      durations: [
+        { id: 'once', planId: 'boost_1', price: 149, days: 0, period: 'one-time', label: 'One-time' },
+      ],
+    },
+    {
+      id: 'dummy-boost-2',
+      slug: 'boost_2',
+      kind: 'boost',
+      name: '2 Boosts',
+      description: 'Stand out for 1 hour each — great for peak evenings.',
+      subtitle: 'Stand out for 1 hour each — great for peak evenings.',
+      badge: 'Starter',
+      boostCount: 2,
+      accentColor: ACCENT,
+      ctaLabel: 'Buy 2 Boosts',
+      features: [
+        { key: 'b1', label: '2 profile Boosts' },
+        { key: 'b2', label: '1 hour of extra visibility each' },
+        { key: 'b3', label: 'Use anytime' },
+      ],
+      durations: [
+        { id: 'once', planId: 'boost_2', price: 299, days: 0, period: 'one-time', label: 'One-time' },
+      ],
+    },
+    {
+      id: 'dummy-boost-5',
+      slug: 'boost_5',
+      kind: 'boost',
+      name: '5 Boosts',
+      description: 'More Boosts at a lower price per boost.',
+      subtitle: 'More Boosts at a lower price per boost.',
+      badge: 'Best deal',
+      boostCount: 5,
+      accentColor: ACCENT,
+      ctaLabel: 'Buy 5 Boosts',
+      features: [
+        { key: 'b1', label: '5 profile Boosts' },
+        { key: 'b2', label: '1 hour of extra visibility each' },
+        { key: 'b3', label: 'Use anytime' },
+      ],
+      durations: [
+        { id: 'once', planId: 'boost_5', price: 599, days: 0, period: 'one-time', label: 'One-time' },
+      ],
+    },
+  ],
+};
+
 const FEATURE_ICONS = [
   IconHeart,
   IconEye,
@@ -86,7 +231,7 @@ const weightTheme = (weight, accentColor, lightOnDark) => {
       surface: '#E8F7F8',
       selectedSurface: '#DDF3F5',
       lightOnDark: false,
-      highlight: 'Most chosen',
+      highlight: 'Most popular',
     };
   }
   return {
@@ -221,18 +366,15 @@ const CheckCell = ({ on, dark }) => (
 
 const MembershipChip = ({ tier, selected, onPress }) => {
   const dark = Boolean(tier.lightOnDark);
-  const scale = useRef(new Animated.Value(selected ? 1 : 0.98)).current;
-
-  useEffect(() => {
-    Animated.timing(scale, {
-      toValue: selected ? 1 : 0.98,
-      duration: 220,
-      useNativeDriver: true,
-    }).start();
-  }, [scale, selected]);
+  const showBadge = Boolean(tier.highlight && selected);
 
   return (
-    <Animated.View style={{ flex: 1, transform: [{ scale }] }}>
+    <View style={styles.memberChipWrap}>
+      {showBadge ? (
+        <View style={[styles.chipRibbon, { backgroundColor: tier.accent }]}>
+          <AppText style={styles.chipRibbonText}>{tier.highlight}</AppText>
+        </View>
+      ) : null}
       <Pressable
         onPress={onPress}
         style={[
@@ -242,25 +384,17 @@ const MembershipChip = ({ tier, selected, onPress }) => {
               ? tier.selectedSurface || tier.surface
               : IVORY,
             borderColor: selected ? tier.accent : INK_LINE,
-            borderWidth: selected ? 1.5 : 1,
+            borderWidth: 1,
           },
-          selected && tier.weight === 'aspirational' && styles.memberChipLift,
-          selected && dark && styles.memberChipDark,
         ]}
       >
-        {tier.highlight && selected ? (
-          <View style={[styles.chipRibbon, { backgroundColor: tier.accent }]}>
-            <AppText style={styles.chipRibbonText}>{tier.highlight}</AppText>
-          </View>
-        ) : (
-          <View style={styles.chipRibbonSpacer} />
-        )}
         <AppText
           style={[
             styles.memberName,
             { color: selected && dark ? '#FFFFFF' : CHARCOAL },
             selected && tier.weight === 'exclusive' && styles.memberNameExclusive,
           ]}
+          numberOfLines={1}
         >
           {tier.displayName}
         </AppText>
@@ -281,7 +415,7 @@ const MembershipChip = ({ tier, selected, onPress }) => {
             styles.memberHint,
             { color: selected && dark ? 'rgba(255,255,255,0.72)' : INK_MUTED },
           ]}
-          numberOfLines={2}
+          numberOfLines={1}
         >
           {tier.weight === 'accessible'
             ? 'Discover'
@@ -290,7 +424,7 @@ const MembershipChip = ({ tier, selected, onPress }) => {
               : 'Exclusive'}
         </AppText>
       </Pressable>
-    </Animated.View>
+    </View>
   );
 };
 
@@ -460,7 +594,7 @@ const SubscriptionScreen = ({ navigation, route }) => {
     setCatalogError('');
     try {
       const [data, catalog] = await Promise.all([
-        getSubscriptionMe(),
+        getSubscriptionMe().catch(() => null),
         getSubscriptionPackages().catch(() => null),
       ]);
       setRazorpayConfigured(Boolean(data?.razorpayConfigured));
@@ -469,18 +603,28 @@ const SubscriptionScreen = ({ navigation, route }) => {
         active: Boolean(data?.boost?.active),
         credits: Math.max(0, Number(data?.boost?.credits) || 0),
       });
-      const source = catalog?.packages?.length
+      const live = catalog?.packages?.length
         ? catalog
         : {
             packages: data?.packages || [],
             boosts: data?.boosts || [],
           };
-      if (!source.packages?.length && !source.boosts?.length) {
-        setCatalogError('No membership packages are available right now.');
-      }
+      // Prefer live catalog; fall back to full dummy set so every category is viewable.
+      const source =
+        live.packages?.length || live.boosts?.length
+          ? {
+              packages: live.packages?.length
+                ? live.packages
+                : DUMMY_MEMBERSHIP_CATALOG.packages,
+              boosts: live.boosts?.length
+                ? live.boosts
+                : DUMMY_MEMBERSHIP_CATALOG.boosts,
+            }
+          : DUMMY_MEMBERSHIP_CATALOG;
       applyCatalog(source);
     } catch {
-      setCatalogError('Could not load membership packages. Pull to refresh or try again.');
+      applyCatalog(DUMMY_MEMBERSHIP_CATALOG);
+      setCatalogError('Showing sample plans — reconnect to purchase.');
     } finally {
       setCatalogLoading(false);
     }
@@ -644,7 +788,9 @@ const SubscriptionScreen = ({ navigation, route }) => {
         ) : null}
 
         {catalogLoading ? (
-          <AppText style={styles.sectionHint}>Loading membership packages…</AppText>
+          <View style={styles.catalogLoader}>
+            <AppLoader size="large" />
+          </View>
         ) : null}
         {catalogError ? (
           <View style={styles.activeBanner}>
@@ -655,7 +801,7 @@ const SubscriptionScreen = ({ navigation, route }) => {
           </View>
         ) : null}
 
-        {selectedTier ? (
+        {!catalogLoading && selectedTier ? (
           <>
             <AppText style={styles.sectionLabel}>Membership</AppText>
             <View style={styles.memberRow}>
@@ -852,11 +998,6 @@ const SubscriptionScreen = ({ navigation, route }) => {
           </AppText>
         ) : null}
 
-        <Pressable onPress={() => navigation.goBack()} style={styles.dismiss}>
-          <AppText align="center" style={styles.dismissText}>
-            Not now
-          </AppText>
-        </Pressable>
       </ScrollView>
 
       <SuccessMoment
@@ -952,52 +1093,47 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 14,
   },
+  memberChipWrap: {
+    flex: 1,
+    paddingTop: 12,
+  },
   memberChip: {
     borderRadius: 16,
     paddingHorizontal: 10,
-    paddingBottom: 14,
-    paddingTop: 8,
-    minHeight: 108,
-    justifyContent: 'flex-start',
-  },
-  memberChipLift: {
-    shadowColor: ACCENT,
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
-  },
-  memberChipDark: {
-    shadowColor: '#000',
-    shadowOpacity: 0.18,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+    paddingBottom: 12,
+    paddingTop: 14,
+    height: 100,
+    justifyContent: 'center',
   },
   chipRibbon: {
-    alignSelf: 'flex-start',
+    position: 'absolute',
+    top: 0,
+    alignSelf: 'center',
+    zIndex: 2,
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    marginBottom: 8,
-  },
-  chipRibbonSpacer: {
-    height: 20,
-    marginBottom: 8,
   },
   chipRibbonText: {
     color: '#FFFFFF',
-    fontSize: 9,
-    letterSpacing: 0.4,
+    fontSize: 8,
+    letterSpacing: 0.3,
     fontWeight: '700',
     fontFamily: BrandFont.ui,
     textTransform: 'uppercase',
+    textAlign: 'center',
   },
   memberName: {
     fontSize: 18,
     fontFamily: BrandFont.uiBold,
     fontWeight: '600',
     marginBottom: 8,
+  },
+  catalogLoader: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 56,
+    minHeight: 180,
   },
   memberNameExclusive: {
     letterSpacing: 0.4,
@@ -1332,15 +1468,6 @@ const styles = StyleSheet.create({
     color: '#C23B32',
     marginTop: 16,
     fontSize: 13,
-    fontFamily: BrandFont.uiRegular,
-  },
-  dismiss: {
-    marginTop: 22,
-    paddingVertical: 10,
-  },
-  dismissText: {
-    color: INK_MUTED,
-    fontSize: 14,
     fontFamily: BrandFont.uiRegular,
   },
 });

@@ -20,7 +20,7 @@ const SCREEN = '#FFFFFF';
 const TEAL = '#00ABBB';
 const INK = '#1C1C1C';
 const MAX_BYTES_NOTE = 2_000_000;
-const MAX_PHOTOS = 8;
+const MAX_PHOTOS = 4;
 
 /**
  * Upload step — multi-select gallery fill + circular DP edit/crop outside controls.
@@ -230,7 +230,7 @@ const PhotoUploadStep = ({
         Upload your image
       </AppText>
       <AppText align="center" style={styles.subtitle}>
-        Up to {MAX_PHOTOS} photos. Your first photo is the primary profile image.
+        Add your main photo, then up to 3 more optional photos.
       </AppText>
 
       {pickWarning ? (

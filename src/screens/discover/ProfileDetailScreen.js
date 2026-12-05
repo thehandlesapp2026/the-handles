@@ -26,12 +26,13 @@ import {
 import { getDiscoverProfile, likeProfile } from '../../services/accountService';
 import { fetchMe } from '../../services/authService';
 import { getMyProfile } from '../../services/profileService';
-import { ACCENT, INK, INK_MUTED } from '../../theme/brand';
+import { ACCENT, CANVAS, INK, INK_MUTED } from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width: SCREEN_W } = Dimensions.get('window');
-const PAGE_PAD = 16;
+/** Match InkScaffold content pad (24) — do not double-pad or cards clip. */
+const PAGE_PAD = 24;
 const PHOTO_W = SCREEN_W - PAGE_PAD * 2;
 const PHOTO_H = Math.round(PHOTO_W * (5 / 4));
 
@@ -75,12 +76,10 @@ const prefersGender = (interestedIn, otherGender) => {
   return wants.has(bucket);
 };
 
-/** Match % from prefs discussed earlier: city, age band, gender prefs, interests, languages. */
 const computeMatchPercent = (meProfile, other) => {
   if (!other) return 72;
   if (other.matchPercent != null) return Math.round(Number(other.matchPercent));
   if (other.matchScore != null && Number(other.matchScore) > 0) {
-    // locationScore is 10–100; map into a friendly 58–97 band
     const raw = Number(other.matchScore);
     return Math.min(97, Math.max(58, Math.round(55 + raw * 0.35)));
   }
@@ -229,7 +228,41 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     }
     getDiscoverProfile(userId)
       .then((data) => {
-        if (mounted) setProfile(data);
+        if (!mounted) return;
+        setProfile((prev) => {
+          const next = { ...(prev || {}), ...(data || {}) };
+          const keepIfRicher = (key) => {
+            const before = prev?.[key];
+            const after = data?.[key];
+            if (Array.isArray(before) && before.length && Array.isArray(after) && !after.length) {
+              next[key] = before;
+            } else if (
+              typeof before === 'string' &&
+              before.trim() &&
+              typeof after === 'string' &&
+              !after.trim()
+            ) {
+              next[key] = before;
+            }
+          };
+          [
+            'bio',
+            'prompt',
+            'height',
+            'occupation',
+            'education',
+            'intention',
+            'religion',
+            'interests',
+            'languages',
+            'basics',
+            'pronouns',
+            'sexuality',
+            'drinking',
+            'smoking',
+          ].forEach(keepIfRicher);
+          return next;
+        });
       })
       .catch((error) => {
         if (mounted) {
@@ -257,6 +290,31 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   }, [userId, photos.length]);
 
   const { top, rest } = useMemo(() => splitBasics(profile), [profile]);
+  /** Fixed order: height → job → education → religion → intention. */
+  const detailBasics = useMemo(() => {
+    const byIcon = new Map();
+    (rest || []).forEach((item) => {
+      if (item?.icon && item?.label) byIcon.set(item.icon, item);
+    });
+    const pick = (icon, label) => {
+      if (label) return { icon, label };
+      return byIcon.get(icon) || null;
+    };
+    return [
+      pick('height', profile?.height),
+      pick('job', profile?.occupation),
+      pick('education', profile?.education),
+      pick('religion', profile?.religion),
+      pick('intention', profile?.intention),
+    ].filter(Boolean);
+  }, [profile, rest]);
+  const aboutText = profile?.bio || '';
+  const interestList = Array.isArray(profile?.interests)
+    ? profile.interests.filter(Boolean)
+    : [];
+  const languageList = Array.isArray(profile?.languages)
+    ? profile.languages.filter(Boolean)
+    : [];
   const matchPercent = useMemo(
     () => computeMatchPercent(myProfile, profile),
     [myProfile, profile],
@@ -356,6 +414,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
           </View>
         ) : (
           <ScrollView
+            style={styles.scroll}
             contentContainerStyle={styles.content}
             showsVerticalScrollIndicator={false}
           >
@@ -447,33 +506,33 @@ const ProfileDetailScreen = ({ navigation, route }) => {
               </View>
             </View>
 
-            {rest.length ? <ProfileBasicsCard items={rest} /> : null}
-
-            {(profile?.interests?.length || profile?.languages?.length) ? (
+            {aboutText ? (
               <View style={styles.infoCard}>
-                {profile?.interests?.length ? (
-                  <View style={styles.storySection}>
-                    <AppText style={styles.storyLabel}>Interests</AppText>
-                    <AppText style={styles.storyBody}>
-                      {profile.interests.join(', ')}
-                    </AppText>
-                  </View>
-                ) : null}
-                {profile?.languages?.length ? (
-                  <View style={styles.storySection}>
-                    <AppText style={styles.storyLabel}>Languages</AppText>
-                    <AppText style={styles.storyBody}>
-                      {profile.languages.join(', ')}
-                    </AppText>
-                  </View>
-                ) : null}
+                <AppText style={styles.storyLabel}>About me</AppText>
+                <AppText style={styles.storyBody}>{aboutText}</AppText>
               </View>
             ) : null}
 
-            {profile?.bio ? (
+            {detailBasics.length ? <ProfileBasicsCard items={detailBasics} /> : null}
+
+            {(interestList.length || languageList.length) ? (
               <View style={styles.infoCard}>
-                <AppText style={styles.storyLabel}>Bio</AppText>
-                <AppText style={styles.storyBody}>{profile.bio}</AppText>
+                {interestList.length ? (
+                  <View style={styles.storySection}>
+                    <AppText style={styles.storyLabel}>Interests</AppText>
+                    <AppText style={styles.storyBody}>
+                      {interestList.join(', ')}
+                    </AppText>
+                  </View>
+                ) : null}
+                {languageList.length ? (
+                  <View style={styles.storySection}>
+                    <AppText style={styles.storyLabel}>Languages</AppText>
+                    <AppText style={styles.storyBody}>
+                      {languageList.join(', ')}
+                    </AppText>
+                  </View>
+                ) : null}
               </View>
             ) : null}
 
@@ -544,12 +603,12 @@ const ProfileDetailScreen = ({ navigation, route }) => {
 };
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, backgroundColor: CANVAS },
+  scroll: { flex: 1, backgroundColor: CANVAS },
   pad: { paddingHorizontal: 16, paddingTop: 8 },
   loaderWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 80 },
   content: {
-    paddingHorizontal: PAGE_PAD,
-    paddingBottom: 40,
+    paddingBottom: 120,
   },
   headerBlock: {
     marginBottom: 14,
@@ -628,15 +687,17 @@ const styles = StyleSheet.create({
     width: 18,
   },
   topRow: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.08)',
-    borderRadius: 18,
+    borderRadius: 20,
     backgroundColor: '#FFFFFF',
-    paddingVertical: 14,
+    paddingVertical: 16,
     paddingHorizontal: 8,
-    marginBottom: 16,
+    marginTop: 4,
+    marginBottom: 14,
   },
   topCol: {
     flex: 1,
@@ -651,8 +712,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.12)',
   },
   topValue: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
     color: INK,
     fontFamily: BrandFont.ui,
     textAlign: 'center',

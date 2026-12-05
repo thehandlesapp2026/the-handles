@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  Image,
+  Dimensions,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,15 +11,154 @@ import InkScaffold from '../../components/layout/InkScaffold';
 import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
 import MatchConfirmModal from '../../components/dating/MatchConfirmModal';
+import StackedMatchCarousel from '../../components/dating/StackedMatchCarousel';
+import ProfileBasicsCard from '../../components/dating/ProfileBasicsCard';
 import { EmptyStateCard } from '../../components/EmptyStateArt';
-import { IconRose } from '../../components/icons/SvgIcon';
+import {
+  IconCake,
+  IconPeople,
+  IconPin,
+  IconVerified,
+} from '../../components/icons/SvgIcon';
 import {
   activateBoost,
   likeProfile,
   listReceivedLikes,
 } from '../../services/accountService';
 import { BrandFont } from '../../theme/fonts';
-import { ACCENT, CANVAS, INK, INK_MUTED, LINE } from '../../theme/brand';
+import { ACCENT, CANVAS, INK, INK_MUTED } from '../../theme/brand';
+
+const { width: SCREEN_W } = Dimensions.get('window');
+const PAGE_PAD = 24;
+const PHOTO_W = SCREEN_W - PAGE_PAD * 2;
+const PHOTO_H = Math.round(PHOTO_W * (5 / 4));
+
+const DUMMY_LIKES = [
+  {
+    id: 'dummy-1',
+    userId: 'dummy-1',
+    name: 'Priya',
+    age: 23,
+    city: 'Chennai',
+    gender: 'Woman',
+    height: `5'4"`,
+    occupation: 'Designer',
+    education: 'NIFT',
+    intention: 'Long-term relationship',
+    religion: 'Hindu',
+    bio: 'Coffee, Tamil cinema, and long walks by the beach.',
+    prompt: 'Best travel story',
+    prompts: [
+      { question: 'A little more about me', answer: 'Best travel story' },
+    ],
+    interests: ['Travel', 'Design', 'Tamil movies'],
+    languages: ['Tamil', 'English'],
+    faceVerified: true,
+    matchPercent: 90,
+    active: 'Active recently',
+    photos: [
+      'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=800&q=80',
+      'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=800&q=80',
+      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=800&q=80',
+    ],
+    isDummy: true,
+  },
+  {
+    id: 'dummy-2',
+    userId: 'dummy-2',
+    name: 'Ananya',
+    age: 26,
+    city: 'Bengaluru',
+    gender: 'Woman',
+    height: `5'6"`,
+    occupation: 'Product manager',
+    education: 'IIT Madras',
+    intention: 'Life partner',
+    religion: 'Spiritual',
+    bio: 'Weekend hikes, indie playlists, and trying every dosa joint in town.',
+    prompt: 'Together, we could find every dosa joint in town.',
+    prompts: [
+      {
+        question: 'A little more about me',
+        answer: 'Together, we could find every dosa joint in town.',
+      },
+    ],
+    interests: ['Hiking', 'Startups', 'Cooking'],
+    languages: ['Kannada', 'English', 'Hindi'],
+    faceVerified: true,
+    matchPercent: 84,
+    active: 'Active today',
+    photos: [
+      'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=800&q=80',
+      'https://images.unsplash.com/photo-1488426862026-3ee34a7dece8?w=800&q=80',
+    ],
+    isDummy: true,
+  },
+  {
+    id: 'dummy-3',
+    userId: 'dummy-3',
+    name: 'Meera',
+    age: 24,
+    city: 'Hyderabad',
+    gender: 'Woman',
+    height: `5'5"`,
+    occupation: 'Architect',
+    education: 'SPA Delhi',
+    intention: 'Figuring it out',
+    religion: 'Hindu',
+    bio: 'Sketchbooks, chai, and Telugu poetry on rainy evenings.',
+    prompt: 'I go crazy for rainy evenings and old bookstores.',
+    prompts: [
+      {
+        question: 'A little more about me',
+        answer: 'I go crazy for rainy evenings and old bookstores.',
+      },
+    ],
+    interests: ['Art', 'Architecture', 'Poetry'],
+    languages: ['Telugu', 'English', 'Hindi'],
+    faceVerified: false,
+    matchPercent: 78,
+    active: 'Active recently',
+    photos: [
+      'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=800&q=80',
+      'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=800&q=80',
+    ],
+    isDummy: true,
+  },
+];
+
+const mapLikeToProfile = (like) => ({
+  id: like.id,
+  userId: like.userId,
+  name: like.name,
+  age: like.age,
+  city: like.city || like.location,
+  gender: like.gender,
+  height: like.height,
+  occupation: like.occupation,
+  education: like.education,
+  intention: like.intention,
+  religion: like.religion,
+  bio: like.bio || like.comment,
+  prompt: like.prompt || like.likedPrompt,
+  prompts: like.prompts,
+  interests: like.interests,
+  languages: like.languages,
+  faceVerified: like.faceVerified,
+  matchPercent: like.matchPercent || like.matchScore || 72,
+  active: like.active || 'Active recently',
+  photos: Array.isArray(like.photos) && like.photos.length
+    ? like.photos
+    : like.photo
+      ? [like.photo]
+      : [],
+  isDummy: Boolean(like.isDummy),
+});
+
+const firstPhoto = (person) => {
+  const list = Array.isArray(person?.photos) ? person.photos.filter(Boolean) : [];
+  return list[0] || null;
+};
 
 const LikesScreen = ({ navigation }) => {
   const [likes, setLikes] = useState([]);
@@ -27,7 +166,7 @@ const LikesScreen = ({ navigation }) => {
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState('');
   const [boostNote, setBoostNote] = useState('');
-  const [active, setActive] = useState(null);
+  const [personIndex, setPersonIndex] = useState(0);
   const [matchOpen, setMatchOpen] = useState(false);
   const [matchedName, setMatchedName] = useState('');
 
@@ -36,16 +175,15 @@ const LikesScreen = ({ navigation }) => {
     setErrorText('');
     try {
       const rows = await listReceivedLikes();
-      setLikes(Array.isArray(rows) ? rows : []);
+      const mapped = (Array.isArray(rows) ? rows : []).map(mapLikeToProfile);
+      setLikes(mapped.length ? mapped : DUMMY_LIKES);
+      setPersonIndex(0);
     } catch (error) {
       const message = error?.response?.data?.message || 'Could not load likes.';
-      // Never surface email-verify copy on this screen — empty art handles the state.
-      if (!/email/i.test(String(message))) {
-        setErrorText(message);
-      } else {
-        setErrorText('');
-      }
-      setLikes([]);
+      if (!/email/i.test(String(message))) setErrorText(message);
+      else setErrorText('');
+      setLikes(DUMMY_LIKES);
+      setPersonIndex(0);
     } finally {
       setLoading(false);
     }
@@ -57,29 +195,57 @@ const LikesScreen = ({ navigation }) => {
     }, [load]),
   );
 
-  const sortedLikes = useMemo(() => {
-    const rank = (row) => {
-      let score = 0;
-      if (row.isTop || row.isPopular || row.isPremium) score += 100;
-      if (row.isGreeting || row.kind === 'greeting') score += 40;
-      score += Math.max(
-        0,
-        20 - Math.min(20, Date.now() - new Date(row.createdAt || 0).getTime() / 3.6e6),
-      );
-      return score;
-    };
-    return [...likes].sort((a, b) => rank(b) - rank(a));
-  }, [likes]);
+  const person = likes[personIndex] || null;
+  const nextPerson = likes.length > 1 ? likes[(personIndex + 1) % likes.length] : null;
+  const frontUri = firstPhoto(person);
+  const backUri = firstPhoto(nextPerson) || firstPhoto(person);
+  const matchPct =
+    person?.matchPercent != null ? Math.round(Number(person.matchPercent)) : null;
+
+  const restBasics = useMemo(() => {
+    if (!person) return [];
+    return [
+      person.height ? { icon: 'height', label: person.height } : null,
+      person.occupation ? { icon: 'job', label: person.occupation } : null,
+      person.education ? { icon: 'education', label: person.education } : null,
+      person.religion ? { icon: 'religion', label: person.religion } : null,
+      person.intention ? { icon: 'intention', label: person.intention } : null,
+    ].filter(Boolean);
+  }, [person]);
+
+  const goNextPerson = () => {
+    if (likes.length < 2) return;
+    setPersonIndex((i) => (i + 1) % likes.length);
+  };
+
+  const goPrevPerson = () => {
+    if (likes.length < 2) return;
+    setPersonIndex((i) => (i - 1 + likes.length) % likes.length);
+  };
+
+  const openFullProfile = () => {
+    if (!person) return;
+    navigation.navigate('Discover', {
+      screen: 'ProfileDetail',
+      params: {
+        userId: person.isDummy ? undefined : person.userId,
+        preview: { ...person },
+      },
+    });
+  };
 
   const onMatch = async () => {
-    if (!active?.userId || busy) return;
+    if (!person?.userId || busy || person.isDummy) return;
     setBusy(true);
     setErrorText('');
     try {
-      const result = await likeProfile(active.userId);
-      const name = active.name;
-      setLikes((prev) => prev.filter((item) => item.id !== active.id));
-      setActive(null);
+      const result = await likeProfile(person.userId);
+      const name = person.name;
+      setLikes((prev) => {
+        const next = prev.filter((item) => item.id !== person.id);
+        setPersonIndex((i) => Math.min(i, Math.max(0, next.length - 1)));
+        return next.length ? next : DUMMY_LIKES;
+      });
       if (result?.matched) {
         setMatchedName(name);
         setMatchOpen(true);
@@ -91,26 +257,17 @@ const LikesScreen = ({ navigation }) => {
         return;
       }
       if (code === 'EMAIL_UNVERIFIED') {
-        navigation.getParent()?.navigate('Discover', {
-          screen: 'VerifyRequired',
-          params: {},
-        });
+        navigation.navigate('Discover', { screen: 'VerifyRequired', params: {} });
         return;
       }
       if (code === 'FACE_REQUIRED') {
-        navigation.getParent()?.navigate('Discover', { screen: 'FaceVerify' });
+        navigation.navigate('Discover', { screen: 'FaceVerify' });
         return;
       }
       setErrorText(error?.response?.data?.message || 'Could not match. Try again.');
     } finally {
       setBusy(false);
     }
-  };
-
-  const onPass = () => {
-    if (!active) return;
-    setLikes((prev) => prev.filter((item) => item.id !== active.id));
-    setActive(null);
   };
 
   return (
@@ -133,9 +290,7 @@ const LikesScreen = ({ navigation }) => {
                 navigation.navigate('Profile', { screen: 'Subscription' });
                 return;
               }
-              setErrorText(
-                error?.response?.data?.message || 'Could not start Boost.',
-              );
+              setErrorText(error?.response?.data?.message || 'Could not start Boost.');
             }
           }}
         >
@@ -145,92 +300,100 @@ const LikesScreen = ({ navigation }) => {
         </Pressable>
       }
     >
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
-        <AppText style={styles.headline}>
-          People who{'\n'}liked you
-        </AppText>
-        <AppText color={INK_MUTED} style={styles.copy}>
-          Top likes and greetings show first. Like them back to match — then you can chat.
-        </AppText>
+      {loading ? (
+        <AppLoader size="large" fullScreen />
+      ) : !person ? (
+        <EmptyStateCard
+          plain
+          kind="likes"
+          title="No likes yet"
+          message="People who liked you will appear here."
+        />
+      ) : (
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.headerBlock}>
+            <View style={styles.nameRow}>
+              <AppText style={styles.name}>{person.name || 'Member'}</AppText>
+              {person.faceVerified ? (
+                <IconVerified color={ACCENT} size={20} />
+              ) : null}
+            </View>
+            <AppText style={styles.meta}>{person.active || 'Active recently'}</AppText>
+            {matchPct != null ? (
+              <View style={styles.matchRow}>
+                <AppText style={styles.matchPct}>{matchPct}%</AppText>
+                <AppText style={styles.matchLabel}>matches your profile</AppText>
+              </View>
+            ) : null}
+          </View>
 
-        {loading ? (
-          <AppLoader size="medium" style={{ marginTop: 24 }} />
-        ) : sortedLikes.length === 0 ? (
-          <EmptyStateCard
-            plain
-            kind="likes"
-            title="No likes yet"
-            message="Liked people will list here. Keep your profile fresh."
+          <StackedMatchCarousel
+            frontUri={frontUri}
+            backUri={backUri}
+            width={PHOTO_W}
+            height={PHOTO_H}
+            showHeart={!person.isDummy}
+            canLike={!person.isDummy}
+            liking={busy}
+            onLike={onMatch}
+            onSwipeNext={goNextPerson}
+            onSwipePrev={goPrevPerson}
           />
-        ) : (
-          sortedLikes.map((like, index) => {
-            const isGreeting = Boolean(like.isGreeting || like.kind === 'greeting');
-            const isTop = Boolean(
-              like.isTop || like.isPopular || like.isPremium || index < 2,
-            );
-            return (
-              <Pressable
-                key={like.id}
-                onPress={() => setActive(like)}
-                style={[styles.row, isTop && styles.rowTop]}
-              >
-                <Image source={{ uri: like.photo || undefined }} style={styles.avatar} />
-                <View style={styles.meta}>
-                  <View style={styles.nameRow}>
-                    <AppText style={styles.name}>{like.name}</AppText>
-                    {isTop ? (
-                      <View style={styles.topPill}>
-                        <AppText style={styles.topPillText}>Top</AppText>
-                      </View>
-                    ) : null}
-                    {isGreeting ? (
-                      <View style={styles.greetPill}>
-                        <IconRose color={ACCENT} size={14} />
-                        <AppText style={styles.greetPillText}>Greeting</AppText>
-                      </View>
-                    ) : null}
-                  </View>
-                  <AppText color={INK_MUTED} numberOfLines={2} style={styles.comment}>
-                    {isGreeting
-                      ? like.comment || 'Sent you a greeting'
-                      : like.comment || like.likedPrompt || 'Liked your profile'}
-                  </AppText>
-                </View>
-              </Pressable>
-            );
-          })
-        )}
 
-        {boostNote ? (
-          <AppText style={styles.boostNote}>{boostNote}</AppText>
-        ) : null}
-        {errorText ? <AppText style={styles.error}>{errorText}</AppText> : null}
-      </ScrollView>
+          {likes.length > 1 ? (
+            <View style={styles.personDots}>
+              {likes.map((item, i) => (
+                <View
+                  key={item.id}
+                  style={[styles.personDot, i === personIndex && styles.personDotActive]}
+                />
+              ))}
+            </View>
+          ) : null}
 
-      {active ? (
-        <View style={styles.sheet}>
-          <AppText style={styles.sheetTitle}>{active.name}</AppText>
-          <AppText color={INK_MUTED} style={{ marginTop: 8, marginBottom: 20 }}>
-            {active.isGreeting || active.kind === 'greeting'
-              ? active.comment || 'Sent you a greeting'
-              : active.comment || 'Liked something on your profile'}
-          </AppText>
+          <View style={styles.topRow}>
+            <View style={styles.topCol}>
+              <IconCake color={INK_MUTED} size={18} />
+              <AppText style={styles.topValue} numberOfLines={1}>
+                {person.age != null ? String(person.age) : '—'}
+              </AppText>
+            </View>
+            <View style={styles.topDivider} />
+            <View style={styles.topCol}>
+              <IconPin color={INK_MUTED} size={18} />
+              <AppText style={styles.topValue} numberOfLines={1}>
+                {person.city || '—'}
+              </AppText>
+            </View>
+            <View style={styles.topDivider} />
+            <View style={styles.topCol}>
+              <IconPeople color={INK_MUTED} size={18} />
+              <AppText style={styles.topValue} numberOfLines={1}>
+                {person.gender || '—'}
+              </AppText>
+            </View>
+          </View>
+
+          {restBasics.length ? <ProfileBasicsCard items={restBasics} /> : null}
+
+          {boostNote ? <AppText style={styles.boostNote}>{boostNote}</AppText> : null}
+          {errorText ? <AppText style={styles.error}>{errorText}</AppText> : null}
+
           <Pressable
-            style={[styles.primary, busy && { opacity: 0.7 }]}
-            disabled={busy}
-            onPress={onMatch}
+            style={({ pressed }) => [
+              styles.viewBtn,
+              pressed && styles.viewBtnPressed,
+            ]}
+            onPress={openFullProfile}
           >
-            <AppText variant="button" color={CANVAS} align="center">
-              {busy ? 'Matching…' : 'Match'}
-            </AppText>
+            <AppText style={styles.viewBtnText}>Discover More</AppText>
           </Pressable>
-          <Pressable style={styles.secondary} disabled={busy} onPress={onPass}>
-            <AppText variant="button" color={INK} align="center">
-              Pass
-            </AppText>
-          </Pressable>
-        </View>
-      ) : null}
+        </ScrollView>
+      )}
 
       <MatchConfirmModal
         visible={matchOpen}
@@ -251,109 +414,109 @@ const LikesScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  list: { paddingBottom: 120 },
-  headline: {
-    letterSpacing: -0.4,
-    marginBottom: 10,
-    fontSize: 34,
-    lineHeight: 41,
-    fontFamily: BrandFont.uiBold,
-    fontWeight: '600',
-    color: INK,
-  },
-  copy: { marginBottom: 20, lineHeight: 22 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: LINE,
-    gap: 14,
-  },
-  rowTop: {
-    backgroundColor: 'rgba(0,171,187,0.06)',
-    marginHorizontal: -8,
-    paddingHorizontal: 8,
-    borderRadius: 14,
-    borderBottomWidth: 0,
-    marginBottom: 6,
-  },
-  avatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 18,
-    backgroundColor: '#E8E8E8',
-  },
-  meta: { flex: 1, minWidth: 0 },
+  scroll: { flex: 1, backgroundColor: CANVAS },
+  content: { paddingBottom: 28 },
+  headerBlock: { marginBottom: 14 },
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 4,
+    gap: 8,
   },
   name: {
-    fontSize: 17,
+    fontSize: 34,
+    lineHeight: 40,
+    fontWeight: '700',
+    color: INK,
+    fontFamily: BrandFont.uiBold,
+  },
+  meta: {
+    marginTop: 4,
+    color: INK_MUTED,
+    fontSize: 14,
+  },
+  matchRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+    marginTop: 8,
+  },
+  matchPct: {
+    color: ACCENT,
+    fontSize: 28,
+    fontWeight: '700',
+    fontFamily: BrandFont.uiBold,
+  },
+  matchLabel: {
+    color: INK_MUTED,
+    fontSize: 15,
+  },
+  personDots: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 12,
+  },
+  personDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#D8D8D8',
+  },
+  personDotActive: {
+    backgroundColor: ACCENT,
+    width: 18,
+  },
+  topRow: {
+    marginTop: 18,
+    marginBottom: 14,
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.08)',
+    backgroundColor: CANVAS,
+    paddingVertical: 16,
+    paddingHorizontal: 8,
+  },
+  topCol: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 6,
+  },
+  topDivider: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: 'stretch',
+    backgroundColor: 'rgba(0,0,0,0.12)',
+  },
+  topValue: {
+    fontSize: 15,
     fontWeight: '700',
     color: INK,
     fontFamily: BrandFont.ui,
   },
-  topPill: {
+  viewBtn: {
+    marginTop: 22,
+    width: '100%',
+    height: 60,
+    borderRadius: 20,
     backgroundColor: ACCENT,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  topPillText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
-  greetPill: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(0,171,187,0.12)',
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    justifyContent: 'center',
   },
-  greetPillText: { color: ACCENT, fontSize: 11, fontWeight: '700' },
-  comment: { fontSize: 13, lineHeight: 18 },
-  boostNote: { color: ACCENT, marginTop: 16, fontWeight: '600' },
-  error: { color: '#C0392B', marginTop: 16 },
-  sheet: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    padding: 20,
-    paddingBottom: 28,
-    backgroundColor: CANVAS,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: LINE,
-    elevation: 12,
+  viewBtnPressed: {
+    opacity: 0.88,
   },
-  sheetTitle: {
-    fontSize: 22,
+  viewBtnText: {
+    color: CANVAS,
+    fontSize: 16,
     fontWeight: '700',
-    color: INK,
-    fontFamily: BrandFont.uiBold,
+    fontFamily: BrandFont.ui,
+    letterSpacing: 0.3,
   },
-  primary: {
-    minHeight: 52,
-    borderRadius: 999,
-    backgroundColor: INK,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
-  },
-  secondary: {
-    minHeight: 52,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: LINE,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  boostNote: { color: ACCENT, marginTop: 14, fontWeight: '600', textAlign: 'center' },
+  error: { color: '#C0392B', marginTop: 12, textAlign: 'center' },
 });
 
 export default LikesScreen;

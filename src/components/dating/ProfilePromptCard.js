@@ -1,32 +1,22 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useTheme } from '../../theme';
 import AppText from '../AppText';
 import CircleControl from './CircleControl';
 import { IconHeart } from '../icons/SvgIcon';
+import { INK, INK_MUTED } from '../../theme/brand';
+import { BrandFont } from '../../theme/fonts';
 
+/** Hinge-style prompt: small question label + large answer + optional like. */
 const ProfilePromptCard = ({ prompt, answer, onLike }) => {
-  const { theme } = useTheme();
+  if (!answer && !prompt) return null;
 
   return (
-    <View
-      style={[
-        styles.card,
-        {
-          backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.border,
-        },
-      ]}
-    >
-      <AppText variant="label" color={theme.colors.textSecondary}>
-        {prompt}
-      </AppText>
-      <AppText variant="prompt" style={styles.answer}>
-        {answer}
-      </AppText>
+    <View style={styles.card}>
+      <AppText style={styles.question}>{prompt || 'A little more about me'}</AppText>
+      <AppText style={styles.answer}>{answer}</AppText>
       {onLike ? (
-        <CircleControl onPress={onLike} size={44} style={styles.like}>
-          <IconHeart size={20} color={theme.colors.textPrimary} />
+        <CircleControl onPress={onLike} size={44} style={styles.like} background="#FFFFFF">
+          <IconHeart size={20} color={INK} />
         </CircleControl>
       ) : null}
     </View>
@@ -35,15 +25,29 @@ const ProfilePromptCard = ({ prompt, answer, onLike }) => {
 
 const styles = StyleSheet.create({
   card: {
+    width: '100%',
     borderWidth: 1,
-    borderRadius: 18,
+    borderColor: 'rgba(0,0,0,0.08)',
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
     padding: 20,
     marginBottom: 16,
     minHeight: 140,
   },
+  question: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: INK_MUTED,
+    fontFamily: BrandFont.ui,
+  },
   answer: {
-    marginTop: 12,
-    paddingRight: 48,
+    marginTop: 14,
+    paddingRight: 56,
+    fontSize: 26,
+    lineHeight: 34,
+    fontWeight: '700',
+    color: INK,
+    fontFamily: BrandFont.uiBold,
   },
   like: {
     position: 'absolute',

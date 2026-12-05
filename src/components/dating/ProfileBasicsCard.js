@@ -1,6 +1,5 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useTheme } from '../../theme';
 import AppText from '../AppText';
 import {
   IconBriefcase,
@@ -31,19 +30,10 @@ const ICONS = {
  * Hinge-style basics: stacked rows (icon + value), not a grid of tiles.
  */
 const ProfileBasicsCard = ({ items = [] }) => {
-  const { theme } = useTheme();
   if (!items.length) return null;
 
   return (
-    <View
-      style={[
-        styles.card,
-        {
-          backgroundColor: theme.colors.surface || '#FFFFFF',
-          borderColor: theme.colors.border || 'rgba(0,0,0,0.08)',
-        },
-      ]}
-    >
+    <View style={styles.card}>
       {items.map((item) => {
         const Icon = ICONS[item.icon] || IconPeople;
         return (
@@ -61,23 +51,26 @@ const ProfileBasicsCard = ({ items = [] }) => {
 
 const styles = StyleSheet.create({
   card: {
+    width: '100%',
     borderWidth: 1,
-    borderRadius: 18,
-    paddingVertical: 6,
-    paddingHorizontal: 16,
+    borderRadius: 20,
+    borderColor: 'rgba(0,0,0,0.08)',
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 8,
+    paddingHorizontal: 18,
     marginBottom: 16,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    paddingVertical: 12,
+    paddingVertical: 13,
   },
   label: {
     flex: 1,
     fontSize: 16,
     lineHeight: 22,
-    fontWeight: '600',
+    fontWeight: '700',
     color: INK,
     fontFamily: BrandFont.ui,
   },
