@@ -64,6 +64,11 @@ export const getSubscriptionMe = async () => {
   return data?.data;
 };
 
+export const cancelSubscription = async () => {
+  const { data } = await apiClient.post('/subscriptions/cancel');
+  return data?.data;
+};
+
 export const getSubscriptionPackages = async () => {
   const { data } = await apiClient.get('/subscriptions/packages');
   return data?.data;

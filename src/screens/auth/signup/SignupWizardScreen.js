@@ -320,7 +320,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
     religion: '',
     interests: [],
     bio: '',
-    photos: [null, null, null, null, null],
+    photos: [null, null, null, null, null, null, null, null],
     ...initialDraft,
   });
 

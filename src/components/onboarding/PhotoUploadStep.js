@@ -20,7 +20,7 @@ const SCREEN = '#FFFFFF';
 const TEAL = '#00ABBB';
 const INK = '#1C1C1C';
 const MAX_BYTES_NOTE = 2_000_000;
-const MAX_PHOTOS = 5;
+const MAX_PHOTOS = 8;
 
 /**
  * Upload step — multi-select gallery fill + circular DP edit/crop outside controls.

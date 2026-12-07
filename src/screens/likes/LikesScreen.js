@@ -169,16 +169,27 @@ const LikesScreen = ({ navigation }) => {
   const [personIndex, setPersonIndex] = useState(0);
   const [matchOpen, setMatchOpen] = useState(false);
   const [matchedName, setMatchedName] = useState('');
+  const [needsUpgrade, setNeedsUpgrade] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setErrorText('');
+    setNeedsUpgrade(false);
     try {
       const rows = await listReceivedLikes();
       const mapped = (Array.isArray(rows) ? rows : []).map(mapLikeToProfile);
       setLikes(mapped.length ? mapped : DUMMY_LIKES);
       setPersonIndex(0);
     } catch (error) {
+      const code = error?.response?.data?.data?.code;
+      const status = error?.response?.status;
+      if (status === 402 || code === 'SUBSCRIPTION_REQUIRED') {
+        setNeedsUpgrade(true);
+        setLikes([]);
+        setPersonIndex(0);
+        setErrorText('');
+        return;
+      }
       const message = error?.response?.data?.message || 'Could not load likes.';
       if (!/email/i.test(String(message))) setErrorText(message);
       else setErrorText('');
@@ -302,6 +313,24 @@ const LikesScreen = ({ navigation }) => {
     >
       {loading ? (
         <AppLoader size="large" fullScreen />
+      ) : needsUpgrade ? (
+        <View style={styles.upgradeWrap}>
+          <EmptyStateCard
+            plain
+            kind="likes"
+            title="See who likes you"
+            message="Upgrade to unlock Likes You and match with people already interested."
+          />
+          <Pressable
+            style={({ pressed }) => [
+              styles.viewBtn,
+              pressed && styles.viewBtnPressed,
+            ]}
+            onPress={() => navigation.navigate('Profile', { screen: 'Subscription' })}
+          >
+            <AppText style={styles.viewBtnText}>View memberships</AppText>
+          </Pressable>
+        </View>
       ) : !person ? (
         <EmptyStateCard
           plain
@@ -416,6 +445,11 @@ const LikesScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: CANVAS },
   content: { paddingBottom: 28 },
+  upgradeWrap: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingBottom: 40,
+  },
   headerBlock: { marginBottom: 14 },
   nameRow: {
     flexDirection: 'row',

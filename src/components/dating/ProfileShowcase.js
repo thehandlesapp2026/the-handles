@@ -1,12 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { Fragment, useMemo } from 'react';
 import { Dimensions, StyleSheet, View } from 'react-native';
 import AppText from '../AppText';
-import StackedMatchCarousel from './StackedMatchCarousel';
+import ProfilePhotoBlock from './ProfilePhotoBlock';
 import ProfileBasicsCard from './ProfileBasicsCard';
+import ProfileSectionCard, { ProfileChipRow, ProfileFactRow } from './ProfileSectionCard';
 import {
   IconCake,
   IconPeople,
   IconPin,
+  IconPremiumPlus,
   IconVerified,
 } from '../icons/SvgIcon';
 import { ACCENT, INK, INK_MUTED } from '../../theme/brand';
@@ -23,7 +25,7 @@ const ageFromBirthday = (birthday) => {
 
 /**
  * Shared profile presentation used by Me → View and Likes cards.
- * Mirrors Discover Profile Detail layout (name, match %, stacked carousel, basics).
+ * Vertical Hinge-style cards (photos + sections). No prompt Q&A.
  */
 const ProfileShowcase = ({
   profile,
@@ -42,13 +44,7 @@ const ProfileShowcase = ({
     return list;
   }, [profile]);
 
-  const [photoIndex, setPhotoIndex] = useState(0);
-  const safeIndex = photos.length ? photoIndex % photos.length : 0;
-  const frontUri = photos[safeIndex] || null;
-  const backUri = photos.length > 1 ? photos[(safeIndex + 1) % photos.length] : null;
-
-  const photoW = SCREEN_W - pagePad * 2;
-  const photoH = Math.round(photoW * (5 / 4));
+  const photoH = Math.round((SCREEN_W - pagePad * 2) * (5 / 4));
 
   const age =
     profile?.age ||
@@ -62,31 +58,149 @@ const ProfileShowcase = ({
       : profile?.matchPercent != null
         ? Math.round(Number(profile.matchPercent))
         : null;
+  const showPlus = Boolean(profile?.isPremium || profile?.isPopular);
+  const aboutText = (profile?.bio || '').trim();
+  const interestList = Array.isArray(profile?.interests)
+    ? profile.interests.filter(Boolean)
+    : [];
+  const languageList = Array.isArray(profile?.languages)
+    ? profile.languages.filter(Boolean)
+    : [];
+  const identityBits = [profile?.pronouns, profile?.sexuality].filter(Boolean);
+  const hasLifestyle = Boolean(profile?.drinking || profile?.smoking);
 
-  /** Same two-card set as Likes: height / job / education / intention / religion. */
   const restBasics = useMemo(() => {
     const items = [
       profile?.height ? { icon: 'height', label: profile.height } : null,
       profile?.occupation ? { icon: 'job', label: profile.occupation } : null,
       profile?.education ? { icon: 'education', label: profile.education } : null,
-      profile?.intention ? { icon: 'intention', label: profile.intention } : null,
       profile?.religion ? { icon: 'religion', label: profile.religion } : null,
+      profile?.intention ? { icon: 'intention', label: profile.intention } : null,
     ].filter(Boolean);
     return items;
   }, [profile]);
+
+  const afterPhoto = (index) => {
+    if (index === 0) {
+      return (
+        <>
+          <View style={styles.topRow}>
+            <View style={styles.topCol}>
+              <IconCake color={INK_MUTED} size={18} />
+              <AppText style={styles.topValue} numberOfLines={1}>
+                {age != null ? String(age) : '—'}
+              </AppText>
+            </View>
+            <View style={styles.topDivider} />
+            <View style={styles.topCol}>
+              <IconPin color={INK_MUTED} size={18} />
+              <AppText style={styles.topValue} numberOfLines={1}>
+                {city}
+              </AppText>
+            </View>
+            <View style={styles.topDivider} />
+            <View style={styles.topCol}>
+              <IconPeople color={INK_MUTED} size={18} />
+              <AppText style={styles.topValue} numberOfLines={1}>
+                {gender}
+              </AppText>
+            </View>
+          </View>
+
+          {aboutText ? (
+            <ProfileSectionCard title="About me">{aboutText}</ProfileSectionCard>
+          ) : null}
+
+          {restBasics.length ? <ProfileBasicsCard items={restBasics} /> : null}
+        </>
+      );
+    }
+    if (index === 1 && interestList.length) {
+      return (
+        <ProfileSectionCard title="Interests">
+          <ProfileChipRow items={interestList} />
+        </ProfileSectionCard>
+      );
+    }
+    if (index === 2 && languageList.length) {
+      return (
+        <ProfileSectionCard title="Languages">
+          <ProfileChipRow items={languageList} />
+        </ProfileSectionCard>
+      );
+    }
+    if (index === 3 && hasLifestyle) {
+      return (
+        <ProfileSectionCard title="Lifestyle">
+          <ProfileFactRow label="Drinking" value={profile?.drinking} />
+          <ProfileFactRow label="Smoking" value={profile?.smoking} />
+        </ProfileSectionCard>
+      );
+    }
+    return null;
+  };
+
+  const leftover = () => {
+    const shownInterests = photos.length > 1;
+    const shownLanguages = photos.length > 2;
+    const shownLifestyle = photos.length > 3;
+    return (
+      <>
+        {!shownInterests && interestList.length ? (
+          <ProfileSectionCard title="Interests">
+            <ProfileChipRow items={interestList} />
+          </ProfileSectionCard>
+        ) : null}
+        {!shownLanguages && languageList.length ? (
+          <ProfileSectionCard title="Languages">
+            <ProfileChipRow items={languageList} />
+          </ProfileSectionCard>
+        ) : null}
+        {!shownLifestyle && hasLifestyle ? (
+          <ProfileSectionCard title="Lifestyle">
+            <ProfileFactRow label="Drinking" value={profile?.drinking} />
+            <ProfileFactRow label="Smoking" value={profile?.smoking} />
+          </ProfileSectionCard>
+        ) : null}
+      </>
+    );
+  };
 
   return (
     <View style={[styles.wrap, style]}>
       <View style={styles.headerBlock}>
         <View style={styles.nameRow}>
-          <AppText style={styles.name}>{profile?.name || 'Member'}</AppText>
+          <AppText style={styles.name}>
+            {profile?.name || 'Member'}
+            {age != null ? `, ${age}` : ''}
+          </AppText>
           {profile?.faceVerified ? (
             <View style={styles.badgeIcon} accessibilityLabel="Face verified">
               <IconVerified color={ACCENT} size={20} />
             </View>
           ) : null}
+          {showPlus ? (
+            <View style={styles.badgeIcon} accessibilityLabel="Premium">
+              <IconPremiumPlus color={ACCENT} size={20} />
+            </View>
+          ) : null}
         </View>
-        <AppText style={styles.meta}>{profile?.active || 'Active recently'}</AppText>
+        {identityBits.length ? (
+          <AppText style={styles.identity}>{identityBits.join(' · ')}</AppText>
+        ) : null}
+        <View style={styles.metaRow}>
+          {profile?.faceVerified ? (
+            <AppText style={styles.badge}>Face verified</AppText>
+          ) : null}
+          {profile?.isPremium ? (
+            <AppText style={styles.badge}>Premium</AppText>
+          ) : null}
+          <AppText style={styles.meta}>
+            {[profile?.active || 'Active recently', city !== '—' ? city : null]
+              .filter(Boolean)
+              .join(' · ')}
+          </AppText>
+        </View>
         {displayMatch != null ? (
           <View style={styles.matchRow}>
             <AppText style={styles.matchPct}>{displayMatch}%</AppText>
@@ -96,68 +210,27 @@ const ProfileShowcase = ({
       </View>
 
       {photos.length ? (
-        <>
-          <StackedMatchCarousel
-            frontUri={frontUri}
-            backUri={backUri}
-            width={photoW}
-            height={photoH}
-            showHeart={showHeart}
-            canLike={showHeart}
-            onLike={onLike}
-            onSwipeNext={() =>
-              setPhotoIndex((i) => (i + 1) % Math.max(photos.length, 1))
-            }
-            onSwipePrev={() =>
-              setPhotoIndex(
-                (i) => (i - 1 + photos.length) % Math.max(photos.length, 1),
-              )
-            }
-          />
-          {photos.length > 1 ? (
-            <View style={styles.carouselDots}>
-              {photos.map((_, i) => (
-                <View
-                  key={`dot-${i}`}
-                  style={[
-                    styles.carouselDot,
-                    i === safeIndex && styles.carouselDotActive,
-                  ]}
-                />
-              ))}
-            </View>
-          ) : null}
-        </>
+        photos.map((uri, index) => (
+          <Fragment key={`photo-${index}-${uri}`}>
+            <ProfilePhotoBlock
+              uri={uri}
+              height={photoH}
+              onLike={
+                showHeart
+                  ? () => onLike?.({ type: 'photo', uri, index })
+                  : undefined
+              }
+            />
+            {afterPhoto(index)}
+          </Fragment>
+        ))
       ) : (
         <View style={[styles.photoEmpty, { height: photoH }]}>
           <AppText color={INK_MUTED}>No photos yet</AppText>
         </View>
       )}
 
-      <View style={styles.topRow}>
-        <View style={styles.topCol}>
-          <IconCake color={INK_MUTED} size={18} />
-          <AppText style={styles.topValue} numberOfLines={1}>
-            {age != null ? String(age) : '—'}
-          </AppText>
-        </View>
-        <View style={styles.topDivider} />
-        <View style={styles.topCol}>
-          <IconPin color={INK_MUTED} size={18} />
-          <AppText style={styles.topValue} numberOfLines={1}>
-            {city}
-          </AppText>
-        </View>
-        <View style={styles.topDivider} />
-        <View style={styles.topCol}>
-          <IconPeople color={INK_MUTED} size={18} />
-          <AppText style={styles.topValue} numberOfLines={1}>
-            {gender}
-          </AppText>
-        </View>
-      </View>
-
-      {restBasics.length ? <ProfileBasicsCard items={restBasics} /> : null}
+      {leftover()}
     </View>
   );
 };
@@ -183,8 +256,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  meta: {
+  identity: {
+    marginTop: 8,
+    color: INK,
+    fontSize: 15,
+    fontWeight: '500',
+    fontFamily: BrandFont.ui,
+  },
+  metaRow: {
     marginTop: 4,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  badge: {
+    color: ACCENT,
+    fontSize: 14,
+    fontWeight: '600',
+    fontFamily: BrandFont.ui,
+  },
+  meta: {
     color: INK_MUTED,
     fontSize: 14,
   },
@@ -202,50 +294,35 @@ const styles = StyleSheet.create({
   },
   matchLabel: {
     color: INK_MUTED,
-    fontSize: 15,
-  },
-  carouselDots: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 10,
-    marginBottom: 4,
-  },
-  carouselDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#D0D0D0',
-  },
-  carouselDotActive: {
-    width: 22,
-    backgroundColor: ACCENT,
+    fontSize: 14,
   },
   photoEmpty: {
+    width: '100%',
     borderRadius: 24,
-    backgroundColor: '#EFEFEF',
+    backgroundColor: '#E8E8E8',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
+    marginBottom: 16,
   },
   topRow: {
-    marginTop: 18,
-    marginBottom: 14,
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 20,
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.08)',
+    borderRadius: 20,
     backgroundColor: '#FFFFFF',
     paddingVertical: 16,
     paddingHorizontal: 8,
+    marginTop: 4,
+    marginBottom: 14,
   },
   topCol: {
     flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
+    paddingHorizontal: 4,
   },
   topDivider: {
     width: StyleSheet.hairlineWidth,
@@ -257,6 +334,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: INK,
     fontFamily: BrandFont.ui,
+    textAlign: 'center',
   },
 });
 

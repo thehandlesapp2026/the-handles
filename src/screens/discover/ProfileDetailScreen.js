@@ -13,14 +13,19 @@ import AppText from '../../components/AppText';
 import SuccessMoment from '../../components/SuccessMoment';
 import FloatingHearts from '../../components/FloatingHearts';
 import ProfileBasicsCard from '../../components/dating/ProfileBasicsCard';
+import ProfilePhotoBlock from '../../components/dating/ProfilePhotoBlock';
+import ProfileSectionCard, {
+  ProfileChipRow,
+  ProfileFactRow,
+} from '../../components/dating/ProfileSectionCard';
 import LikeComposerSheet from '../../components/dating/LikeComposerSheet';
 import AppLoader from '../../components/AppLoader';
-import StackedMatchCarousel from '../../components/dating/StackedMatchCarousel';
 import {
   IconCake,
   IconChat,
   IconPeople,
   IconPin,
+  IconPremiumPlus,
   IconVerified,
 } from '../../components/icons/SvgIcon';
 import { getDiscoverProfile, likeProfile } from '../../services/accountService';
@@ -33,8 +38,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 const { width: SCREEN_W } = Dimensions.get('window');
 /** Match InkScaffold content pad (24) — do not double-pad or cards clip. */
 const PAGE_PAD = 24;
-const PHOTO_W = SCREEN_W - PAGE_PAD * 2;
-const PHOTO_H = Math.round(PHOTO_W * (5 / 4));
+const PHOTO_H = Math.round((SCREEN_W - PAGE_PAD * 2) * (5 / 4));
 
 const norm = (value = '') =>
   String(value)
@@ -184,7 +188,6 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   const [floatHearts, setFloatHearts] = useState(false);
   const [me, setMe] = useState(null);
   const [likeTarget, setLikeTarget] = useState(null);
-  const [photoIndex, setPhotoIndex] = useState(0);
   const [displayMatch, setDisplayMatch] = useState(0);
   const matchAnim = useRef(new Animated.Value(0)).current;
   const openGreeting = Boolean(route.params?.openGreeting);
@@ -281,15 +284,9 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     const list = Array.isArray(profile?.photos) ? profile.photos.filter(Boolean) : [];
     return list.length ? list : [];
   }, [profile]);
-  const safePhotoIndex = photos.length ? photoIndex % photos.length : 0;
-  const frontUri = photos[safePhotoIndex] || null;
-  const backUri = photos.length > 1 ? photos[(safePhotoIndex + 1) % photos.length] : null;
-
-  useEffect(() => {
-    setPhotoIndex(0);
-  }, [userId, photos.length]);
 
   const { top, rest } = useMemo(() => splitBasics(profile), [profile]);
+  const showPlus = Boolean(profile?.isPremium || profile?.isPopular);
   /** Fixed order: height → job → education → religion → intention. */
   const detailBasics = useMemo(() => {
     const byIcon = new Map();
@@ -308,13 +305,14 @@ const ProfileDetailScreen = ({ navigation, route }) => {
       pick('intention', profile?.intention),
     ].filter(Boolean);
   }, [profile, rest]);
-  const aboutText = profile?.bio || '';
+  const aboutText = (profile?.bio || '').trim();
   const interestList = Array.isArray(profile?.interests)
     ? profile.interests.filter(Boolean)
     : [];
   const languageList = Array.isArray(profile?.languages)
     ? profile.languages.filter(Boolean)
     : [];
+  const hasLifestyle = Boolean(profile?.drinking || profile?.smoking);
   const matchPercent = useMemo(
     () => computeMatchPercent(myProfile, profile),
     [myProfile, profile],
@@ -420,19 +418,42 @@ const ProfileDetailScreen = ({ navigation, route }) => {
           >
             <View style={styles.headerBlock}>
               <View style={styles.nameRow}>
-                <AppText style={styles.name}>{profile?.name || 'Member'}</AppText>
+                <AppText style={styles.name}>
+                  {profile?.name || 'Member'}
+                  {top.age && top.age !== '—' ? `, ${top.age}` : ''}
+                </AppText>
                 {profile?.faceVerified ? (
                   <View style={styles.badgeIcon} accessibilityLabel="Face verified">
                     <IconVerified color={ACCENT} size={20} />
+                  </View>
+                ) : null}
+                {showPlus ? (
+                  <View
+                    style={styles.badgeIcon}
+                    accessibilityLabel={
+                      profile?.isPremium ? 'Premium member' : 'Popular profile'
+                    }
+                  >
+                    <IconPremiumPlus color={ACCENT} size={20} />
                   </View>
                 ) : null}
               </View>
               {identityBits.length ? (
                 <AppText style={styles.identity}>{identityBits.join(' · ')}</AppText>
               ) : null}
-              <AppText style={styles.meta}>
-                {profile?.active || 'Active recently'}
-              </AppText>
+              <View style={styles.metaRow}>
+                {profile?.faceVerified ? (
+                  <AppText style={styles.badge}>Face verified</AppText>
+                ) : null}
+                {profile?.isPremium ? (
+                  <AppText style={styles.badge}>Premium</AppText>
+                ) : null}
+                <AppText style={styles.meta}>
+                  {[profile?.active || 'Active recently', profile?.city]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </AppText>
+              </View>
               <View style={styles.matchRow}>
                 <AppText style={styles.matchPct}>{displayMatch}%</AppText>
                 <AppText style={styles.matchLabel}>matches your profile</AppText>
@@ -440,100 +461,95 @@ const ProfileDetailScreen = ({ navigation, route }) => {
             </View>
 
             {photos.length ? (
-              <>
-                <StackedMatchCarousel
-                  frontUri={frontUri}
-                  backUri={backUri}
-                  width={PHOTO_W}
-                  height={PHOTO_H}
-                  canLike={canLikeItems}
-                  onLike={() =>
-                    openLike({
-                      type: 'photo',
-                      uri: frontUri,
-                      index: safePhotoIndex,
-                    })
-                  }
-                  onSwipeNext={() =>
-                    setPhotoIndex((i) => (i + 1) % Math.max(photos.length, 1))
-                  }
-                  onSwipePrev={() =>
-                    setPhotoIndex(
-                      (i) => (i - 1 + photos.length) % Math.max(photos.length, 1),
-                    )
-                  }
-                />
-                {photos.length > 1 ? (
-                  <View style={styles.carouselDots}>
-                    {photos.map((_, i) => (
-                      <View
-                        key={`dot-${i}`}
-                        style={[
-                          styles.carouselDot,
-                          i === safePhotoIndex && styles.carouselDotActive,
-                        ]}
-                      />
-                    ))}
-                  </View>
-                ) : null}
-              </>
+              photos.map((uri, index) => (
+                <React.Fragment key={`photo-${index}-${uri}`}>
+                  <ProfilePhotoBlock
+                    uri={uri}
+                    height={PHOTO_H}
+                    onLike={
+                      canLikeItems
+                        ? () =>
+                            openLike({
+                              type: 'photo',
+                              uri,
+                              index,
+                            })
+                        : undefined
+                    }
+                  />
+                  {index === 0 ? (
+                    <>
+                      <View style={styles.topRow}>
+                        <View style={styles.topCol}>
+                          <IconCake color={INK_MUTED} size={18} />
+                          <AppText style={styles.topValue} numberOfLines={1}>
+                            {top.age}
+                          </AppText>
+                        </View>
+                        <View style={styles.topDivider} />
+                        <View style={styles.topCol}>
+                          <IconPin color={INK_MUTED} size={18} />
+                          <AppText style={styles.topValue} numberOfLines={1}>
+                            {top.location}
+                          </AppText>
+                        </View>
+                        <View style={styles.topDivider} />
+                        <View style={styles.topCol}>
+                          <IconPeople color={INK_MUTED} size={18} />
+                          <AppText style={styles.topValue} numberOfLines={1}>
+                            {top.gender}
+                          </AppText>
+                        </View>
+                      </View>
+
+                      {aboutText ? (
+                        <ProfileSectionCard title="About me">{aboutText}</ProfileSectionCard>
+                      ) : null}
+
+                      {detailBasics.length ? (
+                        <ProfileBasicsCard items={detailBasics} />
+                      ) : null}
+                    </>
+                  ) : null}
+                  {index === 1 && interestList.length ? (
+                    <ProfileSectionCard title="Interests">
+                      <ProfileChipRow items={interestList} />
+                    </ProfileSectionCard>
+                  ) : null}
+                  {index === 2 && languageList.length ? (
+                    <ProfileSectionCard title="Languages">
+                      <ProfileChipRow items={languageList} />
+                    </ProfileSectionCard>
+                  ) : null}
+                  {index === 3 && hasLifestyle ? (
+                    <ProfileSectionCard title="Lifestyle">
+                      <ProfileFactRow label="Drinking" value={profile?.drinking} />
+                      <ProfileFactRow label="Smoking" value={profile?.smoking} />
+                    </ProfileSectionCard>
+                  ) : null}
+                </React.Fragment>
+              ))
             ) : (
               <View style={[styles.photoEmpty, { height: PHOTO_H }]}>
                 <AppText color={INK_MUTED}>No photos yet</AppText>
               </View>
             )}
 
-            <View style={styles.topRow}>
-              <View style={styles.topCol}>
-                <IconCake color={INK_MUTED} size={18} />
-                <AppText style={styles.topValue} numberOfLines={1}>
-                  {top.age}
-                </AppText>
-              </View>
-              <View style={styles.topDivider} />
-              <View style={styles.topCol}>
-                <IconPin color={INK_MUTED} size={18} />
-                <AppText style={styles.topValue} numberOfLines={1}>
-                  {top.location}
-                </AppText>
-              </View>
-              <View style={styles.topDivider} />
-              <View style={styles.topCol}>
-                <IconPeople color={INK_MUTED} size={18} />
-                <AppText style={styles.topValue} numberOfLines={1}>
-                  {top.gender}
-                </AppText>
-              </View>
-            </View>
-
-            {aboutText ? (
-              <View style={styles.infoCard}>
-                <AppText style={styles.storyLabel}>About me</AppText>
-                <AppText style={styles.storyBody}>{aboutText}</AppText>
-              </View>
+            {photos.length <= 1 && interestList.length ? (
+              <ProfileSectionCard title="Interests">
+                <ProfileChipRow items={interestList} />
+              </ProfileSectionCard>
             ) : null}
-
-            {detailBasics.length ? <ProfileBasicsCard items={detailBasics} /> : null}
-
-            {(interestList.length || languageList.length) ? (
-              <View style={styles.infoCard}>
-                {interestList.length ? (
-                  <View style={styles.storySection}>
-                    <AppText style={styles.storyLabel}>Interests</AppText>
-                    <AppText style={styles.storyBody}>
-                      {interestList.join(', ')}
-                    </AppText>
-                  </View>
-                ) : null}
-                {languageList.length ? (
-                  <View style={styles.storySection}>
-                    <AppText style={styles.storyLabel}>Languages</AppText>
-                    <AppText style={styles.storyBody}>
-                      {languageList.join(', ')}
-                    </AppText>
-                  </View>
-                ) : null}
-              </View>
+            {photos.length <= 2 && languageList.length ? (
+              <ProfileSectionCard title="Languages">
+                <ProfileChipRow items={languageList} />
+              </ProfileSectionCard>
+            ) : null}
+            {photos.length <= 3 && hasLifestyle ? (
+              <ProfileSectionCard title="Lifestyle">
+                <ProfileFactRow label="Drinking" value={profile?.drinking} />
+                <ProfileFactRow label="Smoking" value={profile?.smoking} />
+              </ProfileSectionCard>
             ) : null}
 
             <AppText style={styles.chatNote}>
@@ -637,8 +653,20 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     fontFamily: BrandFont.ui,
   },
-  meta: {
+  metaRow: {
     marginTop: 6,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  badge: {
+    color: ACCENT,
+    fontSize: 14,
+    fontWeight: '600',
+    fontFamily: BrandFont.ui,
+  },
+  meta: {
     color: INK_MUTED,
     fontSize: 14,
     fontFamily: BrandFont.uiRegular,
@@ -668,23 +696,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
-  },
-  carouselDots: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 2,
-    marginBottom: 14,
-  },
-  carouselDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: 'rgba(30,33,45,0.2)',
-  },
-  carouselDotActive: {
-    backgroundColor: ACCENT,
-    width: 18,
   },
   topRow: {
     width: '100%',
@@ -717,30 +728,6 @@ const styles = StyleSheet.create({
     color: INK,
     fontFamily: BrandFont.ui,
     textAlign: 'center',
-  },
-  infoCard: {
-    marginBottom: 16,
-    padding: 18,
-    borderRadius: 18,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.08)',
-    gap: 14,
-  },
-  storySection: { gap: 6 },
-  storyLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: INK_MUTED,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    fontFamily: BrandFont.ui,
-  },
-  storyBody: {
-    fontSize: 16,
-    lineHeight: 24,
-    color: INK,
-    fontFamily: BrandFont.uiRegular,
   },
   chatFab: {
     position: 'absolute',

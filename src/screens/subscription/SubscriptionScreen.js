@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   LayoutAnimation,
   Platform,
   Pressable,
@@ -34,6 +35,7 @@ import {
 } from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
 import {
+  cancelSubscription,
   createRazorpayOrder,
   getSubscriptionMe,
   getSubscriptionPackages,
@@ -333,9 +335,13 @@ const savingsVsMonthly = (tier, periodId) => {
 };
 
 const billingExplanation = (periodId) => {
-  if (periodId === 'week') return 'Billed every week. Cancel anytime.';
-  if (periodId === 'year') return 'Billed once a year. Cancel anytime before renewal.';
-  return 'Billed every month. Cancel anytime.';
+  if (periodId === 'week') {
+    return 'One-time charge for 7 days of access. Cancel anytime — you keep access until the period ends.';
+  }
+  if (periodId === 'year') {
+    return 'One-time charge for a year of access. Cancel anytime — you keep access until the period ends.';
+  }
+  return 'One-time charge for 30 days of access. Cancel anytime — you keep access until the period ends.';
 };
 
 const softLayout = () => {
@@ -776,14 +782,73 @@ const SubscriptionScreen = ({ navigation, route }) => {
         {activePlan?.eligible ? (
           <View style={styles.activeBanner}>
             <AppText style={styles.activeTitle}>
-              Active · {activePlan.planName || 'Membership'}
+              {activePlan.status === 'cancelled' ? 'Cancelled' : 'Active'} ·{' '}
+              {activePlan.planName || 'Membership'}
             </AppText>
             <AppText style={styles.activeCopy}>
-              Valid through{' '}
+              {activePlan.status === 'cancelled'
+                ? 'Access until '
+                : 'Valid through '}
               {activePlan.expiresAt
                 ? new Date(activePlan.expiresAt).toDateString()
                 : '—'}
             </AppText>
+            {activePlan.status !== 'cancelled' &&
+            activePlan.planId &&
+            activePlan.planId !== 'trial' ? (
+              <Pressable
+                onPress={() => {
+                  Alert.alert(
+                    'Cancel membership?',
+                    'You’ll keep access until the current period ends. You can renew anytime.',
+                    [
+                      { text: 'Keep plan', style: 'cancel' },
+                      {
+                        text: 'Cancel membership',
+                        style: 'destructive',
+                        onPress: async () => {
+                          setLoading(true);
+                          setErrorText('');
+                          try {
+                            const data = await cancelSubscription();
+                            const sub = data?.subscription || data;
+                            setActivePlan(
+                              sub
+                                ? {
+                                    ...activePlan,
+                                    ...sub,
+                                    status: sub.status || 'cancelled',
+                                    eligible: true,
+                                  }
+                                : { ...activePlan, status: 'cancelled' },
+                            );
+                            setSuccess({
+                              visible: true,
+                              title: 'Membership cancelled',
+                              message:
+                                'Your plan stays active until the current period ends. Renew anytime.',
+                            });
+                          } catch (error) {
+                            setErrorText(
+                              error?.response?.data?.message ||
+                                'Could not cancel. Try again.',
+                            );
+                          } finally {
+                            setLoading(false);
+                          }
+                        },
+                      },
+                    ],
+                  );
+                }}
+                style={styles.cancelMembershipBtn}
+                disabled={loading}
+              >
+                <AppText style={styles.cancelMembershipText}>
+                  Cancel membership
+                </AppText>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
 
@@ -883,6 +948,8 @@ const SubscriptionScreen = ({ navigation, route }) => {
             </Pressable>
             <AppText style={styles.cancelNote}>
               Amount charged: {selectedSub ? formatInr(selectedSub.price) : '—'}.
+              {' '}
+              No automatic renewal — renew manually when your period ends.
             </AppText>
 
             <View style={styles.divider} />
@@ -1049,6 +1116,17 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     maxWidth: 340,
     fontFamily: BrandFont.uiRegular,
+  },
+  cancelMembershipBtn: {
+    marginTop: 12,
+    alignSelf: 'flex-start',
+    paddingVertical: 6,
+  },
+  cancelMembershipText: {
+    color: '#C0392B',
+    fontSize: 14,
+    fontWeight: '600',
+    fontFamily: BrandFont.ui,
   },
   activeBanner: {
     marginBottom: 20,
