@@ -22,20 +22,21 @@ const MUTED = '#5F5F5F';
 const BTN = '#4A4A4A';
 const SCREEN = '#F3F3F3';
 const TEAL = '#00ABBB';
-const SCAN_MS = 2200;
 const idealPhoto = require('../../assets/face/face-verify-guide.jpg');
 
-// Face quality thresholds (react-native-camera-kit provides yaw/pitch/roll + normalized bounds).
-// yaw: left/right rotation; pitch: up/down tilt; roll: sideways tilt.
-const FACE_YAW_MAX_DEG = 18; // keep facing forward (no strong right/left)
-const FACE_PITCH_MAX_DEG = 15;
-const FACE_ROLL_MAX_DEG = 15;
-const FACE_CENTER_X_MIN = 0.38;
-const FACE_CENTER_X_MAX = 0.62;
-const FACE_CENTER_Y_MIN = 0.32;
-const FACE_CENTER_Y_MAX = 0.68;
-const FACE_MIN_REL_SIZE = 0.16; // normalized width/height bounds
-const FACE_MAX_REL_SIZE = 0.82;
+// Face quality thresholds (yaw/pitch/roll + normalized bounds from camera-kit).
+const FACE_YAW_MAX_DEG = 22;
+const FACE_PITCH_MAX_DEG = 18;
+const FACE_ROLL_MAX_DEG = 18;
+const FACE_CENTER_X_MIN = 0.28;
+const FACE_CENTER_X_MAX = 0.72;
+const FACE_CENTER_Y_MIN = 0.22;
+const FACE_CENTER_Y_MAX = 0.78;
+const FACE_MIN_REL_SIZE = 0.12;
+const FACE_MAX_REL_SIZE = 0.9;
+const EYE_OPEN_MIN = 0.55;
+const EYE_CLOSED_MAX = 0.28;
+const BLINK_WAIT_MS = 10000;
 
 const requestCameraPermission = async () => {
   if (Platform.OS !== 'android') return true;
@@ -88,13 +89,24 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
   const [facePresent, setFacePresent] = useState(false);
   const [faceAlignedOk, setFaceAlignedOk] = useState(false);
   const [faceAlignmentMsg, setFaceAlignmentMsg] = useState('');
+  const [blinkDone, setBlinkDone] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [scanHintText, setScanHintText] = useState('Hold still…');
+  const [statusBadge, setStatusBadge] = useState('');
 
   // Refs so we can validate right before capture without waiting for state to update.
   const facePresentRef = useRef(false);
   const faceAlignedOkRef = useRef(false);
   const faceAlignmentMsgRef = useRef('');
+  const blinkDoneRef = useRef(false);
+  const blinkPhaseRef = useRef('need_open'); // need_open | need_closed | need_reopen | done
+  const eyesAvailRef = useRef(false);
+
+  const resetBlinkTracking = useCallback(() => {
+    blinkDoneRef.current = false;
+    blinkPhaseRef.current = 'need_open';
+    setBlinkDone(false);
+  }, []);
 
   const evaluateFaceQuality = useCallback((face) => {
     const yawOk = Math.abs(face?.yaw ?? 0) <= FACE_YAW_MAX_DEG;
@@ -116,12 +128,48 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
       (face?.boundsWidth ?? 0) <= FACE_MAX_REL_SIZE &&
       (face?.boundsHeight ?? 0) <= FACE_MAX_REL_SIZE;
 
-    // Eye blink probabilities aren’t available from react-native-camera-kit face detection,
-    // so we enforce “blink once” by prompting the user before capture.
-    if (!straightOk) return { ok: false, message: 'Face must be straight (not turned left/right).' };
-    if (!centeredOk) return { ok: false, message: 'Center your face in the oval.' };
-    if (!sizeOk) return { ok: false, message: 'Move a bit closer so your face fills the oval.' };
-    return { ok: true, message: 'Face straight & visible' };
+    if (!straightOk) return { ok: false, message: 'Face forward — don’t turn left/right' };
+    if (!centeredOk) return { ok: false, message: 'Center your face in the oval' };
+    if (!sizeOk) return { ok: false, message: 'Move closer so your face fills the oval' };
+    return { ok: true, message: 'Face ready' };
+  }, []);
+
+  const trackBlink = useCallback((face, aligned) => {
+    if (!aligned) {
+      // Keep blink progress only while face stays matched/straight.
+      if (blinkPhaseRef.current !== 'done') {
+        blinkPhaseRef.current = 'need_open';
+      }
+      return;
+    }
+
+    const left = Number(face?.leftEyeOpenProbability);
+    const right = Number(face?.rightEyeOpenProbability);
+    const hasEyes =
+      Number.isFinite(left) &&
+      Number.isFinite(right) &&
+      left >= 0 &&
+      right >= 0;
+    eyesAvailRef.current = hasEyes;
+    if (!hasEyes || blinkPhaseRef.current === 'done') return;
+
+    const openAvg = (left + right) / 2;
+    const eyesOpen = openAvg >= EYE_OPEN_MIN;
+    const eyesClosed = openAvg <= EYE_CLOSED_MAX;
+
+    if (blinkPhaseRef.current === 'need_open' && eyesOpen) {
+      blinkPhaseRef.current = 'need_closed';
+      return;
+    }
+    if (blinkPhaseRef.current === 'need_closed' && eyesClosed) {
+      blinkPhaseRef.current = 'need_reopen';
+      return;
+    }
+    if (blinkPhaseRef.current === 'need_reopen' && eyesOpen) {
+      blinkPhaseRef.current = 'done';
+      blinkDoneRef.current = true;
+      setBlinkDone(true);
+    }
   }, []);
 
   const finish = useCallback(() => {
@@ -167,43 +215,74 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
     }
   }, []);
 
+  const waitForCondition = useCallback((predicate, timeoutMs, hint) => {
+    if (hint) setScanHintText(hint);
+    return new Promise((resolve, reject) => {
+      const startedAt = Date.now();
+      const tick = () => {
+        if (predicate()) {
+          resolve(true);
+          return;
+        }
+        if (Date.now() - startedAt >= timeoutMs) {
+          reject(new Error(hint || 'Timed out — try again.'));
+          return;
+        }
+        setTimeout(tick, 120);
+      };
+      tick();
+    });
+  }, []);
+
   const runVerify = useCallback(async () => {
     if (scanStarted.current) return;
-    if (!facePresentRef.current || !faceAlignedOkRef.current) {
-      setErrorText(faceAlignmentMsgRef.current || 'Center your face and face forward in the oval.');
+    if (!facePresentRef.current) {
+      setErrorText('No face detected — center your face in the oval.');
       return;
     }
     scanStarted.current = true;
     setErrorText('');
     setLoading(true);
     setStage('scanning');
+    resetBlinkTracking();
 
     try {
-      const alignWaitMs = Math.min(650, Math.floor(SCAN_MS * 0.35));
-      const blinkWaitMs = Math.min(650, Math.floor(SCAN_MS * 0.35));
-      const postCaptureWaitMs = Math.max(200, SCAN_MS - alignWaitMs - blinkWaitMs);
-
       setScanHintText('Keep your face straight');
-      await new Promise((r) => setTimeout(r, alignWaitMs));
+      await waitForCondition(
+        () => facePresentRef.current && faceAlignedOkRef.current,
+        8000,
+        'Keep your face straight in the oval',
+      );
 
-      // Re-check just before we prompt the user to blink.
+      setScanHintText('Blink once — close, then open your eyes');
+      const blinkStartedAt = Date.now();
+      await waitForCondition(
+        () => {
+          if (!(facePresentRef.current && faceAlignedOkRef.current)) return false;
+          if (blinkDoneRef.current) return true;
+          // Fallback if ML Kit eye scores are unavailable on this device.
+          if (!eyesAvailRef.current && Date.now() - blinkStartedAt > 1800) {
+            blinkDoneRef.current = true;
+            setBlinkDone(true);
+            return true;
+          }
+          return false;
+        },
+        BLINK_WAIT_MS,
+        'Blink once — close, then open your eyes',
+      );
+
+      // Capture after eyes reopen with face still matched.
       if (!facePresentRef.current || !faceAlignedOkRef.current) {
-        throw new Error(faceAlignmentMsgRef.current || 'Please keep your face straight and centered.');
+        throw new Error('Keep your face centered after blinking.');
       }
 
-      // Eye blink probabilities aren’t available from react-native-camera-kit face detection,
-      // so we prompt the user timing before capture.
-      setScanHintText('Blink once');
-      await new Promise((r) => setTimeout(r, blinkWaitMs));
-
-      if (!facePresentRef.current || !faceAlignedOkRef.current) {
-        throw new Error(faceAlignmentMsgRef.current || 'Hold still and face forward.');
-      }
+      setScanHintText('Face matched — capturing…');
       const photo = await captureInAppSelfie();
       if (photo?.uri) setSelfieUri(photo.uri);
 
       setScanHintText('Processing…');
-      await new Promise((r) => setTimeout(r, postCaptureWaitMs));
+      await new Promise((r) => setTimeout(r, 350));
 
       if (photo?.base64) {
         await verifyFace({ consent: true, imageBase64: photo.base64, scanOnly: false });
@@ -224,7 +303,7 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
     } finally {
       setLoading(false);
     }
-  }, [captureInAppSelfie]);
+  }, [captureInAppSelfie, resetBlinkTracking, waitForCondition]);
 
   const onReady = async () => {
     if (loading) return;
@@ -244,8 +323,8 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
       return;
     }
 
-    if (!facePresentRef.current || !faceAlignedOkRef.current) {
-      setErrorText(faceAlignmentMsgRef.current || 'Center your face and face forward in the oval.');
+    if (!facePresentRef.current) {
+      setErrorText('No face detected — center your face in the oval.');
       return;
     }
 
@@ -263,6 +342,8 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
     facePresentRef.current = false;
     faceAlignedOkRef.current = false;
     faceAlignmentMsgRef.current = '';
+    resetBlinkTracking();
+    setStatusBadge('');
     setScanHintText('Hold still…');
     setStage('ready');
   };
@@ -332,8 +413,12 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
                     if (!present) {
                       setFaceAlignedOk(false);
                       faceAlignedOkRef.current = false;
-                      setFaceAlignmentMsg('');
-                      faceAlignmentMsgRef.current = '';
+                      setFaceAlignmentMsg('No face detected');
+                      faceAlignmentMsgRef.current = 'No face detected';
+                      setStatusBadge('No face detected');
+                      if (blinkPhaseRef.current !== 'done') {
+                        blinkPhaseRef.current = 'need_open';
+                      }
                       return;
                     }
 
@@ -347,6 +432,20 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
                     faceAlignedOkRef.current = ok;
                     setFaceAlignmentMsg(message);
                     faceAlignmentMsgRef.current = message;
+
+                    trackBlink(bestFace, ok);
+
+                    if (!ok) {
+                      setStatusBadge(message);
+                    } else if (blinkDoneRef.current) {
+                      setStatusBadge('Face matched');
+                    } else if (blinkPhaseRef.current === 'need_closed') {
+                      setStatusBadge('Blink once');
+                    } else if (blinkPhaseRef.current === 'need_reopen') {
+                      setStatusBadge('Open your eyes');
+                    } else {
+                      setStatusBadge('Face ready — blink once');
+                    }
                   }}
                   onError={(e) => {
                     const msg = e?.nativeEvent?.errorMessage || 'Camera failed to start';
@@ -366,10 +465,17 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
                   <AppText style={styles.frameBadgeText}>Scanning your face</AppText>
                 </View>
               ) : null}
-              {!scanning && cameraAllowed && facePresent ? (
+              {!scanning && cameraAllowed ? (
                 <View style={styles.faceBadge}>
                   <AppText style={styles.faceBadgeText}>
-                    {faceAlignedOk ? 'Face straight' : faceAlignmentMsg || 'Adjust face'}
+                    {statusBadge ||
+                      (faceAlignedOk
+                        ? blinkDone
+                          ? 'Face matched'
+                          : 'Face ready — blink once'
+                        : facePresent
+                          ? faceAlignmentMsg || 'Adjust face'
+                          : 'No face detected')}
                   </AppText>
                 </View>
               ) : null}
@@ -380,7 +486,7 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
             <>
               <AppText align="center" style={styles.hint}>
                 {cameraAllowed
-                  ? 'Center your face in the oval.\nFace forward, then blink once.'
+                  ? 'Center your face, look straight,\nthen blink once (close & open).'
                   : 'Allow camera access so we can scan\nyour face inside the app.'}
               </AppText>
 
