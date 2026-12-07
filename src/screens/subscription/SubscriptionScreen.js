@@ -771,11 +771,13 @@ const SubscriptionScreen = ({ navigation, route }) => {
         contentContainerStyle={styles.content}
       >
         <View style={styles.hero}>
-          <AppText style={styles.heroEyebrow}>Premium membership</AppText>
-          <AppText style={styles.heroTitle}>Meet better.{'\n'}Connect deeper.</AppText>
+          <AppText style={styles.heroEyebrow}>Handles Premium</AppText>
+          <AppText style={styles.heroTitle}>
+            Connect with more{'\n'}meaningful matches
+          </AppText>
           <AppText style={styles.heroSub}>
-            Choose the membership that matches how you want to date — then pick how
-            you bill.
+            Choose Plus, Premium, or Ultra — then pick weekly, monthly, or yearly
+            billing. Prices and benefits come from your live catalog.
           </AppText>
         </View>
 

@@ -7,7 +7,7 @@ export const listConversations = async () => {
 
 export const getMessages = async (conversationId) => {
   const { data } = await apiClient.get(`/chat/conversations/${conversationId}/messages`);
-  return data?.data?.messages || [];
+  return data?.data || { messages: [] };
 };
 
 export const sendMessage = async (conversationId, text) => {
@@ -20,4 +20,9 @@ export const sendMessage = async (conversationId, text) => {
 export const startConversation = async (userId) => {
   const { data } = await apiClient.post('/chat/conversations', { userId });
   return data?.data?.conversation;
+};
+
+export const unmatchConversation = async (conversationId) => {
+  const { data } = await apiClient.post(`/chat/conversations/${conversationId}/unmatch`);
+  return data?.data;
 };

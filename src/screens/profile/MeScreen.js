@@ -21,12 +21,16 @@ import {
   updateMyProfile,
 } from '../../services/profileService';
 import InterestPicker from '../../components/onboarding/InterestPicker';
+import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import ProfileShowcase from '../../components/dating/ProfileShowcase';
+import BoostPurchaseSheet from '../../components/subscription/BoostPurchaseSheet';
 import {
   IconBolt,
-  IconRose,
+  IconHeart,
+  IconSearch,
   IconVerified,
 } from '../../components/icons/SvgIcon';
+import { getSubscriptionMe } from '../../services/accountService';
 import {
   GENDER_OPTIONS,
   LANGUAGE_OPTIONS,
@@ -239,6 +243,8 @@ const MeScreen = ({ navigation }) => {
   const [draft, setDraft] = useState(defaultDraft);
   const [saveState, setSaveState] = useState({});
   const [membership, setMembership] = useState(null);
+  const [boostCredits, setBoostCredits] = useState(0);
+  const [boostSheetOpen, setBoostSheetOpen] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
 
   const patchDraft = (key, value) => setDraft((d) => ({ ...d, [key]: value }));
@@ -291,15 +297,17 @@ const MeScreen = ({ navigation }) => {
   }, [draft, faceVerified, photos]);
 
   const reload = useCallback(async () => {
-    const [me, bundle] = await Promise.all([
+    const [me, bundle, sub] = await Promise.all([
       fetchMe().catch(() => null),
       getMyProfileBundle().catch(() => null),
+      getSubscriptionMe().catch(() => null),
     ]);
     if (me?.user) {
       setFaceVerified(Boolean(me.user.faceVerified || bundle?.profile?.faceVerified));
     }
     if (bundle?.profile) applyProfile(bundle.profile);
     if (bundle?.membership) setMembership(bundle.membership);
+    setBoostCredits(Math.max(0, Number(sub?.boost?.credits) || 0));
   }, []);
 
   const onShareProfile = async () => {
@@ -363,15 +371,15 @@ const MeScreen = ({ navigation }) => {
         style={styles.offerCard}
         onPress={() => navigation.navigate('Subscription')}
       >
-        <AppText style={styles.offerEyebrow}>Membership</AppText>
+        <AppText style={styles.offerEyebrow}>Handles Premium</AppText>
         <AppText style={styles.offerTitle}>
           {membership?.eligible
             ? `${membership.planName || 'Premium'} is active`
-            : 'Get more matches with Premium'}
+            : 'Make meaningful connections with Handles Premium'}
         </AppText>
         <AppText style={styles.offerBody}>
           {membership?.eligible
-            ? 'Manage your plan, Boosts, and renewals.'
+            ? 'Manage your plan, Boosts, and renewals anytime.'
             : 'See who likes you, send more likes, and stand out in Discover.'}
         </AppText>
         <View style={styles.offerBtn}>
@@ -384,16 +392,9 @@ const MeScreen = ({ navigation }) => {
       <FeatureRow
         icon={<IconBolt color="#1F8A70" size={20} />}
         title="Boost"
-        subtitle="Get seen by more people for an hour"
-        badge={0}
-        onPress={() => navigation.navigate('Subscription')}
-      />
-      <FeatureRow
-        icon={<IconRose color="#7B4B9A" size={20} />}
-        title="Stand out"
-        subtitle="Priority placement when you like someone"
-        badge={0}
-        onPress={() => navigation.navigate('Subscription')}
+        subtitle="Get your profile seen by more people"
+        badge={boostCredits}
+        onPress={() => setBoostSheetOpen(true)}
       />
 
       <Pressable
@@ -404,6 +405,9 @@ const MeScreen = ({ navigation }) => {
           else navigation.navigate('Subscription');
         }}
       >
+        <View style={styles.signalsIcon}>
+          <IconHeart color={ACCENT} size={18} />
+        </View>
         <View style={{ flex: 1 }}>
           <AppText style={styles.featureTitle}>Check your likes</AppText>
           <AppText style={styles.featureSub}>See who’s already interested in you</AppText>
@@ -417,7 +421,7 @@ const MeScreen = ({ navigation }) => {
     <View style={styles.safetyBlock}>
       <AppText style={styles.safetyTitle}>Stay in control</AppText>
       <AppText style={styles.safetyBody}>
-        Manage verification, privacy, and account safety from Settings.
+        Safety tools and privacy controls for your Handles account.
       </AppText>
 
       <Pressable
@@ -438,8 +442,24 @@ const MeScreen = ({ navigation }) => {
         style={styles.safetyItem}
         onPress={() => navigation.navigate('Settings')}
       >
-        <AppText style={styles.featureTitle}>Privacy & blocking</AppText>
-        <AppText style={styles.featureSub}>Hide distance, block, and report</AppText>
+        <AppText style={styles.featureTitle}>Blocked users</AppText>
+        <AppText style={styles.featureSub}>Review and unblock people you’ve blocked</AppText>
+      </Pressable>
+
+      <Pressable
+        style={styles.safetyItem}
+        onPress={() => navigation.navigate('Settings')}
+      >
+        <AppText style={styles.featureTitle}>Privacy settings</AppText>
+        <AppText style={styles.featureSub}>Visibility, pause profile, and preview controls</AppText>
+      </Pressable>
+
+      <Pressable
+        style={styles.safetyItem}
+        onPress={() => navigation.navigate('Settings')}
+      >
+        <AppText style={styles.featureTitle}>Account security</AppText>
+        <AppText style={styles.featureSub}>Password, email, and account deletion</AppText>
       </Pressable>
 
       <Pressable
@@ -717,15 +737,30 @@ const MeScreen = ({ navigation }) => {
   );
 
   return (
-    <InkScaffold
-      title=""
-      right={
-        <Pressable onPress={() => navigation.navigate('Settings')} hitSlop={10}>
-          <AppText style={styles.settingsLink}>Settings</AppText>
-        </Pressable>
-      }
-    >
+    <InkScaffold title="">
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+        <View style={styles.topBar}>
+          <HandlesLockup size="header" />
+          <View style={styles.topActions}>
+            <Pressable
+              onPress={() => navigation.navigate('Filters')}
+              hitSlop={10}
+              style={styles.topIconBtn}
+              accessibilityLabel="Discovery preferences"
+            >
+              <IconSearch color={INK} size={20} />
+            </Pressable>
+            <Pressable
+              onPress={() => navigation.navigate('Settings')}
+              hitSlop={10}
+              style={styles.topIconBtn}
+              accessibilityLabel="Settings"
+            >
+              <AppText style={styles.settingsGlyph}>⚙</AppText>
+            </Pressable>
+          </View>
+        </View>
+
         <View style={styles.hero}>
           <Pressable
             onPress={() => navigation.navigate('PhotoUpload')}
@@ -782,22 +817,56 @@ const MeScreen = ({ navigation }) => {
             ? renderSafety()
             : renderMyProfile()}
       </ScrollView>
+
+      <BoostPurchaseSheet
+        visible={boostSheetOpen}
+        onClose={() => setBoostSheetOpen(false)}
+        navigation={navigation}
+        onPurchased={() => {
+          reload();
+          Alert.alert('Boost pack ready', 'Your Boosts are available to use.');
+        }}
+      />
     </InkScaffold>
   );
 };
 
 const styles = StyleSheet.create({
   content: { paddingBottom: 48 },
-  settingsLink: {
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  topActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  topIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  settingsGlyph: {
+    fontSize: 18,
     color: INK,
-    fontSize: 14,
-    fontWeight: '600',
-    fontFamily: BrandFont.ui,
   },
   hero: {
     alignItems: 'center',
     marginBottom: 8,
     paddingTop: 4,
+  },
+  signalsIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0,171,187,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   avatarWrap: {
     width: 108,

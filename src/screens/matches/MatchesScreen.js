@@ -85,6 +85,7 @@ const MatchesScreen = ({ navigation }) => {
                   avatar: thread.avatar,
                   otherAvatar: thread.otherAvatar || thread.avatar,
                   myAvatar: thread.myAvatar,
+                  otherUserId: thread.otherUserId,
                   isBot: thread.isBot,
                 })
               }

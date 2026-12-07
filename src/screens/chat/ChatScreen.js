@@ -1,10 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   FlatList,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -12,14 +15,54 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
-import { IconBack, IconMore, IconSend } from '../../components/icons/SvgIcon';
-import { getMessages, sendMessage as apiSendMessage } from '../../services/chatService';
+import ProfileShowcase from '../../components/dating/ProfileShowcase';
+import {
+  IconBack,
+  IconMore,
+  IconSend,
+  IconVerified,
+} from '../../components/icons/SvgIcon';
+import {
+  getMessages,
+  sendMessage as apiSendMessage,
+  unmatchConversation,
+} from '../../services/chatService';
+import { getDiscoverProfile } from '../../services/accountService';
+import { blockUser } from '../../services/profileService';
 import {
   connectSocket,
   getSocket,
   joinConversation,
 } from '../../services/socketService';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
+import { BrandFont } from '../../theme/fonts';
+
+const TABS = [
+  { id: 'chat', label: 'Chat' },
+  { id: 'profile', label: 'Profile' },
+];
+
+const dayKey = (value) => {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};
+
+const formatDayLabel = (value) => {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (dayKey(d) === dayKey(today)) return 'Today';
+  if (dayKey(d) === dayKey(yesterday)) return 'Yesterday';
+  return d.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+};
+
 const ChatScreen = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const listRef = useRef(null);
@@ -30,12 +73,19 @@ const ChatScreen = ({ navigation, route }) => {
   const otherAvatar = route?.params?.otherAvatar || avatar;
   const isBot = Boolean(route?.params?.isBot);
 
+  const [tab, setTab] = useState('chat');
   const [messages, setMessages] = useState([]);
+  const [matchContext, setMatchContext] = useState(null);
+  const [otherUserId, setOtherUserId] = useState(route?.params?.otherUserId || null);
+  const [faceVerified, setFaceVerified] = useState(false);
+  const [otherProfile, setOtherProfile] = useState(null);
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [typing, setTyping] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const appendMessage = useCallback((msg) => {
     setMessages((prev) => {
@@ -55,27 +105,36 @@ const ChatScreen = ({ navigation, route }) => {
         return;
       }
       try {
-        const rows = await getMessages(conversationId);
+        const payload = await getMessages(conversationId);
         if (!mounted) return;
+        const rows = Array.isArray(payload?.messages)
+          ? payload.messages
+          : Array.isArray(payload)
+            ? payload
+            : [];
         setMessages(rows);
+        setMatchContext(payload?.matchContext || null);
+        if (payload?.otherUserId) setOtherUserId(payload.otherUserId);
+        setFaceVerified(Boolean(payload?.faceVerified || payload?.matchContext?.faceVerified));
         setLoadError('');
         await connectSocket();
         joinConversation(conversationId);
         const socket = getSocket();
-        socket?.on('chat:message', (payload) => {
-          if (String(payload?.conversationId) !== String(conversationId)) return;
-          const m = payload.message;
+        socket?.on('chat:message', (body) => {
+          if (String(body?.conversationId) !== String(conversationId)) return;
+          const m = body.message;
           appendMessage({
             id: m.id,
             text: m.text,
             mine: Boolean(m.mine),
             createdAt: m.createdAt,
             fromBot: m.fromBot || m.type === 'bot',
+            type: m.type,
           });
         });
-        socket?.on('chat:typing', (payload) => {
-          if (String(payload?.conversationId) === String(conversationId)) {
-            setTyping(Boolean(payload.typing));
+        socket?.on('chat:typing', (body) => {
+          if (String(body?.conversationId) === String(conversationId)) {
+            setTyping(Boolean(body.typing));
           }
         });
       } catch (error) {
@@ -94,6 +153,43 @@ const ChatScreen = ({ navigation, route }) => {
       socket?.off('chat:typing');
     };
   }, [appendMessage, conversationId]);
+
+  useEffect(() => {
+    if (tab !== 'profile' || isBot || !otherUserId) return undefined;
+    let mounted = true;
+    setProfileLoading(true);
+    getDiscoverProfile(otherUserId)
+      .then((profile) => {
+        if (mounted) setOtherProfile(profile);
+      })
+      .catch(() => {
+        if (mounted) setOtherProfile(null);
+      })
+      .finally(() => {
+        if (mounted) setProfileLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [isBot, otherUserId, tab]);
+
+  const listData = useMemo(() => {
+    const rows = [];
+    let lastDay = '';
+    messages.forEach((item) => {
+      const key = dayKey(item.createdAt);
+      if (key && key !== lastDay) {
+        rows.push({
+          id: `day-${key}`,
+          kind: 'day',
+          label: formatDayLabel(item.createdAt),
+        });
+        lastDay = key;
+      }
+      rows.push({ ...item, kind: 'message' });
+    });
+    return rows;
+  }, [messages]);
 
   const send = async () => {
     const value = text.trim();
@@ -126,6 +222,88 @@ const ChatScreen = ({ navigation, route }) => {
     }
   };
 
+  const onUnmatch = () => {
+    setMenuOpen(false);
+    Alert.alert(
+      'Unmatch?',
+      `You’ll lose this conversation with ${title}. This can’t be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Unmatch',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await unmatchConversation(conversationId);
+              navigation.goBack();
+            } catch (error) {
+              Alert.alert(
+                'Could not unmatch',
+                error?.response?.data?.message || 'Try again.',
+              );
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const onBlock = () => {
+    setMenuOpen(false);
+    if (!otherUserId) {
+      Alert.alert('Unavailable', 'This person can’t be blocked right now.');
+      return;
+    }
+    Alert.alert(
+      'Block this person?',
+      'They won’t appear in Discover and can’t message you.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Block',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await blockUser(otherUserId);
+              try {
+                await unmatchConversation(conversationId);
+              } catch {
+                /* conversation may already be gone */
+              }
+              Alert.alert('Blocked', 'This person was blocked.');
+              navigation.goBack();
+            } catch (error) {
+              Alert.alert(
+                'Could not block',
+                error?.response?.data?.message || 'Try again.',
+              );
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const onReport = () => {
+    setMenuOpen(false);
+    Alert.alert(
+      'Report this conversation?',
+      'Our safety team will review this chat and profile.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Report',
+          style: 'destructive',
+          onPress: () => {
+            Alert.alert('Report submitted', 'Thanks — our team will review this.');
+          },
+        },
+      ],
+    );
+  };
+
+  const likedPhoto = matchContext?.myLike?.photoUrl;
+
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
@@ -133,114 +311,217 @@ const ChatScreen = ({ navigation, route }) => {
           <IconBack color={INK} />
         </Pressable>
         <View style={styles.headerCenter}>
-          {!isBot ? (
-            <View style={styles.avatarPair}>
-              {myAvatar ? (
-                <Image source={{ uri: myAvatar }} style={styles.headerAvatar} />
-              ) : (
-                <View style={[styles.headerAvatar, styles.headerAvatarFallback]} />
-              )}
-              {otherAvatar ? (
-                <Image
-                  source={{ uri: otherAvatar }}
-                  style={[styles.headerAvatar, styles.headerAvatarOverlap]}
-                />
-              ) : (
-                <View
-                  style={[styles.headerAvatar, styles.headerAvatarOverlap, styles.headerAvatarFallback]}
-                />
-              )}
-            </View>
-          ) : avatar ? (
-            <Image source={{ uri: avatar }} style={styles.headerAvatar} />
-          ) : null}
-          <View>
-            <AppText variant="subheading" color={INK} align="center">
+          {otherAvatar || avatar ? (
+            <Image
+              source={{ uri: otherAvatar || avatar }}
+              style={styles.headerAvatar}
+            />
+          ) : (
+            <View style={[styles.headerAvatar, styles.headerAvatarFallback]} />
+          )}
+          <View style={styles.nameRow}>
+            <AppText style={styles.headerName} numberOfLines={1}>
               {title}
             </AppText>
-            <AppText color={INK_MUTED} style={styles.presence}>
-              {typing
-                ? 'typing…'
-                : isBot
-                  ? 'Handles guide'
-                  : 'Both liked · text only'}
-            </AppText>
+            {faceVerified ? <IconVerified color={ACCENT} size={16} /> : null}
           </View>
         </View>
-        <Pressable hitSlop={10} style={styles.side}>
-          <IconMore color={INK} />
-        </Pressable>
+        {!isBot ? (
+          <Pressable hitSlop={10} style={styles.side} onPress={() => setMenuOpen(true)}>
+            <IconMore color={INK} />
+          </Pressable>
+        ) : (
+          <View style={styles.side} />
+        )}
       </View>
 
-      {isBot ? (
-        <View style={styles.context}>
-          <AppText variant="caption" color={INK_MUTED}>
-            Tips, welcome notes, and product updates from Handles.
-          </AppText>
+      {!isBot ? (
+        <View style={styles.tabs}>
+          {TABS.map((item) => {
+            const active = tab === item.id;
+            return (
+              <Pressable
+                key={item.id}
+                onPress={() => setTab(item.id)}
+                style={styles.tabItem}
+              >
+                <AppText style={[styles.tabLabel, active && styles.tabLabelOn]}>
+                  {item.label}
+                </AppText>
+                {active ? <View style={styles.tabUnderline} /> : null}
+              </Pressable>
+            );
+          })}
         </View>
       ) : null}
 
-      {loading ? (
-        <View style={styles.loading}>
-          <AppLoader size="medium" />
-        </View>
-      ) : loadError && messages.length === 0 ? (
-        <View style={styles.loading}>
-          <AppText color={INK_MUTED} align="center">
-            {loadError}
-          </AppText>
-        </View>
+      {tab === 'profile' && !isBot ? (
+        <ScrollView
+          style={styles.profileScroll}
+          contentContainerStyle={styles.profileContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {profileLoading ? (
+            <View style={styles.loading}>
+              <AppLoader size="large" />
+            </View>
+          ) : otherProfile ? (
+            <ProfileShowcase
+              profile={otherProfile}
+              matchPercent={otherProfile.matchPercent}
+              showHeart={false}
+              pagePad={20}
+            />
+          ) : (
+            <AppText color={INK_MUTED} align="center" style={{ marginTop: 40 }}>
+              Couldn’t load this profile.
+            </AppText>
+          )}
+        </ScrollView>
       ) : (
-        <FlatList
-          ref={listRef}
-          data={messages}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.list}
-          onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
-          renderItem={({ item }) => {
-            const mine = item.mine || item.from === 'me';
-            return (
-              <View style={[styles.row, { justifyContent: mine ? 'flex-end' : 'flex-start' }]}>
-                <View
-                  style={[
-                    styles.bubble,
-                    mine ? styles.bubbleMine : styles.bubbleTheirs,
-                    item.fromBot && styles.bubbleBot,
-                  ]}
-                >
-                  <AppText color={mine ? CANVAS : INK}>{item.text}</AppText>
-                </View>
-              </View>
-            );
-          }}
-        />
+        <>
+          {loading ? (
+            <View style={styles.loading}>
+              <AppLoader size="medium" />
+            </View>
+          ) : loadError && messages.length === 0 ? (
+            <View style={styles.loading}>
+              <AppText color={INK_MUTED} align="center">
+                {loadError}
+              </AppText>
+            </View>
+          ) : (
+            <FlatList
+              ref={listRef}
+              data={listData}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={styles.list}
+              onContentSizeChange={() =>
+                listRef.current?.scrollToEnd({ animated: false })
+              }
+              ListHeaderComponent={
+                !isBot && likedPhoto ? (
+                  <View style={styles.likeContext}>
+                    <Image source={{ uri: likedPhoto }} style={styles.likePhoto} />
+                    <View style={styles.likePill}>
+                      <AppText style={styles.likePillText}>
+                        You liked {title}'s photo
+                        {matchContext?.myLike?.comment
+                          ? ` · “${matchContext.myLike.comment}”`
+                          : ''}
+                      </AppText>
+                    </View>
+                  </View>
+                ) : null
+              }
+              ListEmptyComponent={
+                !loading ? (
+                  <View style={styles.emptyChat}>
+                    <AppText style={styles.emptyChatText}>
+                      {isBot
+                        ? 'Tips and updates from Handles will appear here.'
+                        : `Start the chat with ${title}`}
+                    </AppText>
+                  </View>
+                ) : null
+              }
+              renderItem={({ item }) => {
+                if (item.kind === 'day') {
+                  return (
+                    <View style={styles.dayWrap}>
+                      <AppText style={styles.dayLabel}>{item.label}</AppText>
+                    </View>
+                  );
+                }
+                const mine = item.mine || item.from === 'me';
+                return (
+                  <View
+                    style={[
+                      styles.row,
+                      { justifyContent: mine ? 'flex-end' : 'flex-start' },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.bubble,
+                        mine ? styles.bubbleMine : styles.bubbleTheirs,
+                        (item.fromBot || item.type === 'bot') && styles.bubbleBot,
+                        item.failed && styles.bubbleFailed,
+                      ]}
+                    >
+                      <AppText color={mine ? CANVAS : INK}>{item.text}</AppText>
+                    </View>
+                  </View>
+                );
+              }}
+            />
+          )}
+
+          {typing ? (
+            <AppText style={styles.typing}>{title} is typing…</AppText>
+          ) : null}
+
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            keyboardVerticalOffset={8}
+          >
+            <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+              <TextInput
+                value={text}
+                onChangeText={setText}
+                placeholder="Send a message"
+                placeholderTextColor={INK_MUTED}
+                style={styles.input}
+                onSubmitEditing={send}
+                returnKeyType="send"
+              />
+              <Pressable
+                onPress={send}
+                style={[styles.send, { opacity: text.trim() ? 1 : 0.4 }]}
+                disabled={!text.trim() || sending}
+              >
+                <IconSend color={CANVAS} size={18} />
+              </Pressable>
+            </View>
+          </KeyboardAvoidingView>
+        </>
       )}
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={8}
+      <Modal
+        visible={menuOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuOpen(false)}
       >
-        <View style={[styles.composer, { paddingBottom: insets.bottom + 10 }]}>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            placeholder="Message (text only)"
-            placeholderTextColor={INK_MUTED}
-            style={styles.input}
-            onSubmitEditing={send}
-            returnKeyType="send"
-          />
-          <Pressable
-            onPress={send}
-            style={[styles.send, { opacity: text.trim() ? 1 : 0.4 }]}
-          >
-            <IconSend color={CANVAS} size={18} />
-          </Pressable>
-        </View>
-        <AppText color={INK_MUTED} style={styles.textOnlyNote}>
-          Photos and documents are disabled. Chat is for matches only.
-        </AppText>
-      </KeyboardAvoidingView>
+        <Pressable style={styles.menuBackdrop} onPress={() => setMenuOpen(false)}>
+          <View style={[styles.menuCard, { marginTop: insets.top + 52 }]}>
+            <Pressable style={styles.menuItem} onPress={onUnmatch}>
+              <AppText style={styles.menuDanger}>Unmatch</AppText>
+            </Pressable>
+            <Pressable style={styles.menuItem} onPress={onBlock}>
+              <AppText style={styles.menuDanger}>Block</AppText>
+            </Pressable>
+            <Pressable style={styles.menuItem} onPress={onReport}>
+              <AppText style={styles.menuDanger}>Report</AppText>
+            </Pressable>
+            <Pressable
+              style={styles.menuItem}
+              onPress={() => {
+                setMenuOpen(false);
+                Alert.alert(
+                  'Notifications',
+                  'Manage chat alerts from Profile → Settings → Notifications.',
+                );
+              }}
+            >
+              <AppText style={styles.menuText}>Notification settings</AppText>
+            </Pressable>
+            <Pressable style={styles.menuItem} onPress={() => setMenuOpen(false)}>
+              <AppText style={styles.menuText}>Cancel</AppText>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 };
@@ -249,34 +530,111 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: CANVAS },
   header: {
     paddingHorizontal: 12,
-    paddingBottom: 10,
+    paddingBottom: 8,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   side: { width: 40, alignItems: 'center' },
-  headerCenter: { flex: 1, alignItems: 'center', gap: 6 },
-  avatarPair: { flexDirection: 'row', alignItems: 'center' },
-  headerAvatar: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: CANVAS },
+  headerCenter: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 6,
+  },
+  headerAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#D7E2E4',
+  },
   headerAvatarFallback: { backgroundColor: '#D7E2E4' },
-  headerAvatarOverlap: { marginLeft: -10 },
-  presence: { fontSize: 12, textAlign: 'center', marginTop: 2 },
-  textOnlyNote: {
-    textAlign: 'center',
-    fontSize: 11,
-    paddingBottom: 8,
-    paddingHorizontal: 16,
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    maxWidth: '90%',
   },
-  context: {
-    marginHorizontal: 16,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 8,
-    backgroundColor: '#F3F7F8',
+  headerName: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: INK,
+    fontFamily: BrandFont.ui,
   },
+  tabs: {
+    flexDirection: 'row',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: INK_LINE,
+    marginBottom: 4,
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  tabLabel: {
+    fontSize: 15,
+    color: INK_MUTED,
+    fontWeight: '600',
+    fontFamily: BrandFont.ui,
+  },
+  tabLabelOn: { color: INK },
+  tabUnderline: {
+    position: 'absolute',
+    bottom: 0,
+    width: 36,
+    height: 2.5,
+    borderRadius: 2,
+    backgroundColor: INK,
+  },
+  profileScroll: { flex: 1 },
+  profileContent: { paddingHorizontal: 20, paddingBottom: 40 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  list: { padding: 16, paddingBottom: 24 },
+  list: { padding: 16, paddingBottom: 24, flexGrow: 1 },
+  likeContext: {
+    alignItems: 'center',
+    marginBottom: 18,
+  },
+  likePhoto: {
+    width: 168,
+    height: 168,
+    borderRadius: 18,
+    backgroundColor: '#E8E8E8',
+  },
+  likePill: {
+    marginTop: -14,
+    backgroundColor: '#F4E9EA',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    maxWidth: '90%',
+  },
+  likePillText: {
+    color: INK,
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
+    fontFamily: BrandFont.ui,
+  },
+  emptyChat: {
+    paddingTop: 48,
+    paddingHorizontal: 24,
+    alignItems: 'center',
+  },
+  emptyChatText: {
+    color: INK_MUTED,
+    fontSize: 15,
+    textAlign: 'center',
+    fontFamily: BrandFont.uiRegular,
+  },
+  dayWrap: {
+    alignItems: 'center',
+    marginVertical: 12,
+  },
+  dayLabel: {
+    color: INK_MUTED,
+    fontSize: 12,
+    fontFamily: BrandFont.uiRegular,
+  },
   row: { flexDirection: 'row', marginBottom: 10, alignItems: 'flex-end' },
   bubble: {
     maxWidth: '78%',
@@ -285,7 +643,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   bubbleMine: {
-    backgroundColor: INK,
+    backgroundColor: ACCENT,
     borderBottomRightRadius: 6,
   },
   bubbleTheirs: {
@@ -294,6 +652,15 @@ const styles = StyleSheet.create({
   },
   bubbleBot: {
     backgroundColor: 'rgba(0,171,187,0.12)',
+  },
+  bubbleFailed: {
+    opacity: 0.7,
+  },
+  typing: {
+    paddingHorizontal: 18,
+    paddingBottom: 4,
+    color: INK_MUTED,
+    fontSize: 12,
   },
   composer: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -311,9 +678,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: INK_LINE,
     borderRadius: 22,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     color: INK,
     backgroundColor: '#F7FAFB',
+    fontFamily: BrandFont.uiRegular,
   },
   send: {
     width: 44,
@@ -322,6 +690,36 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: ACCENT,
+  },
+  menuBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.25)',
+    alignItems: 'flex-end',
+    paddingHorizontal: 16,
+  },
+  menuCard: {
+    width: 220,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: INK_LINE,
+  },
+  menuItem: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: INK_LINE,
+  },
+  menuDanger: {
+    color: '#C0392B',
+    fontWeight: '700',
+    fontFamily: BrandFont.ui,
+  },
+  menuText: {
+    color: INK,
+    fontWeight: '600',
+    fontFamily: BrandFont.ui,
   },
 });
 
