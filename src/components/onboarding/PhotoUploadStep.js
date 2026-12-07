@@ -81,8 +81,9 @@ const PhotoUploadStep = ({
 
   /** Pick multiple photos at once and fill empty slots (or replace from startIndex). */
   const pickMultiple = (startIndex = 0) => {
-    const emptyCount = slots.filter((s, i) => i >= startIndex && !s).length || 1;
-    const limit = Math.max(1, Math.min(MAX_PHOTOS - startIndex, emptyCount === 0 ? MAX_PHOTOS - startIndex : emptyCount));
+    const emptyFromStart = slots.filter((s, i) => i >= startIndex && !s).length;
+    // Secondary + should always allow multi-select for remaining empty slots.
+    const limit = Math.max(1, emptyFromStart || MAX_PHOTOS - startIndex);
     launchImageLibrary(
       {
         mediaType: 'photo',
@@ -190,6 +191,7 @@ const PhotoUploadStep = ({
     emit(next);
   };
 
+  /** Empty secondary + opens multi-select and fills remaining empty slots. */
   const onEmptySecondary = () => {
     const firstEmpty = slots.findIndex((s, i) => i > 0 && !s);
     pickMultiple(firstEmpty > 0 ? firstEmpty : 1);
@@ -229,9 +231,9 @@ const PhotoUploadStep = ({
       >
         Upload your image
       </AppText>
-      <AppText align="center" style={styles.subtitle}>
-        Add your main photo, then up to 3 more optional photos.
-      </AppText>
+      {/* <AppText align="center" style={styles.subtitle}>
+        Add several photos at once from the + tiles. Crop your main photo as a circle.
+      </AppText> */}
 
       {pickWarning ? (
         <AppText align="center" style={styles.warn}>
@@ -253,7 +255,7 @@ const PhotoUploadStep = ({
         </Pressable>
 
         {/* Actions outside the circle — distinct outline style */}
-        <View style={styles.dpActions}>
+        {/* <View style={styles.dpActions}>
           <Pressable
             onPress={editDp}
             disabled={busy}
@@ -274,7 +276,7 @@ const PhotoUploadStep = ({
               <AppText style={styles.actionDeleteText}>Delete</AppText>
             </Pressable>
           ) : null}
-        </View>
+        </View> */}
 
         <View style={styles.grid}>
           {Array.from({ length: MAX_PHOTOS - 1 }, (_, offset) => {
@@ -311,17 +313,6 @@ const PhotoUploadStep = ({
             );
           })}
         </View>
-
-        <Pressable
-          onPress={() => pickMultiple(slots[0] ? 1 : 0)}
-          disabled={busy || filled >= MAX_PHOTOS}
-          style={({ pressed }) => [
-            styles.multiBtn,
-            { opacity: pressed || busy || filled >= MAX_PHOTOS ? 0.7 : 1 },
-          ]}
-        >
-          <AppText style={styles.multiBtnText}>Add multiple photos</AppText>
-        </Pressable>
 
         {busy ? (
           <View style={styles.uploadingRow}>
@@ -502,19 +493,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   slotImage: { width: '100%', height: '100%' },
-  multiBtn: {
-    marginTop: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 999,
-    backgroundColor: 'rgba(0,171,187,0.12)',
-  },
-  multiBtnText: {
-    color: TEAL,
-    fontWeight: '700',
-    fontSize: 13,
-    fontFamily: BrandFont.ui,
-  },
   uploadingRow: {
     flexDirection: 'row',
     alignItems: 'center',

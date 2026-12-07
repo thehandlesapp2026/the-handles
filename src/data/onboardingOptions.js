@@ -135,14 +135,17 @@ export const INDIA_CITIES = [
   city('Udaipur', 'Rajasthan'),
 ];
 
-/** Script fonts ensure Kannada/Malayalam/etc. render correctly (Gabarito lacks Indic glyphs). */
+/**
+ * Script fonts ensure Kannada/Malayalam/etc. render correctly (Gabarito lacks Indic glyphs).
+ * Glyph = first letter of the native language name (తెలుగు / ಕನ್ನಡ / മലയാളം).
+ */
 export const LANGUAGE_OPTIONS = [
   { id: 'English', label: 'English', glyph: 'A', glyphFont: undefined },
   { id: 'Hindi', label: 'Hindi', glyph: 'अ', glyphFont: 'NotoSansDevanagari-Regular' },
   { id: 'Tamil', label: 'Tamil', glyph: 'அ', glyphFont: 'NotoSansTamil-Regular' },
-  { id: 'Telugu', label: 'Telugu', glyph: 'అ', glyphFont: 'NotoSansTelugu-Regular' },
-  { id: 'Kannada', label: 'Kannada', glyph: 'ಅ', glyphFont: 'NotoSansKannada-Regular' },
-  { id: 'Malayalam', label: 'Malayalam', glyph: 'അ', glyphFont: 'NotoSansMalayalam-Regular' },
+  { id: 'Telugu', label: 'Telugu', glyph: 'త', glyphFont: 'NotoSansTelugu-Regular' },
+  { id: 'Kannada', label: 'Kannada', glyph: 'ಕ', glyphFont: 'NotoSansKannada-Regular' },
+  { id: 'Malayalam', label: 'Malayalam', glyph: 'മ', glyphFont: 'NotoSansMalayalam-Regular' },
   { id: 'Marathi', label: 'Marathi', glyph: 'म', glyphFont: 'NotoSansDevanagari-Regular' },
   { id: 'Bengali', label: 'Bengali', glyph: 'অ', glyphFont: 'NotoSansBengali-Regular' },
   { id: 'Gujarati', label: 'Gujarati', glyph: 'અ', glyphFont: 'NotoSansGujarati-Regular' },

@@ -73,7 +73,9 @@ const GridCell = ({ option, active, columns, onPress }) => {
         style={[styles.cell, styles.iconCell, { width: widthPct }]}
       >
         <View style={[styles.iconCard, active && styles.iconCardFilled]}>
-          <Icon size={40} color={active ? '#FFFFFF' : undefined} />
+          <View style={styles.iconFrame}>
+            <Icon size={48} color={active ? '#FFFFFF' : undefined} />
+          </View>
         </View>
         <AppText
           align="center"
@@ -113,10 +115,16 @@ const GridCell = ({ option, active, columns, onPress }) => {
               option.glyphFont ? styles.glyphScript : styles.glyphLatin,
               {
                 color: active ? '#FFFFFF' : INK,
-                // Custom script fonts are Regular-only; fontWeight breaks Android
-                // glyph lookup (Telugu/Malayalam fall back to "…").
+                // Custom script fonts are Regular-only; fontWeight can break Android
+                // glyph lookup (… fallback). Use faux-bold via shadow instead.
                 ...(option.glyphFont
-                  ? { fontFamily: option.glyphFont, fontWeight: 'normal' }
+                  ? {
+                      fontFamily: option.glyphFont,
+                      fontWeight: 'normal',
+                      textShadowColor: active ? '#FFFFFF' : INK,
+                      textShadowOffset: { width: 0.7, height: 0 },
+                      textShadowRadius: 0.4,
+                    }
                   : { fontWeight: '700' }),
               },
             ]}
@@ -141,9 +149,11 @@ const GridCell = ({ option, active, columns, onPress }) => {
       <Text
         style={[
           styles.label,
-          active ? styles.labelActive : styles.labelIdle,
+          showGlyph ? styles.labelBold : null,
+          active ? styles.labelActive : showGlyph ? styles.labelBoldIdle : styles.labelIdle,
         ]}
         numberOfLines={2}
+        allowFontScaling={false}
       >
         {option.label}
       </Text>
@@ -167,7 +177,7 @@ const styles = StyleSheet.create({
   },
   iconCard: {
     width: '100%',
-    aspectRatio: 132 / 124,
+    aspectRatio: 1,
     borderRadius: 18,
     borderWidth: 1.5,
     borderColor: '#C7C7C7',
@@ -175,12 +185,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#FFFFFF',
     marginBottom: 8,
-    overflow: 'visible',
+    overflow: 'hidden',
   },
   iconCardFilled: {
     borderColor: '#00ABBB',
     borderWidth: 2,
     backgroundColor: '#00ABBB',
+  },
+  iconFrame: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   iconLabel: {
     color: '#000000',
@@ -233,23 +249,24 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   glyph: {
-    width: 48,
-    height: 48,
-    fontSize: 32,
+    width: 52,
+    height: 52,
+    fontSize: 34,
     letterSpacing: 0,
-    lineHeight: 48,
+    lineHeight: 52,
     textAlign: 'center',
     includeFontPadding: false,
   },
   glyphLatin: {
-    fontSize: 34,
+    fontSize: 38,
+    fontWeight: '700',
   },
   glyphScript: {
-    fontSize: 34,
+    fontSize: 36,
   },
   glyphWide: {
-    fontSize: 28,
-    lineHeight: 48,
+    fontSize: 30,
+    lineHeight: 52,
   },
   glyphFallback: {
     width: 48,
@@ -276,6 +293,15 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     fontFamily: 'Gabarito-600',
     fontWeight: '700',
+  },
+  labelBold: {
+    fontSize: 14,
+    lineHeight: 18,
+    fontFamily: 'Gabarito-600',
+    fontWeight: '700',
+  },
+  labelBoldIdle: {
+    color: INK,
   },
   labelIdle: {
     color: INK_MUTED,
