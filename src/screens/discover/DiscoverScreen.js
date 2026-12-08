@@ -178,12 +178,27 @@ const DiscoverScreen = ({ navigation, route }) => {
 
   useFocusEffect(
     useCallback(() => {
+      const passed = route?.params?.passedUserId;
+      if (passed) {
+        setProfiles((rows) => {
+          const next = rows.filter(
+            (p) => String(p.userId || p.id) !== String(passed),
+          );
+          setIndex((i) => (i >= next.length ? Math.max(0, next.length - 1) : i));
+          setPhotoIndex(0);
+          return next;
+        });
+        navigation.setParams?.({ passedUserId: undefined });
+        refreshLikes();
+        return undefined;
+      }
       loadDiscover();
       refreshLikes();
       fetchMe()
         .then((data) => setMe(data))
         .catch(() => setMe(null));
-    }, [loadDiscover, refreshLikes]),
+      return undefined;
+    }, [loadDiscover, navigation, refreshLikes, route?.params?.passedUserId]),
   );
 
   const needsEmailVerify = Boolean(me?.user && !me.user.emailVerified);

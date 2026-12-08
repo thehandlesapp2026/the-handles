@@ -241,6 +241,7 @@ const LikesScreen = ({ navigation }) => {
       params: {
         userId: person.isDummy ? undefined : person.userId,
         preview: { ...person },
+        fromLikes: true,
       },
     });
   };

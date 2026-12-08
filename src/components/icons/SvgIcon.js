@@ -238,6 +238,35 @@ export const IconPlay = ({ color = '#F9FEFF', size = 16 }) => (
   </SvgIcon>
 );
 
+export const IconMic = ({ color = '#1A1C24', size = 22 }) => (
+  <SvgIcon size={size}>
+    <Path
+      d="M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3z"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M5 11a7 7 0 0014 0M12 18v3"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinecap="round"
+    />
+  </SvgIcon>
+);
+
+export const IconTrash = ({ color = '#C0392B', size = 20 }) => (
+  <SvgIcon size={size}>
+    <Path
+      d="M5 7h14M10 7V5h4v2M8 7l1 12h6l1-12"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </SvgIcon>
+);
+
 export const IconBolt = ({ color = '#1A1C24', size = 16 }) => (
   <SvgIcon size={size}>
     <Path d="M13 2L4 14h6l-1 8 10-14h-6l0-6z" fill={color} />

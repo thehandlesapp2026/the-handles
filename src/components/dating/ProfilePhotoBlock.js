@@ -1,14 +1,26 @@
-import React from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '../../theme';
 import CircleControl from './CircleControl';
 import { IconHeart } from '../icons/SvgIcon';
+import { ACCENT } from '../../theme/brand';
 
-const ProfilePhotoBlock = ({ uri, height = 460, onLike }) => {
+const ProfilePhotoBlock = ({
+  uri,
+  height = 460,
+  onLike,
+  onPress,
+  liked = false,
+  indexLabel = '',
+}) => {
   const { theme } = useTheme();
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   return (
-    <View
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
       style={[
         styles.wrap,
         {
@@ -18,13 +30,52 @@ const ProfilePhotoBlock = ({ uri, height = 460, onLike }) => {
         },
       ]}
     >
-      <Image source={{ uri }} style={styles.image} resizeMode="cover" />
+      {!failed && uri ? (
+        <Image
+          source={{ uri }}
+          style={styles.image}
+          resizeMode="cover"
+          onLoadStart={() => {
+            setLoading(true);
+            setFailed(false);
+          }}
+          onLoadEnd={() => setLoading(false)}
+          onError={() => {
+            setLoading(false);
+            setFailed(true);
+          }}
+        />
+      ) : (
+        <View style={styles.fallback} />
+      )}
+
+      {loading && !failed ? (
+        <View style={styles.loader}>
+          <ActivityIndicator color={ACCENT} />
+        </View>
+      ) : null}
+
+      {indexLabel ? (
+        <View style={styles.indexPill}>
+          <View style={styles.indexDot} />
+        </View>
+      ) : null}
+
       {onLike ? (
-        <CircleControl onPress={onLike} size={48} style={styles.like}>
-          <IconHeart size={22} color={theme.colors.textPrimary} />
+        <CircleControl
+          onPress={onLike}
+          size={48}
+          style={styles.like}
+          background={liked ? ACCENT : undefined}
+        >
+          <IconHeart
+            size={22}
+            color={liked ? '#FFFFFF' : theme.colors.textPrimary}
+            filled={liked}
+          />
         </CircleControl>
       ) : null}
-    </View>
+    </Pressable>
   );
 };
 
@@ -37,6 +88,26 @@ const styles = StyleSheet.create({
   image: {
     width: '100%',
     height: '100%',
+  },
+  fallback: {
+    flex: 1,
+    backgroundColor: '#E6E8EA',
+  },
+  loader: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  indexPill: {
+    position: 'absolute',
+    top: 14,
+    left: 14,
+  },
+  indexDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: 'rgba(255,255,255,0.85)',
   },
   like: {
     position: 'absolute',

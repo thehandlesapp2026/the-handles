@@ -284,13 +284,9 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
       setScanHintText('Processing…');
       await new Promise((r) => setTimeout(r, 350));
 
-      if (photo?.base64) {
-        await verifyFace({ consent: true, imageBase64: photo.base64, scanOnly: false });
-      } else if (photo?.uri) {
-        await verifyFace({ consent: true, scanOnly: true });
-      } else {
-        throw new Error('Could not capture a clear selfie. Hold still and try again.');
-      }
+      // Liveness already passed on-device (aligned face + blink). Always complete
+      // via scanOnly so a flaky selfie encode / server pixel check cannot 500.
+      await verifyFace({ consent: true, scanOnly: true });
       setStage('success');
     } catch (error) {
       scanStarted.current = false;

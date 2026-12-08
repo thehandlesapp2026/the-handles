@@ -36,7 +36,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Handles needs your front camera to verify your face.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Handles may use the microphone during face verification.</string>
+	<string>Handles uses the microphone for face verification and voice messages in chat.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Handles needs photo access so you can upload profile pictures.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

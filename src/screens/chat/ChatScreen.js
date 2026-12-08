@@ -16,15 +16,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
 import ProfileShowcase from '../../components/dating/ProfileShowcase';
+import VoiceMessageBubble from '../../components/chat/VoiceMessageBubble';
+import AudioWaveform from '../../components/chat/AudioWaveform';
 import {
   IconBack,
+  IconClose,
+  IconMic,
   IconMore,
+  IconPlay,
   IconSend,
+  IconTrash,
   IconVerified,
 } from '../../components/icons/SvgIcon';
 import {
   getMessages,
   sendMessage as apiSendMessage,
+  sendVoiceMessage as apiSendVoice,
   unmatchConversation,
 } from '../../services/chatService';
 import { getDiscoverProfile } from '../../services/accountService';
@@ -34,6 +41,14 @@ import {
   getSocket,
   joinConversation,
 } from '../../services/socketService';
+import {
+  cancelRecording,
+  cleanupAudioSession,
+  fileUriToDataUrl,
+  formatClock,
+  startRecording,
+  stopRecording,
+} from '../../services/chatAudioSession';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
 
@@ -57,11 +72,35 @@ const formatDayLabel = (value) => {
   if (dayKey(d) === dayKey(today)) return 'Today';
   if (dayKey(d) === dayKey(yesterday)) return 'Yesterday';
   return d.toLocaleDateString(undefined, {
-    weekday: 'short',
-    month: 'short',
+    weekday: 'long',
+    month: 'long',
     day: 'numeric',
+    year: d.getFullYear() !== today.getFullYear() ? 'numeric' : undefined,
   });
 };
+
+const formatMessageTime = (value) => {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+};
+
+const normalizeMessage = (m) => ({
+  id: m.id,
+  text: m.text,
+  mine: Boolean(m.mine),
+  createdAt: m.createdAt,
+  fromBot: m.fromBot || m.type === 'bot',
+  type: m.type || 'text',
+  audioUrl: m.audioUrl || '',
+  audioDuration: Number(m.audioDuration) || 0,
+  audioFormat: m.audioFormat || '',
+  read: Boolean(m.read),
+  failed: Boolean(m.failed),
+});
 
 const ChatScreen = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
@@ -86,6 +125,12 @@ const ChatScreen = ({ navigation, route }) => {
   const [typing, setTyping] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+  /** idle | recording | preview */
+  const [voiceMode, setVoiceMode] = useState('idle');
+  const [recordMs, setRecordMs] = useState(0);
+  const [recordMeter, setRecordMeter] = useState(-40);
+  const [previewPath, setPreviewPath] = useState('');
+  const [previewMs, setPreviewMs] = useState(0);
 
   const appendMessage = useCallback((msg) => {
     setMessages((prev) => {
@@ -112,7 +157,7 @@ const ChatScreen = ({ navigation, route }) => {
           : Array.isArray(payload)
             ? payload
             : [];
-        setMessages(rows);
+        setMessages(rows.map(normalizeMessage));
         setMatchContext(payload?.matchContext || null);
         if (payload?.otherUserId) setOtherUserId(payload.otherUserId);
         setFaceVerified(Boolean(payload?.faceVerified || payload?.matchContext?.faceVerified));
@@ -122,15 +167,7 @@ const ChatScreen = ({ navigation, route }) => {
         const socket = getSocket();
         socket?.on('chat:message', (body) => {
           if (String(body?.conversationId) !== String(conversationId)) return;
-          const m = body.message;
-          appendMessage({
-            id: m.id,
-            text: m.text,
-            mine: Boolean(m.mine),
-            createdAt: m.createdAt,
-            fromBot: m.fromBot || m.type === 'bot',
-            type: m.type,
-          });
+          appendMessage(normalizeMessage(body.message || {}));
         });
         socket?.on('chat:typing', (body) => {
           if (String(body?.conversationId) === String(conversationId)) {
@@ -151,6 +188,7 @@ const ChatScreen = ({ navigation, route }) => {
       const socket = getSocket();
       socket?.off('chat:message');
       socket?.off('chat:typing');
+      cleanupAudioSession();
     };
   }, [appendMessage, conversationId]);
 
@@ -198,25 +236,91 @@ const ChatScreen = ({ navigation, route }) => {
     setSending(true);
     try {
       const message = await apiSendMessage(conversationId, value);
-      appendMessage({
-        id: message.id,
-        text: message.text,
-        mine: true,
-        createdAt: message.createdAt,
-      });
+      appendMessage(normalizeMessage({ ...message, mine: true }));
     } catch (error) {
       const code = error?.response?.data?.data?.code;
       if (error?.response?.status === 402 || code === 'SUBSCRIPTION_REQUIRED') {
         navigation.navigate('Subscription');
         return;
       }
-      appendMessage({
-        id: `fail-${Date.now()}`,
-        text: value,
-        mine: true,
-        createdAt: new Date().toISOString(),
-        failed: true,
+      appendMessage(
+        normalizeMessage({
+          id: `fail-${Date.now()}`,
+          text: value,
+          mine: true,
+          createdAt: new Date().toISOString(),
+          failed: true,
+          type: 'text',
+        }),
+      );
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const resetVoice = async () => {
+    await cancelRecording();
+    setVoiceMode('idle');
+    setRecordMs(0);
+    setRecordMeter(-40);
+    setPreviewPath('');
+    setPreviewMs(0);
+  };
+
+  const onMicPress = async () => {
+    if (sending || voiceMode !== 'idle') return;
+    try {
+      setVoiceMode('recording');
+      setRecordMs(0);
+      await startRecording(({ position, metering }) => {
+        setRecordMs(position);
+        setRecordMeter(metering);
       });
+    } catch (error) {
+      setVoiceMode('idle');
+      Alert.alert(
+        'Microphone unavailable',
+        error?.code === 'MIC_DENIED'
+          ? 'Allow microphone access in Settings to send voice notes.'
+          : error?.message || 'Could not start recording.',
+      );
+    }
+  };
+
+  const onStopRecording = async () => {
+    try {
+      const path = await stopRecording();
+      setPreviewPath(path);
+      setPreviewMs(recordMs);
+      setVoiceMode('preview');
+    } catch (error) {
+      await resetVoice();
+      Alert.alert('Recording failed', error?.message || 'Try again.');
+    }
+  };
+
+  const onSendVoice = async () => {
+    if (!previewPath || sending || !conversationId) return;
+    setSending(true);
+    try {
+      const dataUrl = await fileUriToDataUrl(previewPath);
+      const message = await apiSendVoice(conversationId, {
+        audioBase64: dataUrl,
+        audioDuration: Math.max(0.5, previewMs / 1000),
+        audioFormat: Platform.OS === 'ios' ? 'm4a' : 'mp4',
+      });
+      appendMessage(normalizeMessage({ ...message, mine: true }));
+      await resetVoice();
+    } catch (error) {
+      const code = error?.response?.data?.data?.code;
+      if (error?.response?.status === 402 || code === 'SUBSCRIPTION_REQUIRED') {
+        navigation.navigate('Subscription');
+        return;
+      }
+      Alert.alert(
+        'Voice not sent',
+        error?.response?.data?.message || error?.message || 'Try again.',
+      );
     } finally {
       setSending(false);
     }
@@ -434,6 +538,7 @@ const ChatScreen = ({ navigation, route }) => {
                   );
                 }
                 const mine = item.mine || item.from === 'me';
+                const isVoice = item.type === 'voice';
                 return (
                   <View
                     style={[
@@ -443,13 +548,35 @@ const ChatScreen = ({ navigation, route }) => {
                   >
                     <View
                       style={[
-                        styles.bubble,
-                        mine ? styles.bubbleMine : styles.bubbleTheirs,
-                        (item.fromBot || item.type === 'bot') && styles.bubbleBot,
-                        item.failed && styles.bubbleFailed,
+                        styles.bubbleCol,
+                        mine ? styles.bubbleColMine : styles.bubbleColTheirs,
                       ]}
                     >
-                      <AppText color={mine ? CANVAS : INK}>{item.text}</AppText>
+                      <View
+                        style={[
+                          styles.bubble,
+                          mine ? styles.bubbleMine : styles.bubbleTheirs,
+                          (item.fromBot || item.type === 'bot') && styles.bubbleBot,
+                          item.failed && styles.bubbleFailed,
+                          isVoice && styles.bubbleVoice,
+                        ]}
+                      >
+                        {isVoice ? (
+                          <VoiceMessageBubble message={item} mine={mine} />
+                        ) : (
+                          <AppText color={mine ? CANVAS : INK}>{item.text}</AppText>
+                        )}
+                      </View>
+                      <AppText
+                        style={[
+                          styles.stamp,
+                          mine ? styles.stampMine : styles.stampTheirs,
+                        ]}
+                      >
+                        {formatMessageTime(item.createdAt)}
+                        {mine && item.read ? ' · Read' : ''}
+                        {item.failed ? ' · Failed' : ''}
+                      </AppText>
                     </View>
                   </View>
                 );
@@ -465,24 +592,110 @@ const ChatScreen = ({ navigation, route }) => {
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             keyboardVerticalOffset={8}
           >
-            <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-              <TextInput
-                value={text}
-                onChangeText={setText}
-                placeholder="Send a message"
-                placeholderTextColor={INK_MUTED}
-                style={styles.input}
-                onSubmitEditing={send}
-                returnKeyType="send"
-              />
-              <Pressable
-                onPress={send}
-                style={[styles.send, { opacity: text.trim() ? 1 : 0.4 }]}
-                disabled={!text.trim() || sending}
+            {voiceMode === 'recording' ? (
+              <View
+                style={[
+                  styles.composer,
+                  styles.voiceBar,
+                  { paddingBottom: Math.max(insets.bottom, 10) },
+                ]}
               >
-                <IconSend color={CANVAS} size={18} />
-              </Pressable>
-            </View>
+                <Pressable
+                  onPress={resetVoice}
+                  style={styles.voiceSideBtn}
+                  accessibilityLabel="Cancel recording"
+                >
+                  <IconClose color="#C0392B" size={18} />
+                </Pressable>
+                <View style={styles.voiceCenter}>
+                  <View style={styles.recDot} />
+                  <AudioWaveform
+                    seed="recording"
+                    progress={1}
+                    metering={recordMeter}
+                    width={120}
+                    height={24}
+                    color={ACCENT}
+                  />
+                  <AppText style={styles.voiceTimer}>{formatClock(recordMs)}</AppText>
+                </View>
+                <Pressable
+                  onPress={onStopRecording}
+                  style={styles.send}
+                  accessibilityLabel="Stop recording"
+                >
+                  <View style={styles.stopSquare} />
+                </Pressable>
+              </View>
+            ) : voiceMode === 'preview' ? (
+              <View
+                style={[
+                  styles.composer,
+                  styles.voiceBar,
+                  { paddingBottom: Math.max(insets.bottom, 10) },
+                ]}
+              >
+                <Pressable
+                  onPress={resetVoice}
+                  style={styles.voiceSideBtn}
+                  accessibilityLabel="Delete recording"
+                >
+                  <IconTrash color="#C0392B" size={18} />
+                </Pressable>
+                <View style={styles.voiceCenter}>
+                  <View style={styles.previewPlay}>
+                    <IconPlay color={CANVAS} size={12} />
+                  </View>
+                  <AudioWaveform
+                    seed={previewPath || 'preview'}
+                    progress={1}
+                    width={120}
+                    height={24}
+                  />
+                  <AppText style={styles.voiceTimer}>{formatClock(previewMs)}</AppText>
+                </View>
+                <Pressable
+                  onPress={onSendVoice}
+                  style={[styles.send, { opacity: sending ? 0.5 : 1 }]}
+                  disabled={sending}
+                  accessibilityLabel="Send voice message"
+                >
+                  <IconSend color={CANVAS} size={18} />
+                </Pressable>
+              </View>
+            ) : (
+              <View
+                style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}
+              >
+                <TextInput
+                  value={text}
+                  onChangeText={setText}
+                  placeholder="Send a message"
+                  placeholderTextColor={INK_MUTED}
+                  style={styles.input}
+                  onSubmitEditing={send}
+                  returnKeyType="send"
+                />
+                {text.trim() ? (
+                  <Pressable
+                    onPress={send}
+                    style={[styles.send, { opacity: sending ? 0.5 : 1 }]}
+                    disabled={sending}
+                  >
+                    <IconSend color={CANVAS} size={18} />
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    onPress={onMicPress}
+                    style={styles.micBtn}
+                    disabled={sending}
+                    accessibilityLabel="Record voice message"
+                  >
+                    <IconMic color={ACCENT} size={22} />
+                  </Pressable>
+                )}
+              </View>
+            )}
           </KeyboardAvoidingView>
         </>
       )}
@@ -636,8 +849,11 @@ const styles = StyleSheet.create({
     fontFamily: BrandFont.uiRegular,
   },
   row: { flexDirection: 'row', marginBottom: 10, alignItems: 'flex-end' },
+  bubbleCol: { maxWidth: '82%' },
+  bubbleColMine: { alignItems: 'flex-end' },
+  bubbleColTheirs: { alignItems: 'flex-start' },
   bubble: {
-    maxWidth: '78%',
+    maxWidth: '100%',
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -653,9 +869,21 @@ const styles = StyleSheet.create({
   bubbleBot: {
     backgroundColor: 'rgba(0,171,187,0.12)',
   },
+  bubbleVoice: {
+    minWidth: 220,
+    paddingVertical: 12,
+  },
   bubbleFailed: {
     opacity: 0.7,
   },
+  stamp: {
+    marginTop: 4,
+    fontSize: 11,
+    color: INK_MUTED,
+    fontFamily: BrandFont.uiRegular,
+  },
+  stampMine: { alignSelf: 'flex-end' },
+  stampTheirs: { alignSelf: 'flex-start' },
   typing: {
     paddingHorizontal: 18,
     paddingBottom: 4,
@@ -671,6 +899,50 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     backgroundColor: CANVAS,
+  },
+  voiceBar: {
+    minHeight: 64,
+  },
+  voiceSideBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F1F5F6',
+  },
+  voiceCenter: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  recDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#E4574C',
+  },
+  voiceTimer: {
+    color: INK,
+    fontSize: 13,
+    fontWeight: '600',
+    fontFamily: BrandFont.ui,
+    minWidth: 36,
+  },
+  stopSquare: {
+    width: 14,
+    height: 14,
+    borderRadius: 3,
+    backgroundColor: CANVAS,
+  },
+  previewPlay: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: ACCENT,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   input: {
     flex: 1,
@@ -690,6 +962,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: ACCENT,
+  },
+  micBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,171,187,0.12)',
   },
   menuBackdrop: {
     flex: 1,

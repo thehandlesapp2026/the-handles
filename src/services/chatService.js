@@ -13,6 +13,21 @@ export const getMessages = async (conversationId) => {
 export const sendMessage = async (conversationId, text) => {
   const { data } = await apiClient.post(`/chat/conversations/${conversationId}/messages`, {
     text,
+    type: 'text',
+  });
+  return data?.data?.message;
+};
+
+export const sendVoiceMessage = async (
+  conversationId,
+  { audioBase64, audioDuration, audioFormat = 'm4a' },
+) => {
+  const { data } = await apiClient.post(`/chat/conversations/${conversationId}/messages`, {
+    type: 'voice',
+    audioBase64,
+    audioDuration,
+    audioFormat,
+    text: 'Voice message',
   });
   return data?.data?.message;
 };
