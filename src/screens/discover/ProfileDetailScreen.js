@@ -36,6 +36,7 @@ import {
 import { getDiscoverProfile, likeProfile } from '../../services/accountService';
 import { fetchMe } from '../../services/authService';
 import { blockUser } from '../../services/profileService';
+import { getDiscoverDemoProfile } from '../../data/discoverDemoProfiles';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
 
@@ -127,6 +128,14 @@ const ProfileDetailScreen = ({ navigation, route }) => {
       setLoading(false);
       return undefined;
     }
+
+    const demo = getDiscoverDemoProfile(userId);
+    if (demo) {
+      setProfile((prev) => ({ ...(prev || {}), ...demo }));
+      setLoading(false);
+      return undefined;
+    }
+
     getDiscoverProfile(userId)
       .then((data) => {
         if (!mounted) return;
@@ -151,7 +160,12 @@ const ProfileDetailScreen = ({ navigation, route }) => {
       })
       .catch((error) => {
         if (mounted) {
-          setErrorText(error?.response?.data?.message || 'Could not load profile.');
+          const fallback = getDiscoverDemoProfile(userId) || route.params?.preview;
+          if (fallback) {
+            setProfile((prev) => ({ ...(prev || {}), ...fallback }));
+          } else {
+            setErrorText(error?.response?.data?.message || 'Could not load profile.');
+          }
         }
       })
       .finally(() => {
@@ -160,7 +174,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     return () => {
       mounted = false;
     };
-  }, [userId]);
+  }, [userId, route.params?.preview]);
 
   const photos = useMemo(() => {
     const list = Array.isArray(profile?.photos) ? profile.photos.filter(Boolean) : [];
@@ -189,27 +203,6 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     return textValue(profile?.prompt);
   }, [profile]);
 
-  const promptRows = useMemo(() => {
-    const rows = Array.isArray(profile?.prompts) ? profile.prompts : [];
-    const aboutLower = aboutText.toLowerCase();
-    const structured = rows
-      .map((row, index) => ({
-        question: textValue(row?.question || row?.prompt),
-        answer: textValue(row?.answer),
-        order: row?.order != null ? row.order : index,
-      }))
-      .filter((row) => {
-        if (!row.answer) return false;
-        const q = row.question.toLowerCase();
-        // Keep About me in its own card — don’t duplicate here.
-        if (q.includes('about')) return false;
-        if (aboutLower && row.answer.toLowerCase() === aboutLower) return false;
-        return true;
-      })
-      .sort((a, b) => a.order - b.order);
-    return structured;
-  }, [profile, aboutText]);
-
   const locationLine = [textValue(profile?.city), textValue(profile?.state)]
     .filter(Boolean)
     .join(', ');
@@ -225,7 +218,8 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         { label: 'Pronouns', value: textValue(profile?.pronouns) },
         { label: 'Sexual orientation', value: textValue(profile?.sexuality) },
         { label: 'Height', value: textValue(profile?.height) },
-        { label: 'Age', value: age != null ? String(age) : '' },
+        { label: 'Age', value: age != null && age !== '' ? String(age) : '' },
+        { label: 'Religion', value: textValue(profile?.religion) },
         { label: 'Location', value: locationLine },
       ].filter((row) => row.value),
     [profile, age, locationLine],
@@ -259,12 +253,6 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     [profile],
   );
 
-  const valuesFacts = useMemo(
-    () =>
-      [{ label: 'Religion', value: textValue(profile?.religion) }].filter((row) => row.value),
-    [profile],
-  );
-
   const videoUrl = textValue(profile?.videoUrl) || textValue(profile?.profileVideo) || null;
   const videoPoster = textValue(profile?.videoPoster) || photos[0] || null;
 
@@ -287,16 +275,23 @@ const ProfileDetailScreen = ({ navigation, route }) => {
 
   const sendLike = async ({ comment } = {}) => {
     if (!userId || busy || profile?.likedByMe) return;
+    if (String(userId).startsWith('demo-')) {
+      // Close sheet first, then only the rising-hearts like animation.
+      setLikeTarget(null);
+      setProfile((prev) => (prev ? { ...prev, likedByMe: true } : prev));
+      setTimeout(() => setFloatHearts(true), 120);
+      return;
+    }
     if (unverified) {
       goVerification();
       return;
     }
+    const photoIndex = likeTarget?.index ?? 0;
     setBusy(true);
-    setFloatHearts(true);
     try {
       const result = await likeProfile(userId, {
         kind: 'like',
-        photoIndex: likeTarget?.index ?? 0,
+        photoIndex,
         comment,
       });
       setLikeTarget(null);
@@ -310,13 +305,17 @@ const ProfileDetailScreen = ({ navigation, route }) => {
             }
           : prev,
       );
-      setSuccess({
-        visible: true,
-        title: result?.matched ? 'It’s a match!' : 'Like sent',
-        message: result?.matched
-          ? 'You can chat with each other now.'
-          : 'Chat unlocks when they like you back.',
-      });
+      // Regular like → hearts only. Match still gets the success moment.
+      setTimeout(() => setFloatHearts(true), 120);
+      if (result?.matched) {
+        setTimeout(() => {
+          setSuccess({
+            visible: true,
+            title: 'It’s a match!',
+            message: 'You can chat with each other now.',
+          });
+        }, 900);
+      }
     } catch (error) {
       const code = error?.response?.data?.data?.code;
       if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
@@ -406,7 +405,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
       <View style={styles.nameRow}>
         <AppText style={styles.name}>
           {textValue(profile?.name) || 'Member'}
-          {age != null ? `, ${age}` : ''}
+          {age != null && age !== '' ? `, ${age}` : ''}
         </AppText>
         {profile?.faceVerified ? <IconVerified color={ACCENT} size={20} /> : null}
         {profile?.isPremium || profile?.isPopular ? (
@@ -463,17 +462,6 @@ const ProfileDetailScreen = ({ navigation, route }) => {
       <ProfileChipRow items={languageList} />
     </ProfileSectionCard>
   ) : null;
-  const valuesBlock = <FactSection title="Values" rows={valuesFacts} />;
-  const moreBlock = promptRows.length ? (
-    <ProfileSectionCard title="More about me">
-      {promptRows.map((row) => (
-        <View key={`${row.order}-${row.question}`} style={styles.moreRow}>
-          {row.question ? <AppText style={styles.moreLabel}>{row.question}</AppText> : null}
-          <AppText style={styles.moreBody}>{row.answer}</AppText>
-        </View>
-      ))}
-    </ProfileSectionCard>
-  ) : null;
 
   const videoBlock =
     videoUrl != null ? (
@@ -511,8 +499,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     }
     if (index === 1) return <>{datingBlock}{lifestyleBlock}</>;
     if (index === 2) return <>{careerBlock}{interestsBlock}</>;
-    if (index === 3) return <>{languagesBlock}{valuesBlock}</>;
-    if (index === 4) return moreBlock;
+    if (index === 3) return languagesBlock;
     return null;
   };
 
@@ -532,13 +519,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
             {interestsBlock}
           </>
         ) : null}
-        {n <= 3 ? (
-          <>
-            {languagesBlock}
-            {valuesBlock}
-          </>
-        ) : null}
-        {n <= 4 ? moreBlock : null}
+        {n <= 3 ? languagesBlock : null}
       </>
     );
   };
@@ -636,7 +617,11 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         </ScrollView>
       )}
 
-      <FloatingHearts active={floatHearts} onDone={() => setFloatHearts(false)} />
+      <FloatingHearts
+        overlay
+        active={floatHearts}
+        onDone={() => setFloatHearts(false)}
+      />
 
       <LikeComposerSheet
         visible={Boolean(likeTarget)}
@@ -813,23 +798,6 @@ const styles = StyleSheet.create({
     color: INK_MUTED,
     fontSize: 14,
     marginBottom: 10,
-    fontFamily: BrandFont.uiRegular,
-  },
-  moreRow: {
-    marginBottom: 14,
-  },
-  moreLabel: {
-    color: INK_MUTED,
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-    marginBottom: 6,
-    fontFamily: BrandFont.ui,
-  },
-  moreBody: {
-    color: INK,
-    fontSize: 16,
-    lineHeight: 24,
     fontFamily: BrandFont.uiRegular,
   },
   photoEmpty: {

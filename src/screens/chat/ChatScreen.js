@@ -49,6 +49,11 @@ import {
   startRecording,
   stopRecording,
 } from '../../services/chatAudioSession';
+import {
+  getDemoMessages,
+  isDemoChatId,
+} from '../../data/chatDemoConversations';
+import { getDiscoverDemoProfile } from '../../data/discoverDemoProfiles';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
 
@@ -149,6 +154,17 @@ const ChatScreen = ({ navigation, route }) => {
         setLoading(false);
         return;
       }
+
+      // Local dummy chats — no API / socket needed.
+      if (isDemoChatId(conversationId)) {
+        if (!mounted) return;
+        setMessages(getDemoMessages(conversationId).map(normalizeMessage));
+        setFaceVerified(true);
+        setLoadError('');
+        setLoading(false);
+        return;
+      }
+
       try {
         const payload = await getMessages(conversationId);
         if (!mounted) return;
@@ -196,6 +212,12 @@ const ChatScreen = ({ navigation, route }) => {
     if (tab !== 'profile' || isBot || !otherUserId) return undefined;
     let mounted = true;
     setProfileLoading(true);
+    const demo = getDiscoverDemoProfile(otherUserId);
+    if (demo) {
+      setOtherProfile(demo);
+      setProfileLoading(false);
+      return undefined;
+    }
     getDiscoverProfile(otherUserId)
       .then((profile) => {
         if (mounted) setOtherProfile(profile);
@@ -235,6 +257,18 @@ const ChatScreen = ({ navigation, route }) => {
     setText('');
     setSending(true);
     try {
+      if (isDemoChatId(conversationId)) {
+        appendMessage(
+          normalizeMessage({
+            id: `demo-out-${Date.now()}`,
+            text: value,
+            mine: true,
+            createdAt: new Date().toISOString(),
+            type: 'text',
+          }),
+        );
+        return;
+      }
       const message = await apiSendMessage(conversationId, value);
       appendMessage(normalizeMessage({ ...message, mine: true }));
     } catch (error) {
@@ -273,7 +307,9 @@ const ChatScreen = ({ navigation, route }) => {
       setVoiceMode('recording');
       setRecordMs(0);
       await startRecording(({ position, metering }) => {
-        setRecordMs(position);
+        // nitro reports ms; ignore bad first ticks / NaN
+        const ms = Number(position);
+        if (Number.isFinite(ms) && ms >= 0) setRecordMs(ms);
         setRecordMeter(metering);
       });
     } catch (error) {
@@ -304,10 +340,27 @@ const ChatScreen = ({ navigation, route }) => {
     setSending(true);
     try {
       const dataUrl = await fileUriToDataUrl(previewPath);
+      const duration = Math.max(0.5, previewMs / 1000);
+      if (isDemoChatId(conversationId)) {
+        appendMessage(
+          normalizeMessage({
+            id: `demo-voice-${Date.now()}`,
+            text: 'Voice message',
+            mine: true,
+            createdAt: new Date().toISOString(),
+            type: 'voice',
+            audioUrl: dataUrl,
+            audioDuration: duration,
+            audioFormat: 'm4a',
+          }),
+        );
+        await resetVoice();
+        return;
+      }
       const message = await apiSendVoice(conversationId, {
         audioBase64: dataUrl,
-        audioDuration: Math.max(0.5, previewMs / 1000),
-        audioFormat: Platform.OS === 'ios' ? 'm4a' : 'mp4',
+        audioDuration: duration,
+        audioFormat: 'm4a',
       });
       appendMessage(normalizeMessage({ ...message, mine: true }));
       await resetVoice();
@@ -338,6 +391,10 @@ const ChatScreen = ({ navigation, route }) => {
           style: 'destructive',
           onPress: async () => {
             try {
+              if (isDemoChatId(conversationId)) {
+                navigation.goBack();
+                return;
+              }
               await unmatchConversation(conversationId);
               navigation.goBack();
             } catch (error) {
@@ -870,8 +927,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,171,187,0.12)',
   },
   bubbleVoice: {
-    minWidth: 220,
+    width: 206,
+    minWidth: 206,
+    maxWidth: 206,
     paddingVertical: 12,
+    paddingHorizontal: 12,
+    overflow: 'hidden',
   },
   bubbleFailed: {
     opacity: 0.7,

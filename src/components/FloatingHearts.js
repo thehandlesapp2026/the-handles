@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Modal, StyleSheet, View } from 'react-native';
 import { IconHeart } from './icons/SvgIcon';
 
 const HEART_RED = '#FF2D55';
@@ -10,12 +10,15 @@ const HEARTS = [
   { size: 22, x: 40, delay: 120, drift: 28, duration: 900 },
   { size: 34, x: -10, delay: 180, drift: -8, duration: 1050 },
   { size: 18, x: 52, delay: 220, drift: 36, duration: 860 },
+  { size: 26, x: -48, delay: 90, drift: -30, duration: 1000 },
+  { size: 20, x: 28, delay: 150, drift: 16, duration: 920 },
 ];
 
 /**
  * Rising semi-transparent hearts (Figma like animation).
+ * Use overlay to render above modals/sheets.
  */
-const FloatingHearts = ({ active, onDone }) => {
+const FloatingHearts = ({ active, onDone, overlay = false }) => {
   const anims = useMemo(
     () =>
       HEARTS.map(() => ({
@@ -55,10 +58,8 @@ const FloatingHearts = ({ active, onDone }) => {
     return undefined;
   }, [active, anims, onDone]);
 
-  if (!active) return null;
-
-  return (
-    <View pointerEvents="none" style={styles.host}>
+  const content = !active ? null : (
+    <View pointerEvents="none" style={overlay ? styles.modalHost : styles.host}>
       {HEARTS.map((cfg, i) => {
         const t = anims[i].t;
         return (
@@ -71,13 +72,13 @@ const FloatingHearts = ({ active, onDone }) => {
                 marginLeft: cfg.x,
                 opacity: t.interpolate({
                   inputRange: [0, 0.15, 0.7, 1],
-                  outputRange: [0, 0.9, 0.55, 0],
+                  outputRange: [0, 0.95, 0.55, 0],
                 }),
                 transform: [
                   {
                     translateY: t.interpolate({
                       inputRange: [0, 1],
-                      outputRange: [0, -210],
+                      outputRange: [0, -240],
                     }),
                   },
                   {
@@ -89,7 +90,7 @@ const FloatingHearts = ({ active, onDone }) => {
                   {
                     scale: t.interpolate({
                       inputRange: [0, 0.3, 1],
-                      outputRange: [0.4, 1.05, 0.85],
+                      outputRange: [0.35, 1.1, 0.8],
                     }),
                   },
                   {
@@ -108,6 +109,22 @@ const FloatingHearts = ({ active, onDone }) => {
       })}
     </View>
   );
+
+  if (overlay) {
+    return (
+      <Modal
+        visible={Boolean(active)}
+        transparent
+        animationType="none"
+        statusBarTranslucent
+        presentationStyle="overFullScreen"
+      >
+        {content}
+      </Modal>
+    );
+  }
+
+  return content;
 };
 
 const styles = StyleSheet.create({
@@ -116,10 +133,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-end',
     paddingBottom: 120,
+    zIndex: 50,
+  },
+  modalHost: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   heart: {
     position: 'absolute',
-    bottom: 90,
+    bottom: '28%',
   },
 });
 

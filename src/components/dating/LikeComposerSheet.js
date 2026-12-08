@@ -1,5 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   Image,
   Modal,
   Pressable,
@@ -11,18 +13,45 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme';
 import AppText from '../AppText';
 import AppButton from '../AppButton';
-import { IconRose } from '../icons/SvgIcon';
+import { IconHeart, IconRose } from '../icons/SvgIcon';
 import { ACCENT, CANVAS, INK } from '../../theme/brand';
+
+const HEART_RED = '#FF2D55';
 
 /** Compact send-like sheet — no prompt preview block. */
 const LikeComposerSheet = ({ visible, item, onClose, onSend, loading = false }) => {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const [comment, setComment] = useState('');
+  const heartPop = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (!visible) setComment('');
-  }, [visible]);
+    if (!visible) {
+      setComment('');
+      heartPop.setValue(0);
+    }
+  }, [visible, heartPop]);
+
+  const playSendAnim = (payload) => {
+    if (loading) return;
+    heartPop.setValue(0);
+    Animated.sequence([
+      Animated.timing(heartPop, {
+        toValue: 1,
+        duration: 280,
+        easing: Easing.out(Easing.back(1.6)),
+        useNativeDriver: true,
+      }),
+      Animated.timing(heartPop, {
+        toValue: 0,
+        duration: 180,
+        easing: Easing.in(Easing.quad),
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) onSend?.(payload);
+    });
+  };
 
   if (!item) return null;
 
@@ -72,22 +101,53 @@ const LikeComposerSheet = ({ visible, item, onClose, onSend, loading = false }) 
           <View style={styles.actions}>
             <Pressable
               style={styles.rose}
-              onPress={() => onSend?.({ comment, rose: true })}
+              disabled={loading}
+              onPress={() => playSendAnim({ comment, rose: true })}
             >
               <IconRose color={ACCENT} />
               <AppText color={ACCENT} style={styles.roseText}>
                 1
               </AppText>
             </Pressable>
-            <AppButton
-              title="Send Like"
-              loading={loading}
-              style={styles.send}
-              onPress={() => onSend?.({ comment, rose: false })}
-            />
+            <View style={styles.sendWrap}>
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.burstHeart,
+                  {
+                    opacity: heartPop.interpolate({
+                      inputRange: [0, 0.2, 1],
+                      outputRange: [0, 1, 0],
+                    }),
+                    transform: [
+                      {
+                        scale: heartPop.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0.4, 1.6],
+                        }),
+                      },
+                      {
+                        translateY: heartPop.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0, -36],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <IconHeart color={HEART_RED} size={28} filled />
+              </Animated.View>
+              <AppButton
+                title="Send Like"
+                loading={loading}
+                style={styles.send}
+                onPress={() => playSendAnim({ comment, rose: false })}
+              />
+            </View>
           </View>
 
-          <Pressable onPress={onClose} style={styles.cancel}>
+          <Pressable onPress={onClose} style={styles.cancel} disabled={loading}>
             <AppText align="center" color="rgba(249,254,255,0.55)">
               Cancel
             </AppText>
@@ -161,7 +221,13 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(0,171,187,0.45)',
   },
   roseText: { fontWeight: '700' },
-  send: { flex: 1 },
+  sendWrap: { flex: 1, position: 'relative', justifyContent: 'center' },
+  send: { width: '100%' },
+  burstHeart: {
+    position: 'absolute',
+    alignSelf: 'center',
+    zIndex: 2,
+  },
   cancel: { marginTop: 14, paddingVertical: 8 },
 });
 

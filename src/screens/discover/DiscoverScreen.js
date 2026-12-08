@@ -29,6 +29,7 @@ import {
 import { likeProfile, likeStatus, listDiscoverProfiles } from '../../services/accountService';
 import { loadDiscoverFilters } from '../../services/discoverFilters';
 import { fetchMe } from '../../services/authService';
+import { DISCOVER_DEMO_PROFILES } from '../../data/discoverDemoProfiles';
 import { ACCENT, INK } from '../../theme/brand';
 
 const HEART_RED = '#FF2D55';
@@ -38,7 +39,24 @@ const FIGMA_CARD_W = 372;
 const INFO_H = 61;
 const FIGMA_FAB_BOTTOM = 18;
 const SEG_H = 12;
-const HINT_H = 28;
+const HINT_H = 36;
+/** Slightly shorter photo card so the swipe hint clears the tab bar. */
+const CARD_HEIGHT_TRIM = 10;
+
+const ageFromBirthday = (birthday) => {
+  if (!birthday) return null;
+  const ms = Date.now() - new Date(birthday).getTime();
+  if (Number.isNaN(ms)) return null;
+  return Math.max(18, Math.floor(ms / (365.25 * 24 * 60 * 60 * 1000)));
+};
+
+const resolveAge = (profile) => {
+  const raw = profile?.age;
+  if (raw != null && raw !== '' && Number.isFinite(Number(raw)) && Number(raw) >= 18) {
+    return Number(raw);
+  }
+  return ageFromBirthday(profile?.birthday) || ageFromBirthday(profile?.dob);
+};
 
 const PhotoShade = () => (
   <Svg
@@ -86,12 +104,12 @@ const DiscoverScreen = ({ navigation, route }) => {
   const [stageH, setStageH] = useState(0);
   const infoH = INFO_H;
   const fabBottom = Math.round(FIGMA_FAB_BOTTOM * scale);
-  const reserved = SEG_H + infoH + HINT_H + 4;
+  const reserved = SEG_H + infoH + HINT_H + 14;
   const cardH = Math.max(
-    380,
+    370,
     stageH > 0
-      ? Math.round(Math.max(stageH - reserved, stageH * 0.9 - infoH))
-      : Math.round(SCREEN_H * 0.72),
+      ? Math.round(Math.max(stageH - reserved, stageH * 0.9 - infoH) - CARD_HEIGHT_TRIM)
+      : Math.round(SCREEN_H * 0.72) - CARD_HEIGHT_TRIM,
   );
   const [profiles, setProfiles] = useState([]);
   const [filters, setFilters] = useState(null);
@@ -138,6 +156,7 @@ const DiscoverScreen = ({ navigation, route }) => {
   }, [bodyAnim, fromSplash, headerAnim]);
 
   const profile = profiles[index] || null;
+  const profileAge = resolveAge(profile);
   const photos = profile?.photos?.length ? profile.photos : [null];
   const activePhoto = photos[Math.min(photoIndex, photos.length - 1)];
   const segments = useMemo(
@@ -159,18 +178,30 @@ const DiscoverScreen = ({ navigation, route }) => {
     try {
       const active = nextFilters || (await loadDiscoverFilters());
       setFilters(active);
-      const rows = await listDiscoverProfiles(active);
-      setProfiles(Array.isArray(rows) ? rows : []);
+      let rows = [];
+      try {
+        rows = await listDiscoverProfiles(active);
+      } catch {
+        rows = [];
+      }
+      // Always lead with rich local demos so ProfileDetail can show full content.
+      const apiRows = Array.isArray(rows) ? rows : [];
+      const demoIds = new Set(DISCOVER_DEMO_PROFILES.map((p) => String(p.userId)));
+      const merged = [
+        ...DISCOVER_DEMO_PROFILES,
+        ...apiRows.filter((p) => !demoIds.has(String(p.userId || p.id))),
+      ];
+      setProfiles(merged);
       setIndex(0);
       setPhotoIndex(0);
       historyRef.current = [];
       setCanUndo(false);
-      if (!rows?.length) {
+      if (!merged.length) {
         setLoadError('No people match your gender, age, and location filters.');
       }
     } catch (error) {
-      setProfiles([]);
-      setLoadError(error?.response?.data?.message || 'Could not load profiles.');
+      setProfiles([...DISCOVER_DEMO_PROFILES]);
+      setLoadError(error?.response?.data?.message || '');
     } finally {
       setLoading(false);
     }
@@ -320,10 +351,13 @@ const DiscoverScreen = ({ navigation, route }) => {
       });
     });
 
+  const isDemoProfile = (row) =>
+    String(row?.userId || row?.id || '').startsWith('demo-');
+
   const sendLike = async () => {
     const userId = profile?.userId || profile?.id;
     if (!userId || sending) return;
-    if (needsEmailVerify || needsFaceVerify) {
+    if (!isDemoProfile(profile) && (needsEmailVerify || needsFaceVerify)) {
       openVerify();
       return;
     }
@@ -334,14 +368,16 @@ const DiscoverScreen = ({ navigation, route }) => {
     setLikedFlash(true);
     try {
       await playBurst('like');
-      const result = await likeProfile(userId, { kind: 'like', photoIndex });
-      setLikesLeft(result?.entitlement?.remaining ?? null);
-      if (result?.matched) {
-        setSuccess({
-          visible: true,
-          title: 'It’s a match!',
-          message: 'You can chat now in Matches.',
-        });
+      if (!isDemoProfile(profile)) {
+        const result = await likeProfile(userId, { kind: 'like', photoIndex });
+        setLikesLeft(result?.entitlement?.remaining ?? null);
+        if (result?.matched) {
+          setSuccess({
+            visible: true,
+            title: 'It’s a match!',
+            message: 'You can chat now in Matches.',
+          });
+        }
       }
       await animateAway();
       removeCurrent();
@@ -382,8 +418,9 @@ const DiscoverScreen = ({ navigation, route }) => {
 
   const onGreeting = async () => {
     const userId = profile?.userId || profile?.id;
-    if (!userId || sending || isUnverified) {
-      if (isUnverified) openVerify();
+    if (!userId || sending) return;
+    if (!isDemoProfile(profile) && isUnverified) {
+      openVerify();
       return;
     }
     const now = Date.now();
@@ -392,6 +429,16 @@ const DiscoverScreen = ({ navigation, route }) => {
     setSending(true);
     try {
       await playBurst('like');
+      if (isDemoProfile(profile)) {
+        setSuccess({
+          visible: true,
+          title: 'Greeting sent',
+          message: 'Demo profile — full details are on their profile page.',
+        });
+        await animateAway();
+        removeCurrent();
+        return;
+      }
       const result = await likeProfile(userId, { kind: 'greeting', photoIndex });
       setLikesLeft(result?.entitlement?.remaining ?? null);
       if (result?.matched) {
@@ -463,12 +510,12 @@ const DiscoverScreen = ({ navigation, route }) => {
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, g) =>
-        Math.abs(g.dy) > 10 || Math.abs(g.dx) > 12,
+        Math.abs(g.dy) > 8 || Math.abs(g.dx) > 12,
       onPanResponderRelease: (_, g) => {
         const { dx, dy, vx, vy } = g;
         const api = gestureRef.current;
-        // Swipe up → profile details
-        if (dy < -42 || vy < -0.5) {
+        // Vertical swipe (up or down) → full profile view
+        if (Math.abs(dy) >= Math.abs(dx) && (Math.abs(dy) > 28 || Math.abs(vy) > 0.35)) {
           api.openProfile();
           return;
         }
@@ -569,12 +616,14 @@ const DiscoverScreen = ({ navigation, route }) => {
           </View>
 
           {/* One Figma stack: photo → teal strip flush → hint */}
-          <Animated.View style={{ opacity: cardOpacity, width: cardW, alignItems: 'center' }}>
+          <Animated.View
+            style={{ opacity: cardOpacity, width: cardW, alignItems: 'center' }}
+            {...cardPan.panHandlers}
+          >
             <View style={[styles.cardStack, { width: cardW }]}>
               <Pressable
                 style={[styles.card, { width: cardW, height: cardH }]}
                 onPress={onCardPress}
-                {...cardPan.panHandlers}
               >
                 {activePhoto ? (
                   <Image source={{ uri: activePhoto }} style={styles.photo} resizeMode="cover" />
@@ -646,8 +695,12 @@ const DiscoverScreen = ({ navigation, route }) => {
                 </View>
               </Pressable>
 
-              {/* Figma teal strip: km · name · | · gender/job — | vertically centered in tab */}
-              <View style={[styles.infoBar, { width: cardW, height: infoH }]}>
+              {/* Figma teal strip: km · name, age · | · gender/job */}
+              <Pressable
+                style={[styles.infoBar, { width: cardW, height: infoH }]}
+                onPress={() => openProfile()}
+                accessibilityLabel="Open profile details"
+              >
                 <View style={styles.distance}>
                   <SvgXml xml={DISCOVER_PIN} width={10} height={12} />
                   <AppText style={styles.distanceText}>
@@ -669,6 +722,7 @@ const DiscoverScreen = ({ navigation, route }) => {
                       minimumFontScale={0.7}
                     >
                       {profile?.name || 'Member'}
+                      {profileAge != null ? `, ${profileAge}` : ''}
                     </AppText>
                   </View>
                   <View style={styles.metaPipeCol} accessible={false}>
@@ -683,7 +737,7 @@ const DiscoverScreen = ({ navigation, route }) => {
                     </AppText>
                   </View>
                 </View>
-              </View>
+              </Pressable>
             </View>
 
             <Pressable
@@ -757,17 +811,21 @@ const styles = StyleSheet.create({
   headerTitle: {
     color: INK,
     fontSize: 18,
+    lineHeight: 20,
     fontWeight: '500',
     textAlign: 'center',
     fontFamily: BrandFont.ui,
+    includeFontPadding: false,
   },
   headerCity: {
     color: '#9B9B9B',
     fontSize: 11,
+    lineHeight: 13,
     fontWeight: '300',
-    marginTop: 1,
+    marginTop: -1,
     textAlign: 'center',
     fontFamily: BrandFont.uiRegular,
+    includeFontPadding: false,
   },
   headerRight: {
     zIndex: 2,
@@ -913,7 +971,10 @@ const styles = StyleSheet.create({
     shadowColor: HEART_RED,
   },
   detailHint: {
-    height: HINT_H,
+    minHeight: HINT_H,
+    marginTop: 2,
+    marginBottom: 8,
+    paddingTop: 2,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,

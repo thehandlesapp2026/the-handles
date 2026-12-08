@@ -1,13 +1,19 @@
 import { Platform, PermissionsAndroid } from 'react-native';
 import Sound from 'react-native-nitro-sound';
+import { API_ORIGIN } from './apiClient';
 
 export const SPEEDS = [0.5, 1, 1.5, 2];
 
 let activePlayId = null;
 let recording = false;
 
-export const formatClock = (msOrSec) => {
-  const ms = Number(msOrSec) > 1000 ? Number(msOrSec) : Number(msOrSec) * 1000;
+/**
+ * Format a duration clock. Input is always milliseconds
+ * (nitro recorder/player positions, and UI timers).
+ * Old heuristic (value <= 1000 → seconds) caused 960ms to show as 16:00.
+ */
+export const formatClock = (msInput) => {
+  const ms = Number(msInput);
   const totalSec = Math.max(0, Math.floor((Number.isFinite(ms) ? ms : 0) / 1000));
   const m = Math.floor(totalSec / 60);
   const s = totalSec % 60;
@@ -96,31 +102,58 @@ export const stopPlayback = async () => {
   activePlayId = null;
 };
 
+/** Voice notes are stored as /uploads/... The player needs a full http(s) or file URI. */
+export const resolvePlayableUri = (uri) => {
+  const raw = String(uri || '').trim();
+  if (!raw) return '';
+  if (/^https?:\/\//i.test(raw) || raw.startsWith('file:') || raw.startsWith('content:') || raw.startsWith('data:')) {
+    return raw;
+  }
+  if (raw.startsWith('//')) return `https:${raw}`;
+  if (raw.startsWith('/')) return `${API_ORIGIN}${raw}`;
+  return raw;
+};
+
 export const playUri = async (id, uri, { onProgress, onEnd, speed = 1 } = {}) => {
-  if (!uri) return;
+  const playable = resolvePlayableUri(uri);
+  if (!playable || playable.startsWith('data:')) return playable;
   if (activePlayId && activePlayId !== id) {
     await stopPlayback();
   }
   if (activePlayId === id) {
-    await Sound.resumePlayer();
-    return;
+    try {
+      await Sound.resumePlayer();
+      return;
+    } catch {
+      activePlayId = null;
+    }
   }
   await stopPlayback();
   activePlayId = id;
+  const startedAt = Date.now();
   Sound.addPlayBackListener((meta) => {
     const current = Number(meta?.currentPosition) || 0;
     const duration = Number(meta?.duration) || 0;
     onProgress?.({ current, duration });
-    if (duration > 0 && current >= duration - 40) {
+    if (duration > 500 && current >= duration - 80 && Date.now() - startedAt > 400) {
       onEnd?.();
       stopPlayback();
     }
   });
-  await Sound.startPlayer(uri);
   try {
-    await Sound.setPlaybackSpeed(speed);
-  } catch {
-    /* unsupported */
+    await Sound.startPlayer(playable);
+    // Setting speed 1 on Android pauses MediaPlayer. Only change it when asked.
+    if (speed && speed !== 1) {
+      try {
+        await Sound.setPlaybackSpeed(speed);
+        await Sound.resumePlayer();
+      } catch {
+        /* keep normal speed */
+      }
+    }
+  } catch (error) {
+    await stopPlayback();
+    throw error;
   }
 };
 
@@ -150,6 +183,18 @@ export const setSpeed = async (speed) => {
 
 export const getActivePlayId = () => activePlayId;
 
+const mimeFromPath = (path) => {
+  const lower = String(path || '').toLowerCase();
+  if (lower.endsWith('.wav')) return 'audio/wav';
+  if (lower.endsWith('.mp3')) return 'audio/mpeg';
+  if (lower.endsWith('.aac')) return 'audio/aac';
+  if (lower.endsWith('.webm')) return 'audio/webm';
+  if (lower.endsWith('.ogg')) return 'audio/ogg';
+  if (lower.endsWith('.3gp') || lower.endsWith('.3gpp')) return 'audio/3gpp';
+  // nitro-sound Android typically writes AAC in an mp4/m4a container
+  return 'audio/mp4';
+};
+
 export const fileUriToDataUrl = (uri) =>
   new Promise((resolve, reject) => {
     const path = String(uri || '');
@@ -157,10 +202,20 @@ export const fileUriToDataUrl = (uri) =>
       reject(new Error('Missing audio file'));
       return;
     }
+    const forcedMime = mimeFromPath(path);
     const xhr = new XMLHttpRequest();
     xhr.onload = () => {
       const reader = new FileReader();
-      reader.onloadend = () => resolve(String(reader.result || ''));
+      reader.onloadend = () => {
+        const raw = String(reader.result || '');
+        if (!raw.startsWith('data:')) {
+          reject(new Error('Could not read audio'));
+          return;
+        }
+        // Android often returns application/octet-stream — force a real audio MIME.
+        const fixed = raw.replace(/^data:[^;]+;base64,/, `data:${forcedMime};base64,`);
+        resolve(fixed);
+      };
       reader.onerror = () => reject(new Error('Could not read audio'));
       reader.readAsDataURL(xhr.response);
     };

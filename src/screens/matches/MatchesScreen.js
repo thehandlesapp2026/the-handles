@@ -14,6 +14,7 @@ import AppText from '../../components/AppText';
 import { EmptyStateCard } from '../../components/EmptyStateArt';
 import { listConversations } from '../../services/chatService';
 import { connectSocket } from '../../services/socketService';
+import { CHAT_DEMO_CONVERSATIONS } from '../../data/chatDemoConversations';
 import { BrandFont } from '../../theme/fonts';
 import { ACCENT, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 
@@ -24,11 +25,22 @@ const MatchesScreen = ({ navigation }) => {
 
   const load = useCallback(async () => {
     try {
-      await connectSocket();
-      const rows = await listConversations();
-      setConversations(Array.isArray(rows) ? rows : []);
+      await connectSocket().catch(() => null);
+      let rows = [];
+      try {
+        rows = await listConversations();
+      } catch {
+        rows = [];
+      }
+      const apiRows = Array.isArray(rows) ? rows : [];
+      const demoIds = new Set(CHAT_DEMO_CONVERSATIONS.map((t) => String(t.id)));
+      // Lead with dummy chats so chat UI can be tested anytime.
+      setConversations([
+        ...CHAT_DEMO_CONVERSATIONS,
+        ...apiRows.filter((t) => !demoIds.has(String(t.id))),
+      ]);
     } catch (error) {
-      setConversations([]);
+      setConversations([...CHAT_DEMO_CONVERSATIONS]);
     } finally {
       setLoading(false);
       setRefreshing(false);

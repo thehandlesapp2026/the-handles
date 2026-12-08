@@ -1,11 +1,11 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, StatusBar, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Modal, StatusBar, StyleSheet, View } from 'react-native';
 import AppText from './AppText';
 import { ACCENT, CANVAS, INK, INK_MUTED } from '../theme/brand';
 
 /**
- * Splash-style success moment (login / purchase / verify).
- * No toast — full-screen branded confirmation with ring + check animation.
+ * Full-screen branded success confirmation (purchase / verify / match).
+ * Uses Modal so it always covers the whole screen, including tab bars.
  */
 const SuccessMoment = ({
   visible,
@@ -58,45 +58,53 @@ const SuccessMoment = ({
     return undefined;
   }, [visible, holdMs, onDone, fade, pop, ring]);
 
-  if (!visible) return null;
-
   return (
-    <Animated.View style={[styles.root, { opacity: fade }]}>
-      <StatusBar barStyle="dark-content" backgroundColor={CANVAS} />
-      <View style={styles.orbWrap}>
-        <Animated.View
-          style={[
-            styles.ring,
-            {
-              opacity: ring.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }),
-              transform: [
-                {
-                  scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1.6] }),
-                },
-              ],
-            },
-          ]}
-        />
-        <Animated.View style={[styles.check, { transform: [{ scale: pop }] }]}>
-          <AppText style={styles.checkMark}>✓</AppText>
-        </Animated.View>
-      </View>
-      <AppText align="center" style={styles.title}>
-        {title}
-      </AppText>
-      {message ? (
-        <AppText align="center" color={INK_MUTED} style={styles.message}>
-          {message}
+    <Modal
+      visible={Boolean(visible)}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      presentationStyle="overFullScreen"
+      onRequestClose={() => onDone?.()}
+    >
+      <Animated.View style={[styles.root, { opacity: fade }]}>
+        <StatusBar barStyle="dark-content" backgroundColor={CANVAS} />
+        <View style={styles.orbWrap}>
+          <Animated.View
+            style={[
+              styles.ring,
+              {
+                opacity: ring.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }),
+                transform: [
+                  {
+                    scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1.6] }),
+                  },
+                ],
+              },
+            ]}
+          />
+          <Animated.View style={[styles.check, { transform: [{ scale: pop }] }]}>
+            <AppText style={styles.checkMark}>✓</AppText>
+          </Animated.View>
+        </View>
+        <AppText align="center" style={styles.title}>
+          {title}
         </AppText>
-      ) : null}
-    </Animated.View>
+        {message ? (
+          <AppText align="center" color={INK_MUTED} style={styles.message}>
+            {message}
+          </AppText>
+        ) : null}
+      </Animated.View>
+    </Modal>
   );
 };
 
 const styles = StyleSheet.create({
   root: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 300,
+    flex: 1,
+    width: '100%',
+    height: '100%',
     backgroundColor: CANVAS,
     alignItems: 'center',
     justifyContent: 'center',
