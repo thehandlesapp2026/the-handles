@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import BoostBadge from '../../components/dating/BoostBadge';
 import {
   Alert,
   Dimensions,
@@ -16,13 +18,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AppText from '../../components/AppText';
 import SuccessMoment from '../../components/SuccessMoment';
-import FloatingHearts from '../../components/FloatingHearts';
 import ProfilePhotoBlock from '../../components/dating/ProfilePhotoBlock';
 import ProfileSectionCard, {
   ProfileChipRow,
   ProfileFactRow,
 } from '../../components/dating/ProfileSectionCard';
-import LikeComposerSheet from '../../components/dating/LikeComposerSheet';
 import AppLoader from '../../components/AppLoader';
 import CircleControl from '../../components/dating/CircleControl';
 import {
@@ -30,13 +30,11 @@ import {
   IconClose,
   IconHeart,
   IconMore,
-  IconPremiumPlus,
   IconVerified,
 } from '../../components/icons/SvgIcon';
 import { getDiscoverProfile, likeProfile } from '../../services/accountService';
 import { fetchMe } from '../../services/authService';
 import { blockUser } from '../../services/profileService';
-import { getDiscoverDemoProfile } from '../../data/discoverDemoProfiles';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
 
@@ -97,22 +95,24 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState('');
   const [success, setSuccess] = useState({ visible: false, title: '', message: '' });
-  const [floatHearts, setFloatHearts] = useState(false);
+  const [heartsPhotoIndex, setHeartsPhotoIndex] = useState(null);
   const [me, setMe] = useState(null);
-  const [likeTarget, setLikeTarget] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [viewerIndex, setViewerIndex] = useState(null);
 
   const unverified = Boolean(
     me?.user && (!me.user.emailVerified || !me.user.faceVerified),
   );
+  // Likes → Discover More still allows matching heart; match chats hide it.
   const showPhotoLike = !fromMatch && !profile?.canChat;
 
-  useEffect(() => {
-    fetchMe()
-      .then((data) => setMe(data))
-      .catch(() => {});
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      fetchMe()
+        .then((data) => setMe(data))
+        .catch(() => {});
+    }, []),
+  );
 
   const goVerification = useCallback(() => {
     if (!me?.user?.emailVerified) {
@@ -125,13 +125,6 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   useEffect(() => {
     let mounted = true;
     if (!userId) {
-      setLoading(false);
-      return undefined;
-    }
-
-    const demo = getDiscoverDemoProfile(userId);
-    if (demo) {
-      setProfile((prev) => ({ ...(prev || {}), ...demo }));
       setLoading(false);
       return undefined;
     }
@@ -160,9 +153,8 @@ const ProfileDetailScreen = ({ navigation, route }) => {
       })
       .catch((error) => {
         if (mounted) {
-          const fallback = getDiscoverDemoProfile(userId) || route.params?.preview;
-          if (fallback) {
-            setProfile((prev) => ({ ...(prev || {}), ...fallback }));
+          if (route.params?.preview) {
+            setProfile((prev) => ({ ...(prev || {}), ...route.params.preview }));
           } else {
             setErrorText(error?.response?.data?.message || 'Could not load profile.');
           }
@@ -258,79 +250,69 @@ const ProfileDetailScreen = ({ navigation, route }) => {
 
   const canLike = showPhotoLike && !profile?.likedByMe && Boolean(userId);
 
-  const openLike = useCallback(
-    (item) => {
-      if (!canLike) return;
+  /** One-tap like — hearts only, no comment sheet. */
+  const sendLike = useCallback(
+    async (item = {}) => {
+      if (!canLike || !userId || busy || profile?.likedByMe) return;
       if (unverified) {
         goVerification();
         return;
       }
-      setLikeTarget({
-        ...item,
-        name: profile?.name || 'them',
-      });
-    },
-    [canLike, goVerification, profile?.name, unverified],
-  );
-
-  const sendLike = async ({ comment } = {}) => {
-    if (!userId || busy || profile?.likedByMe) return;
-    if (String(userId).startsWith('demo-')) {
-      // Close sheet first, then only the rising-hearts like animation.
-      setLikeTarget(null);
+      const photoIndex = Number.isFinite(item?.index) ? item.index : 0;
+      setBusy(true);
+      setHeartsPhotoIndex(photoIndex);
       setProfile((prev) => (prev ? { ...prev, likedByMe: true } : prev));
-      setTimeout(() => setFloatHearts(true), 120);
-      return;
-    }
-    if (unverified) {
-      goVerification();
-      return;
-    }
-    const photoIndex = likeTarget?.index ?? 0;
-    setBusy(true);
-    try {
-      const result = await likeProfile(userId, {
-        kind: 'like',
-        photoIndex,
-        comment,
-      });
-      setLikeTarget(null);
-      setProfile((prev) =>
-        prev
-          ? {
-              ...prev,
-              likedByMe: true,
-              canChat: Boolean(result?.matched || prev.likedMe),
-              conversationId: result?.conversationId || prev.conversationId,
-            }
-          : prev,
-      );
-      // Regular like → hearts only. Match still gets the success moment.
-      setTimeout(() => setFloatHearts(true), 120);
-      if (result?.matched) {
-        setTimeout(() => {
-          setSuccess({
-            visible: true,
-            title: 'It’s a match!',
-            message: 'You can chat with each other now.',
-          });
-        }, 900);
+      try {
+        const result = await likeProfile(userId, {
+          kind: 'like',
+          photoIndex,
+        });
+        setProfile((prev) =>
+          prev
+            ? {
+                ...prev,
+                likedByMe: true,
+                canChat: Boolean(result?.matched || prev.likedMe),
+                conversationId: result?.conversationId || prev.conversationId,
+              }
+            : prev,
+        );
+        if (result?.matched) {
+          setTimeout(() => {
+            setSuccess({
+              visible: true,
+              title: 'It’s a match!',
+              message: 'You can chat with each other now.',
+            });
+          }, 900);
+        }
+      } catch (error) {
+        setHeartsPhotoIndex(null);
+        setProfile((prev) => (prev ? { ...prev, likedByMe: false } : prev));
+        const code = error?.response?.data?.data?.code;
+        if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
+          goVerification();
+          return;
+        }
+        if (code === 'LIKES_EXHAUSTED') {
+          navigation.navigate('Subscription');
+          return;
+        }
+        setErrorText(error?.response?.data?.message || 'Like not sent. Try again.');
+      } finally {
+        setBusy(false);
       }
-    } catch (error) {
-      const code = error?.response?.data?.data?.code;
-      if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
-        goVerification();
-        return;
-      }
-      if (code === 'LIKES_EXHAUSTED') {
-        navigation.navigate('Subscription');
-        return;
-      }
-      setErrorText(error?.response?.data?.message || 'Like not sent. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
+    },
+    [
+      busy,
+      canLike,
+      goVerification,
+      navigation,
+      profile?.likedByMe,
+      unverified,
+      userId,
+    ],
+  );
 
   const onShare = async () => {
     setMenuOpen(false);
@@ -408,9 +390,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
           {age != null && age !== '' ? `, ${age}` : ''}
         </AppText>
         {profile?.faceVerified ? <IconVerified color={ACCENT} size={20} /> : null}
-        {profile?.isPremium || profile?.isPopular ? (
-          <IconPremiumPlus color={ACCENT} size={20} />
-        ) : null}
+        <BoostBadge profile={profile} />
       </View>
       {pronounsLabel ? (
         <AppText style={styles.pronouns}>{pronounsLabel}</AppText>
@@ -562,10 +542,12 @@ const ProfileDetailScreen = ({ navigation, route }) => {
                   uri={uri}
                   height={PHOTO_H}
                   liked={Boolean(profile?.likedByMe)}
+                  heartsActive={heartsPhotoIndex === index}
+                  onHeartsDone={() => setHeartsPhotoIndex(null)}
                   onPress={() => setViewerIndex(index)}
                   onLike={
-                    canLike
-                      ? () => openLike({ type: 'photo', uri, index })
+                    canLike && !busy
+                      ? () => sendLike({ type: 'photo', uri, index })
                       : undefined
                   }
                 />
@@ -616,20 +598,6 @@ const ProfileDetailScreen = ({ navigation, route }) => {
           ) : null}
         </ScrollView>
       )}
-
-      <FloatingHearts
-        overlay
-        active={floatHearts}
-        onDone={() => setFloatHearts(false)}
-      />
-
-      <LikeComposerSheet
-        visible={Boolean(likeTarget)}
-        item={likeTarget}
-        loading={busy}
-        onClose={() => setLikeTarget(null)}
-        onSend={sendLike}
-      />
 
       <SuccessMoment
         visible={success.visible}
@@ -704,7 +672,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
                 onPress={() => {
                   const idx = viewerIndex || 0;
                   setViewerIndex(null);
-                  openLike({ type: 'photo', uri: photos[idx], index: idx });
+                  sendLike({ type: 'photo', uri: photos[idx], index: idx });
                 }}
               >
                 <IconHeart color="#FFFFFF" size={24} filled />

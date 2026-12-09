@@ -756,6 +756,22 @@ const SubscriptionScreen = ({ navigation, route }) => {
     return `${selectedSub.ctaVerb} · ${formatInr(selectedSub.price)}`;
   };
 
+  if (catalogLoading) {
+    return (
+      <InkScaffold
+        title="Membership"
+        onBack={() => navigation.goBack()}
+        right={
+          <Pressable onPress={restore} hitSlop={10} disabled={loading}>
+            <AppText style={styles.restoreHeader}>Restore</AppText>
+          </Pressable>
+        }
+      >
+        <AppLoader size="large" fullScreen />
+      </InkScaffold>
+    );
+  }
+
   return (
     <InkScaffold
       title="Membership"
@@ -854,11 +870,6 @@ const SubscriptionScreen = ({ navigation, route }) => {
           </View>
         ) : null}
 
-        {catalogLoading ? (
-          <View style={styles.catalogLoader}>
-            <AppLoader size="large" />
-          </View>
-        ) : null}
         {catalogError ? (
           <View style={styles.activeBanner}>
             <AppText style={styles.activeTitle}>{catalogError}</AppText>
@@ -868,7 +879,7 @@ const SubscriptionScreen = ({ navigation, route }) => {
           </View>
         ) : null}
 
-        {!catalogLoading && selectedTier ? (
+        {selectedTier ? (
           <>
             <AppText style={styles.sectionLabel}>Membership</AppText>
             <View style={styles.memberRow}>

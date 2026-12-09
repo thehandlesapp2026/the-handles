@@ -29,7 +29,6 @@ import {
 import { likeProfile, likeStatus, listDiscoverProfiles } from '../../services/accountService';
 import { loadDiscoverFilters } from '../../services/discoverFilters';
 import { fetchMe } from '../../services/authService';
-import { DISCOVER_DEMO_PROFILES } from '../../data/discoverDemoProfiles';
 import { ACCENT, INK } from '../../theme/brand';
 
 const HEART_RED = '#FF2D55';
@@ -126,6 +125,7 @@ const DiscoverScreen = ({ navigation, route }) => {
   const [me, setMe] = useState(null);
 
   const historyRef = useRef([]);
+  const hasLoadedRef = useRef(false);
   const burstScale = useRef(new Animated.Value(0.2)).current;
   const burstOpacity = useRef(new Animated.Value(0)).current;
   const cardOpacity = useRef(new Animated.Value(1)).current;
@@ -172,7 +172,7 @@ const DiscoverScreen = ({ navigation, route }) => {
     }
   }, []);
 
-  const loadDiscover = useCallback(async (nextFilters) => {
+  const loadDiscover = useCallback(async (nextFilters, { resetStack = true } = {}) => {
     setLoading(true);
     setLoadError('');
     try {
@@ -184,24 +184,32 @@ const DiscoverScreen = ({ navigation, route }) => {
       } catch {
         rows = [];
       }
-      // Always lead with rich local demos so ProfileDetail can show full content.
       const apiRows = Array.isArray(rows) ? rows : [];
-      const demoIds = new Set(DISCOVER_DEMO_PROFILES.map((p) => String(p.userId)));
-      const merged = [
-        ...DISCOVER_DEMO_PROFILES,
-        ...apiRows.filter((p) => !demoIds.has(String(p.userId || p.id))),
-      ];
-      setProfiles(merged);
-      setIndex(0);
-      setPhotoIndex(0);
-      historyRef.current = [];
-      setCanUndo(false);
-      if (!merged.length) {
+      // Dedupe by user id — real discover only, no demo duplicates.
+      const seen = new Set();
+      const unique = apiRows.filter((p) => {
+        const id = String(p.userId || p.id || '');
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+      setProfiles(unique);
+      if (resetStack) {
+        setIndex(0);
+        setPhotoIndex(0);
+        historyRef.current = [];
+        setCanUndo(false);
+      } else {
+        setIndex((i) => Math.min(i, Math.max(0, unique.length - 1)));
+        setPhotoIndex(0);
+      }
+      hasLoadedRef.current = true;
+      if (!unique.length) {
         setLoadError('No people match your gender, age, and location filters.');
       }
     } catch (error) {
-      setProfiles([...DISCOVER_DEMO_PROFILES]);
-      setLoadError(error?.response?.data?.message || '');
+      setProfiles([]);
+      setLoadError(error?.response?.data?.message || 'Could not load people.');
     } finally {
       setLoading(false);
     }
@@ -209,6 +217,9 @@ const DiscoverScreen = ({ navigation, route }) => {
 
   useFocusEffect(
     useCallback(() => {
+      fetchMe()
+        .then((data) => setMe(data))
+        .catch(() => setMe(null));
       const passed = route?.params?.passedUserId;
       if (passed) {
         setProfiles((rows) => {
@@ -223,11 +234,11 @@ const DiscoverScreen = ({ navigation, route }) => {
         refreshLikes();
         return undefined;
       }
-      loadDiscover();
+      // Keep the current card when leaving/returning — only load once (or after filters/retry).
+      if (!hasLoadedRef.current) {
+        loadDiscover();
+      }
       refreshLikes();
-      fetchMe()
-        .then((data) => setMe(data))
-        .catch(() => setMe(null));
       return undefined;
     }, [loadDiscover, navigation, refreshLikes, route?.params?.passedUserId]),
   );
@@ -351,13 +362,10 @@ const DiscoverScreen = ({ navigation, route }) => {
       });
     });
 
-  const isDemoProfile = (row) =>
-    String(row?.userId || row?.id || '').startsWith('demo-');
-
   const sendLike = async () => {
     const userId = profile?.userId || profile?.id;
     if (!userId || sending) return;
-    if (!isDemoProfile(profile) && (needsEmailVerify || needsFaceVerify)) {
+    if (needsEmailVerify || needsFaceVerify) {
       openVerify();
       return;
     }
@@ -368,16 +376,14 @@ const DiscoverScreen = ({ navigation, route }) => {
     setLikedFlash(true);
     try {
       await playBurst('like');
-      if (!isDemoProfile(profile)) {
-        const result = await likeProfile(userId, { kind: 'like', photoIndex });
-        setLikesLeft(result?.entitlement?.remaining ?? null);
-        if (result?.matched) {
-          setSuccess({
-            visible: true,
-            title: 'It’s a match!',
-            message: 'You can chat now in Matches.',
-          });
-        }
+      const result = await likeProfile(userId, { kind: 'like', photoIndex });
+      setLikesLeft(result?.entitlement?.remaining ?? null);
+      if (result?.matched) {
+        setSuccess({
+          visible: true,
+          title: 'It’s a match!',
+          message: 'You can chat now in Matches.',
+        });
       }
       await animateAway();
       removeCurrent();
@@ -419,7 +425,7 @@ const DiscoverScreen = ({ navigation, route }) => {
   const onGreeting = async () => {
     const userId = profile?.userId || profile?.id;
     if (!userId || sending) return;
-    if (!isDemoProfile(profile) && isUnverified) {
+    if (isUnverified) {
       openVerify();
       return;
     }
@@ -429,16 +435,6 @@ const DiscoverScreen = ({ navigation, route }) => {
     setSending(true);
     try {
       await playBurst('like');
-      if (isDemoProfile(profile)) {
-        setSuccess({
-          visible: true,
-          title: 'Greeting sent',
-          message: 'Demo profile — full details are on their profile page.',
-        });
-        await animateAway();
-        removeCurrent();
-        return;
-      }
       const result = await likeProfile(userId, { kind: 'greeting', photoIndex });
       setLikesLeft(result?.entitlement?.remaining ?? null);
       if (result?.matched) {
@@ -649,24 +645,23 @@ const DiscoverScreen = ({ navigation, route }) => {
                   </Animated.View>
                 ) : null}
 
-                {canUndo ? (
-                  <Pressable
-                    style={styles.undoOnCard}
-                    onPress={undoLast}
-                    accessibilityLabel="Undo last pass"
-                  >
-                    <AppText style={styles.undoGlyph}>↩</AppText>
-                  </Pressable>
-                ) : null}
-
                 <View style={[styles.actions, { bottom: fabBottom }]}>
+                  <Pressable
+                    style={[styles.undoFab, !canUndo && styles.undoFabOff]}
+                    onPress={undoLast}
+                    disabled={!canUndo || sending}
+                    hitSlop={8}
+                    accessibilityLabel="Rewind last pass"
+                  >
+                    <AppText style={styles.undoGlyph}>↺</AppText>
+                  </Pressable>
                   <Pressable
                     style={sending ? styles.fabDisabled : null}
                     onPress={reject}
                     disabled={sending}
                     accessibilityLabel="Pass"
                   >
-                    <SvgXml xml={DISCOVER_CROSS} width={60} height={60} />
+                    <SvgXml xml={DISCOVER_CROSS} width={52} height={52} />
                   </Pressable>
                   <Pressable
                     onPress={sendLike}
@@ -680,7 +675,7 @@ const DiscoverScreen = ({ navigation, route }) => {
                   >
                     <IconHeart
                       color={likedFlash ? HEART_RED : '#FFFFFF'}
-                      size={34}
+                      size={30}
                       filled
                     />
                   </Pressable>
@@ -690,8 +685,9 @@ const DiscoverScreen = ({ navigation, route }) => {
                     disabled={sending}
                     accessibilityLabel="Send greeting"
                   >
-                    <SvgXml xml={DISCOVER_BOOKMARK} width={60} height={60} />
+                    <SvgXml xml={DISCOVER_BOOKMARK} width={52} height={52} />
                   </Pressable>
+                  <View style={styles.undoBalance} />
                 </View>
               </Pressable>
 
@@ -835,23 +831,21 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 6,
   },
-  undoOnCard: {
-    position: 'absolute',
-    left: 10,
-    top: '42%',
-    width: 39,
-    height: 39,
-    borderRadius: 20,
-    backgroundColor: '#000000',
+  undoFab: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(0,0,0,0.72)',
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 6,
   },
+  undoFabOff: { opacity: 0.45 },
+  undoBalance: { width: 42, height: 42 },
   undoGlyph: {
     color: '#FFFFFF',
-    fontSize: 18,
+    fontSize: 24,
     fontWeight: '700',
-    marginTop: -2,
+    lineHeight: 28,
   },
   filterBtn: {
     width: 40,
@@ -954,9 +948,9 @@ const styles = StyleSheet.create({
   },
   fabDisabled: { opacity: 0.7 },
   likeFab: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+    width: 66,
+    height: 66,
+    borderRadius: 33,
     backgroundColor: ACCENT,
     alignItems: 'center',
     justifyContent: 'center',

@@ -13,6 +13,7 @@ import {
   ensurePushChannel,
   registerNotifeeForeground,
 } from '../services/systemPush';
+import { isViewingConversation } from '../services/activeChatSession';
 import { openFromPushData } from '../navigation/navigationRef';
 
 /**
@@ -52,6 +53,17 @@ const NotificationHost = () => {
   const present = useCallback(async (payload) => {
     const type = String(payload?.type || payload?.data?.type || '').toLowerCase();
     if (QUIET_TYPES.has(type)) return;
+
+    const conversationId =
+      payload?.data?.conversationId || payload?.conversationId || '';
+    // Already reading this thread — skip the shade noise (live socket updates the UI).
+    if (
+      type === 'chat_message' &&
+      conversationId &&
+      isViewingConversation(conversationId)
+    ) {
+      return;
+    }
 
     const key =
       payload?.notificationId ||

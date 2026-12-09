@@ -40,6 +40,15 @@ const WelcomeScreen = ({ navigation, route }) => {
 
   const frames = useMemo(() => {
     const cx = SCREEN_W / 2;
+    // Final lockup scale vs. the Figma frame (client asked for a smaller Handles).
+    const k = 0.72;
+    const markW = 80.315 * sx * k;
+    const markH = 85.94 * sx * k;
+    const markLeft = cx - 134.1 * sx * k;
+    const markTop = SCREEN_H / 2 - markH / 2 - 170.03 * sy;
+    const wordLeft = cx - 59.1 * sx * k;
+    const wordSize = 64.0625 * sx * k;
+    const wordTop = 267.06 * sy + ((86 * sx) / 2) * (1 - k);
     return {
       // Frame 1 — large H centered
       1: {
@@ -75,13 +84,13 @@ const WelcomeScreen = ({ navigation, route }) => {
       },
       // Frame 3 — wordmark joined + content
       3: {
-        markW: 80.315 * sx,
-        markH: 85.94 * sx,
-        markLeft: SCREEN_W * 0.1882,
-        markTop: SCREEN_H / 2 - (85.94 * sx) / 2 - 170.03 * sy,
-        wordLeft: cx - 96 * sx + 36.91 * sx,
-        wordTop: 267.06 * sy,
-        wordSize: 64.0625 * sx,
+        markW,
+        markH,
+        markLeft,
+        markTop,
+        wordLeft,
+        wordTop,
+        wordSize,
         wordOpacity: 1,
         blobs: 1,
         content: 1,
@@ -91,13 +100,13 @@ const WelcomeScreen = ({ navigation, route }) => {
       },
       // Frame 4 — final CTA positions
       4: {
-        markW: 80.315 * sx,
-        markH: 85.94 * sx,
-        markLeft: SCREEN_W * 0.1882,
-        markTop: SCREEN_H / 2 - (85.94 * sx) / 2 - 170.03 * sy,
-        wordLeft: cx - 96 * sx + 36.91 * sx,
-        wordTop: 267.06 * sy,
-        wordSize: 64.0625 * sx,
+        markW,
+        markH,
+        markLeft,
+        markTop,
+        wordLeft,
+        wordTop,
+        wordSize,
         wordOpacity: 1,
         blobs: 1,
         content: 1,
@@ -222,6 +231,9 @@ const WelcomeScreen = ({ navigation, route }) => {
       </Text>
 
       <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
         style={[
           styles.quote,
           {
@@ -230,7 +242,7 @@ const WelcomeScreen = ({ navigation, route }) => {
           },
         ]}
       >
-        {'“ Not just a match.\nA connection worth remembering. ”'}
+        {'“A connection worth remembering.”'}
       </Text>
 
       <View
@@ -283,11 +295,16 @@ const FinalLanding = ({ navigation, insets }) => (
       <SvgXml xml={BLOB_6} width={300} height={220} />
     </View>
     <View style={styles.brandStatic}>
-      <HandlesLockup size="hero" />
+      <HandlesLockup size="welcome" />
     </View>
     <View style={styles.midStatic}>
-      <Text style={styles.quoteStatic}>
-        {'“ Not just a match.\nA connection worth remembering. ”'}
+      <Text
+        style={styles.quoteStatic}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
+      >
+        {'“A connection worth remembering.”'}
       </Text>
     </View>
     <View style={styles.actionsStatic}>

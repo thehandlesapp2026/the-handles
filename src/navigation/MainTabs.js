@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DiscoverStack from './DiscoverStack';
-import LikesScreen from '../screens/likes/LikesScreen';
+import LikesStack from './LikesStack';
 import MatchesStack from './MatchesStack';
 import ProfileStack from './ProfileStack';
 import {
@@ -77,7 +77,7 @@ const MainTabs = ({ navigation }) => {
           });
           return;
         }
-        if (!user?.faceVerified) {
+        if (!user?.faceVerified && !user?.faceSkipped) {
           navigation.getParent()?.reset({
             index: 0,
             routes: [
@@ -140,7 +140,7 @@ const MainTabs = ({ navigation }) => {
       />
       <Tab.Screen
         name="Likes"
-        component={LikesScreen}
+        component={LikesStack}
         options={{
           tabBarIcon: ({ color, focused }) => (
             <Slot>

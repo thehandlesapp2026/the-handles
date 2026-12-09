@@ -20,6 +20,13 @@ import { BrandFont } from '../../theme/fonts';
 
 const formatInr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
+/** Shown when the live catalog has no Boost packs (ids match backend planSeedCatalog). */
+const FALLBACK_BOOSTS = [
+  { id: 'boost_1', name: '1 Boost', price: 149, boostCount: 1, tagline: 'Stand out for 1 hour — perfect for a peak evening.', kind: 'boost' },
+  { id: 'boost_2', name: '2 Boosts', price: 299, boostCount: 2, tagline: 'Stand out for 1 hour each — great for peak evenings.', kind: 'boost' },
+  { id: 'boost_5', name: '5 Boosts', price: 599, boostCount: 5, tagline: 'Best value — five hours of extra visibility.', kind: 'boost' },
+];
+
 const mapBoost = (pkg) => {
   const duration = (pkg.durations || [])[0] || {};
   return {
@@ -59,11 +66,10 @@ const BoostPurchaseSheet = ({ visible, onClose, navigation, onPurchased }) => {
       const rows = (catalog?.boosts || me?.boosts || [])
         .map(mapBoost)
         .filter((b) => b.id && b.price > 0);
-      setBoosts(rows);
+      setBoosts(rows.length ? rows : FALLBACK_BOOSTS);
       setIndex(0);
     } catch {
-      setBoosts([]);
-      setErrorText('Could not load Boost packs.');
+      setBoosts(FALLBACK_BOOSTS);
     } finally {
       setCatalogLoading(false);
     }

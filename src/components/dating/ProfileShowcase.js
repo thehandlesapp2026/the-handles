@@ -2,15 +2,9 @@ import React, { Fragment, useMemo } from 'react';
 import { Dimensions, StyleSheet, View } from 'react-native';
 import AppText from '../AppText';
 import ProfilePhotoBlock from './ProfilePhotoBlock';
-import ProfileBasicsCard from './ProfileBasicsCard';
 import ProfileSectionCard, { ProfileChipRow, ProfileFactRow } from './ProfileSectionCard';
-import {
-  IconCake,
-  IconPeople,
-  IconPin,
-  IconPremiumPlus,
-  IconVerified,
-} from '../icons/SvgIcon';
+import { IconVerified } from '../icons/SvgIcon';
+import BoostBadge from './BoostBadge';
 import { ACCENT, INK, INK_MUTED } from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
 
@@ -23,9 +17,19 @@ const ageFromBirthday = (birthday) => {
   return Math.max(18, Math.floor(ms / (365.25 * 24 * 60 * 60 * 1000)));
 };
 
+const textValue = (value) => {
+  if (value == null) return '';
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
+};
+
+const listValue = (value) =>
+  (Array.isArray(value) ? value : []).map((item) => textValue(item)).filter(Boolean);
+
 /**
- * Shared profile presentation used by Me → View and Likes cards.
- * Vertical Hinge-style cards (photos + sections). No prompt Q&A.
+ * Same profile body layout as ProfileDetailScreen (photos interleaved with sections).
+ * Used by Chat → Profile tab and Me → View.
  */
 const ProfileShowcase = ({
   profile,
@@ -41,7 +45,7 @@ const ProfileShowcase = ({
       : profile?.photo
         ? [profile.photo]
         : [];
-    return list;
+    return list.slice(0, 8);
   }, [profile]);
 
   const photoH = Math.round((SCREEN_W - pagePad * 2) * (5 / 4));
@@ -50,235 +54,276 @@ const ProfileShowcase = ({
     profile?.age ||
     ageFromBirthday(profile?.birthday) ||
     ageFromBirthday(profile?.dob);
-  const city = profile?.city || profile?.location || '—';
-  const gender = profile?.gender || '—';
+
+  const aboutText = useMemo(() => {
+    const fromBio = textValue(profile?.bio);
+    if (fromBio) return fromBio;
+    const rows = Array.isArray(profile?.prompts) ? profile.prompts : [];
+    const aboutRow = rows.find((row) => {
+      const q = textValue(row?.question || row?.prompt).toLowerCase();
+      return q.includes('about') && textValue(row?.answer);
+    });
+    if (aboutRow) return textValue(aboutRow.answer);
+    return textValue(profile?.prompt);
+  }, [profile]);
+
+  const locationLine = [textValue(profile?.city), textValue(profile?.state)]
+    .filter(Boolean)
+    .join(', ');
+  const distanceLabel =
+    profile?.distanceKm != null || profile?.distance != null
+      ? `${profile.distanceKm ?? profile.distance} km away`
+      : '';
+
+  const interestList = listValue(profile?.interests);
+  const languageList = listValue(profile?.languages);
+  const interestedInList = listValue(profile?.interestedIn);
+  const pronounsLabel = textValue(profile?.pronouns);
+
+  const basicFacts = useMemo(
+    () =>
+      [
+        { label: 'Gender', value: textValue(profile?.gender) },
+        { label: 'Pronouns', value: textValue(profile?.pronouns) },
+        { label: 'Sexual orientation', value: textValue(profile?.sexuality) },
+        { label: 'Height', value: textValue(profile?.height) },
+        { label: 'Age', value: age != null && age !== '' ? String(age) : '' },
+        { label: 'Religion', value: textValue(profile?.religion) },
+        { label: 'Location', value: locationLine },
+      ].filter((row) => row.value),
+    [profile, age, locationLine],
+  );
+
+  const datingFacts = useMemo(
+    () =>
+      [{ label: 'Looking for', value: textValue(profile?.intention) }].filter(
+        (row) => row.value,
+      ),
+    [profile],
+  );
+
+  const lifestyleFacts = useMemo(
+    () =>
+      [
+        { label: 'Drinking', value: textValue(profile?.drinking) },
+        { label: 'Smoking', value: textValue(profile?.smoking) },
+      ].filter((row) => row.value),
+    [profile],
+  );
+
+  const careerFacts = useMemo(
+    () =>
+      [
+        { label: 'Occupation', value: textValue(profile?.occupation) },
+        { label: 'Education', value: textValue(profile?.education) },
+      ].filter((row) => row.value),
+    [profile],
+  );
+
   const displayMatch =
     matchPercent != null
       ? Math.round(Number(matchPercent))
       : profile?.matchPercent != null
         ? Math.round(Number(profile.matchPercent))
         : null;
-  const showPlus = Boolean(profile?.isPremium || profile?.isPopular);
-  const aboutText = (profile?.bio || '').trim();
-  const interestList = Array.isArray(profile?.interests)
-    ? profile.interests.filter(Boolean)
-    : [];
-  const languageList = Array.isArray(profile?.languages)
-    ? profile.languages.filter(Boolean)
-    : [];
-  const identityBits = [profile?.pronouns, profile?.sexuality].filter(Boolean);
-  const hasLifestyle = Boolean(profile?.drinking || profile?.smoking);
 
-  const restBasics = useMemo(() => {
-    const items = [
-      profile?.height ? { icon: 'height', label: profile.height } : null,
-      profile?.occupation ? { icon: 'job', label: profile.occupation } : null,
-      profile?.education ? { icon: 'education', label: profile.education } : null,
-      profile?.religion ? { icon: 'religion', label: profile.religion } : null,
-      profile?.intention ? { icon: 'intention', label: profile.intention } : null,
-    ].filter(Boolean);
-    return items;
-  }, [profile]);
+  const FactSection = ({ title, rows }) => {
+    if (!rows?.length) return null;
+    return (
+      <ProfileSectionCard title={title}>
+        {rows.map((row) => (
+          <ProfileFactRow key={row.label} label={row.label} value={row.value} />
+        ))}
+      </ProfileSectionCard>
+    );
+  };
+
+  const headerBlock = (
+    <View style={styles.identityCard}>
+      <View style={styles.nameRow}>
+        <AppText style={styles.name}>
+          {textValue(profile?.name) || 'Member'}
+          {age != null && age !== '' ? `, ${age}` : ''}
+        </AppText>
+        {profile?.faceVerified ? <IconVerified color={ACCENT} size={20} /> : null}
+        <BoostBadge profile={profile} />
+      </View>
+      {pronounsLabel ? (
+        <AppText style={styles.pronouns}>{pronounsLabel}</AppText>
+      ) : null}
+      {textValue(profile?.sexuality) ? (
+        <AppText style={styles.identity}>{textValue(profile?.sexuality)}</AppText>
+      ) : null}
+      <AppText style={styles.meta}>
+        {[
+          profile?.active || 'Active recently',
+          distanceLabel || locationLine,
+          textValue(profile?.occupation),
+          textValue(profile?.gender),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </AppText>
+      {displayMatch != null ? (
+        <View style={styles.matchRow}>
+          <AppText style={styles.matchPct}>{displayMatch}%</AppText>
+          <AppText style={styles.matchLabel}>matches your profile</AppText>
+        </View>
+      ) : null}
+    </View>
+  );
+
+  const aboutBlock = aboutText ? (
+    <ProfileSectionCard title="About me">{aboutText}</ProfileSectionCard>
+  ) : null;
+  const basicsBlock = <FactSection title="Basics" rows={basicFacts} />;
+  const datingBlock =
+    datingFacts.length || interestedInList.length ? (
+      <ProfileSectionCard title="Dating preferences">
+        {datingFacts.map((row) => (
+          <ProfileFactRow key={row.label} label={row.label} value={row.value} />
+        ))}
+        {interestedInList.length ? (
+          <View style={styles.interestedWrap}>
+            <AppText style={styles.interestedLabel}>Interested in</AppText>
+            <ProfileChipRow items={interestedInList} />
+          </View>
+        ) : null}
+      </ProfileSectionCard>
+    ) : null;
+  const lifestyleBlock = <FactSection title="Lifestyle" rows={lifestyleFacts} />;
+  const careerBlock = <FactSection title="Education & career" rows={careerFacts} />;
+  const interestsBlock = interestList.length ? (
+    <ProfileSectionCard title="Interests">
+      <ProfileChipRow items={interestList} />
+    </ProfileSectionCard>
+  ) : null;
+  const languagesBlock = languageList.length ? (
+    <ProfileSectionCard title="Languages">
+      <ProfileChipRow items={languageList} />
+    </ProfileSectionCard>
+  ) : null;
 
   const afterPhoto = (index) => {
     if (index === 0) {
       return (
         <>
-          <View style={styles.topRow}>
-            <View style={styles.topCol}>
-              <IconCake color={INK_MUTED} size={18} />
-              <AppText style={styles.topValue} numberOfLines={1}>
-                {age != null ? String(age) : '—'}
-              </AppText>
-            </View>
-            <View style={styles.topDivider} />
-            <View style={styles.topCol}>
-              <IconPin color={INK_MUTED} size={18} />
-              <AppText style={styles.topValue} numberOfLines={1}>
-                {city}
-              </AppText>
-            </View>
-            <View style={styles.topDivider} />
-            <View style={styles.topCol}>
-              <IconPeople color={INK_MUTED} size={18} />
-              <AppText style={styles.topValue} numberOfLines={1}>
-                {gender}
-              </AppText>
-            </View>
-          </View>
-
-          {aboutText ? (
-            <ProfileSectionCard title="About me">{aboutText}</ProfileSectionCard>
-          ) : null}
-
-          {restBasics.length ? <ProfileBasicsCard items={restBasics} /> : null}
+          {headerBlock}
+          {aboutBlock}
+          {basicsBlock}
         </>
       );
     }
-    if (index === 1 && interestList.length) {
+    if (index === 1) {
       return (
-        <ProfileSectionCard title="Interests">
-          <ProfileChipRow items={interestList} />
-        </ProfileSectionCard>
+        <>
+          {datingBlock}
+          {lifestyleBlock}
+        </>
       );
     }
-    if (index === 2 && languageList.length) {
+    if (index === 2) {
       return (
-        <ProfileSectionCard title="Languages">
-          <ProfileChipRow items={languageList} />
-        </ProfileSectionCard>
+        <>
+          {careerBlock}
+          {interestsBlock}
+        </>
       );
     }
-    if (index === 3 && hasLifestyle) {
-      return (
-        <ProfileSectionCard title="Lifestyle">
-          <ProfileFactRow label="Drinking" value={profile?.drinking} />
-          <ProfileFactRow label="Smoking" value={profile?.smoking} />
-        </ProfileSectionCard>
-      );
-    }
+    if (index === 3) return languagesBlock;
     return null;
   };
 
-  const leftover = () => {
-    const shownInterests = photos.length > 1;
-    const shownLanguages = photos.length > 2;
-    const shownLifestyle = photos.length > 3;
+  const leftoverSections = () => {
+    const n = photos.length;
     return (
       <>
-        {!shownInterests && interestList.length ? (
-          <ProfileSectionCard title="Interests">
-            <ProfileChipRow items={interestList} />
-          </ProfileSectionCard>
+        {n <= 1 ? (
+          <>
+            {datingBlock}
+            {lifestyleBlock}
+          </>
         ) : null}
-        {!shownLanguages && languageList.length ? (
-          <ProfileSectionCard title="Languages">
-            <ProfileChipRow items={languageList} />
-          </ProfileSectionCard>
+        {n <= 2 ? (
+          <>
+            {careerBlock}
+            {interestsBlock}
+          </>
         ) : null}
-        {!shownLifestyle && hasLifestyle ? (
-          <ProfileSectionCard title="Lifestyle">
-            <ProfileFactRow label="Drinking" value={profile?.drinking} />
-            <ProfileFactRow label="Smoking" value={profile?.smoking} />
-          </ProfileSectionCard>
-        ) : null}
+        {n <= 3 ? languagesBlock : null}
       </>
     );
   };
 
   return (
     <View style={[styles.wrap, style]}>
-      <View style={styles.headerBlock}>
-        <View style={styles.nameRow}>
-          <AppText style={styles.name}>
-            {profile?.name || 'Member'}
-            {age != null ? `, ${age}` : ''}
-          </AppText>
-          {profile?.faceVerified ? (
-            <View style={styles.badgeIcon} accessibilityLabel="Face verified">
-              <IconVerified color={ACCENT} size={20} />
-            </View>
-          ) : null}
-          {showPlus ? (
-            <View style={styles.badgeIcon} accessibilityLabel="Premium">
-              <IconPremiumPlus color={ACCENT} size={20} />
-            </View>
-          ) : null}
-        </View>
-        {identityBits.length ? (
-          <AppText style={styles.identity}>{identityBits.join(' · ')}</AppText>
-        ) : null}
-        <View style={styles.metaRow}>
-          {profile?.faceVerified ? (
-            <AppText style={styles.badge}>Face verified</AppText>
-          ) : null}
-          {profile?.isPremium ? (
-            <AppText style={styles.badge}>Premium</AppText>
-          ) : null}
-          <AppText style={styles.meta}>
-            {[profile?.active || 'Active recently', city !== '—' ? city : null]
-              .filter(Boolean)
-              .join(' · ')}
-          </AppText>
-        </View>
-        {displayMatch != null ? (
-          <View style={styles.matchRow}>
-            <AppText style={styles.matchPct}>{displayMatch}%</AppText>
-            <AppText style={styles.matchLabel}>matches your profile</AppText>
-          </View>
-        ) : null}
-      </View>
-
       {photos.length ? (
         photos.map((uri, index) => (
           <Fragment key={`photo-${index}-${uri}`}>
             <ProfilePhotoBlock
               uri={uri}
               height={photoH}
+              liked={Boolean(profile?.likedByMe)}
               onLike={
-                showHeart
-                  ? () => onLike?.({ type: 'photo', uri, index })
-                  : undefined
+                showHeart ? () => onLike?.({ type: 'photo', uri, index }) : undefined
               }
             />
             {afterPhoto(index)}
           </Fragment>
         ))
       ) : (
-        <View style={[styles.photoEmpty, { height: photoH }]}>
-          <AppText color={INK_MUTED}>No photos yet</AppText>
-        </View>
+        <>
+          <View style={[styles.photoEmpty, { height: photoH }]}>
+            <AppText color={INK_MUTED}>No photos yet</AppText>
+          </View>
+          {headerBlock}
+          {aboutBlock}
+          {basicsBlock}
+        </>
       )}
 
-      {leftover()}
+      {leftoverSections()}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   wrap: { width: '100%' },
-  headerBlock: { marginBottom: 14 },
+  identityCard: {
+    marginTop: 4,
+    marginBottom: 16,
+  },
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
   },
   name: {
-    fontSize: 34,
-    lineHeight: 40,
+    fontSize: 30,
+    lineHeight: 36,
     fontWeight: '700',
     color: INK,
     fontFamily: BrandFont.uiBold,
   },
-  badgeIcon: {
-    width: 22,
-    height: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  identity: {
-    marginTop: 8,
-    color: INK,
-    fontSize: 15,
-    fontWeight: '500',
-    fontFamily: BrandFont.ui,
-  },
-  metaRow: {
-    marginTop: 4,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
-  },
-  badge: {
+  pronouns: {
+    marginTop: 6,
     color: ACCENT,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
     fontFamily: BrandFont.ui,
   },
+  identity: {
+    marginTop: 4,
+    color: INK,
+    fontSize: 15,
+    fontFamily: BrandFont.ui,
+  },
   meta: {
+    marginTop: 6,
     color: INK_MUTED,
     fontSize: 14,
+    fontFamily: BrandFont.uiRegular,
   },
   matchRow: {
     flexDirection: 'row',
@@ -296,6 +341,15 @@ const styles = StyleSheet.create({
     color: INK_MUTED,
     fontSize: 14,
   },
+  interestedWrap: {
+    marginTop: 6,
+  },
+  interestedLabel: {
+    color: INK_MUTED,
+    fontSize: 14,
+    marginBottom: 8,
+    fontFamily: BrandFont.ui,
+  },
   photoEmpty: {
     width: '100%',
     borderRadius: 24,
@@ -303,38 +357,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
-  },
-  topRow: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.08)',
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-    marginTop: 4,
-    marginBottom: 14,
-  },
-  topCol: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 4,
-  },
-  topDivider: {
-    width: StyleSheet.hairlineWidth,
-    alignSelf: 'stretch',
-    backgroundColor: 'rgba(0,0,0,0.12)',
-  },
-  topValue: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: INK,
-    fontFamily: BrandFont.ui,
-    textAlign: 'center',
   },
 });
 

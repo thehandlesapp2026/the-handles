@@ -49,11 +49,12 @@ const LoginSuccessScreen = ({ navigation, route }) => {
       routed.current = true;
 
       const parent = navigation.getParent();
-      if (!result?.user?.emailVerified) {
+      const hasEmail = Boolean(String(result?.user?.email || '').trim());
+      if (hasEmail && !result?.user?.emailVerified) {
         navigation.replace('SignupWizard', { verifyOnly: true, draft: { email } });
         return;
       }
-      if (!result?.user?.faceVerified) {
+      if (!result?.user?.faceVerified && !result?.user?.faceSkipped) {
         navigation.replace('SignupWizard', {
           verifyOnly: true,
           draft: { email },

@@ -34,6 +34,10 @@ import {
   sendVoiceMessage as apiSendVoice,
   unmatchConversation,
 } from '../../services/chatService';
+import {
+  clearActiveConversationId,
+  setActiveConversationId,
+} from '../../services/activeChatSession';
 import { getDiscoverProfile } from '../../services/accountService';
 import { blockUser } from '../../services/profileService';
 import {
@@ -49,11 +53,6 @@ import {
   startRecording,
   stopRecording,
 } from '../../services/chatAudioSession';
-import {
-  getDemoMessages,
-  isDemoChatId,
-} from '../../data/chatDemoConversations';
-import { getDiscoverDemoProfile } from '../../data/discoverDemoProfiles';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
 
@@ -146,21 +145,16 @@ const ChatScreen = ({ navigation, route }) => {
   }, []);
 
   useEffect(() => {
+    if (conversationId) setActiveConversationId(conversationId);
+    return () => clearActiveConversationId(conversationId);
+  }, [conversationId]);
+
+  useEffect(() => {
     let mounted = true;
     const boot = async () => {
       if (!conversationId) {
         setMessages([]);
         setLoadError('No conversation selected.');
-        setLoading(false);
-        return;
-      }
-
-      // Local dummy chats — no API / socket needed.
-      if (isDemoChatId(conversationId)) {
-        if (!mounted) return;
-        setMessages(getDemoMessages(conversationId).map(normalizeMessage));
-        setFaceVerified(true);
-        setLoadError('');
         setLoading(false);
         return;
       }
@@ -212,12 +206,6 @@ const ChatScreen = ({ navigation, route }) => {
     if (tab !== 'profile' || isBot || !otherUserId) return undefined;
     let mounted = true;
     setProfileLoading(true);
-    const demo = getDiscoverDemoProfile(otherUserId);
-    if (demo) {
-      setOtherProfile(demo);
-      setProfileLoading(false);
-      return undefined;
-    }
     getDiscoverProfile(otherUserId)
       .then((profile) => {
         if (mounted) setOtherProfile(profile);
@@ -257,18 +245,6 @@ const ChatScreen = ({ navigation, route }) => {
     setText('');
     setSending(true);
     try {
-      if (isDemoChatId(conversationId)) {
-        appendMessage(
-          normalizeMessage({
-            id: `demo-out-${Date.now()}`,
-            text: value,
-            mine: true,
-            createdAt: new Date().toISOString(),
-            type: 'text',
-          }),
-        );
-        return;
-      }
       const message = await apiSendMessage(conversationId, value);
       appendMessage(normalizeMessage({ ...message, mine: true }));
     } catch (error) {
@@ -341,22 +317,6 @@ const ChatScreen = ({ navigation, route }) => {
     try {
       const dataUrl = await fileUriToDataUrl(previewPath);
       const duration = Math.max(0.5, previewMs / 1000);
-      if (isDemoChatId(conversationId)) {
-        appendMessage(
-          normalizeMessage({
-            id: `demo-voice-${Date.now()}`,
-            text: 'Voice message',
-            mine: true,
-            createdAt: new Date().toISOString(),
-            type: 'voice',
-            audioUrl: dataUrl,
-            audioDuration: duration,
-            audioFormat: 'm4a',
-          }),
-        );
-        await resetVoice();
-        return;
-      }
       const message = await apiSendVoice(conversationId, {
         audioBase64: dataUrl,
         audioDuration: duration,
@@ -391,10 +351,6 @@ const ChatScreen = ({ navigation, route }) => {
           style: 'destructive',
           onPress: async () => {
             try {
-              if (isDemoChatId(conversationId)) {
-                navigation.goBack();
-                return;
-              }
               await unmatchConversation(conversationId);
               navigation.goBack();
             } catch (error) {
@@ -517,36 +473,38 @@ const ChatScreen = ({ navigation, route }) => {
       ) : null}
 
       {tab === 'profile' && !isBot ? (
-        <ScrollView
-          style={styles.profileScroll}
-          contentContainerStyle={styles.profileContent}
-          showsVerticalScrollIndicator={false}
-        >
-          {profileLoading ? (
-            <View style={styles.loading}>
-              <AppLoader size="large" />
-            </View>
-          ) : otherProfile ? (
-            <ProfileShowcase
-              profile={otherProfile}
-              matchPercent={otherProfile.matchPercent}
-              showHeart={false}
-              pagePad={20}
-            />
-          ) : (
-            <AppText color={INK_MUTED} align="center" style={{ marginTop: 40 }}>
-              Couldn’t load this profile.
-            </AppText>
-          )}
-        </ScrollView>
+        profileLoading ? (
+          <View style={styles.loading}>
+            <AppLoader size="large" />
+          </View>
+        ) : (
+          <ScrollView
+            style={styles.profileScroll}
+            contentContainerStyle={styles.profileContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {otherProfile ? (
+              <ProfileShowcase
+                profile={otherProfile}
+                matchPercent={otherProfile.matchPercent}
+                showHeart={false}
+                pagePad={20}
+              />
+            ) : (
+              <AppText color={INK_MUTED} align="center" style={{ marginTop: 40 }}>
+                Couldn’t load this profile.
+              </AppText>
+            )}
+          </ScrollView>
+        )
       ) : (
         <>
           {loading ? (
-            <View style={styles.loading}>
-              <AppLoader size="medium" />
+            <View style={styles.loadingBody}>
+              <AppLoader size="large" />
             </View>
           ) : loadError && messages.length === 0 ? (
-            <View style={styles.loading}>
+            <View style={styles.loadingBody}>
               <AppText color={INK_MUTED} align="center">
                 {loadError}
               </AppText>
@@ -859,6 +817,12 @@ const styles = StyleSheet.create({
   profileScroll: { flex: 1 },
   profileContent: { paddingHorizontal: 20, paddingBottom: 40 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  loadingBody: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 320,
+  },
   list: { padding: 16, paddingBottom: 24, flexGrow: 1 },
   likeContext: {
     alignItems: 'center',

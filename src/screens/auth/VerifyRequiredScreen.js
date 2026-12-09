@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AppText from '../../components/AppText';
 import { EmptyEmailArt } from '../../components/EmptyStateArt';
 import { IconBack } from '../../components/icons/SvgIcon';
+import { fetchMe } from '../../services/authService';
 import { BrandFont } from '../../theme/fonts';
 import { ACCENT, CANVAS, INK, INK_MUTED } from '../../theme/brand';
 
@@ -13,6 +15,23 @@ import { ACCENT, CANVAS, INK, INK_MUTED } from '../../theme/brand';
 const VerifyRequiredScreen = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const email = route?.params?.email;
+
+  // Returning from the verify flow lands back here — close once the email is confirmed.
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      fetchMe()
+        .then((data) => {
+          if (alive && data?.user?.emailVerified && navigation.canGoBack()) {
+            navigation.goBack();
+          }
+        })
+        .catch(() => {});
+      return () => {
+        alive = false;
+      };
+    }, [navigation]),
+  );
 
   const onContinue = () => {
     navigation.getParent()?.navigate('Auth', {

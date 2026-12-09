@@ -47,7 +47,7 @@ const ageFromBirthday = (birthday) => {
   return Math.max(18, Math.floor(ms / (365.25 * 24 * 60 * 60 * 1000)));
 };
 
-const emptySlots = [null, null, null, null, null, null, null, null];
+const emptySlots = [null, null, null, null, null, null];
 const TABS = [
   { id: 'getmore', label: 'Get more' },
   { id: 'safety', label: 'Safety' },
@@ -480,7 +480,7 @@ const MeScreen = ({ navigation }) => {
       <SectionHeader title="Photos" />
       <Pressable onPress={() => navigation.navigate('PhotoUpload')} style={styles.uploadCue}>
         <AppText color={ACCENT} style={styles.uploadCueText}>
-          Upload or reorder photos (up to 8)
+          Upload or reorder photos (up to 6)
         </AppText>
       </Pressable>
       <View style={styles.grid}>

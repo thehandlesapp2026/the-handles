@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '../../theme';
 import CircleControl from './CircleControl';
+import FloatingHearts from '../FloatingHearts';
 import { IconHeart } from '../icons/SvgIcon';
 import { ACCENT } from '../../theme/brand';
 
@@ -11,6 +12,8 @@ const ProfilePhotoBlock = ({
   onLike,
   onPress,
   liked = false,
+  heartsActive = false,
+  onHeartsDone,
   indexLabel = '',
 }) => {
   const { theme } = useTheme();
@@ -60,6 +63,8 @@ const ProfilePhotoBlock = ({
           <View style={styles.indexDot} />
         </View>
       ) : null}
+
+      <FloatingHearts active={heartsActive} onDone={onHeartsDone} />
 
       {onLike ? (
         <CircleControl

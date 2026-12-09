@@ -22,18 +22,20 @@ const MUTED = '#5F5F5F';
 const BTN = '#4A4A4A';
 const SCREEN = '#F3F3F3';
 const TEAL = '#00ABBB';
+const RING_OK = '#22B24C';
+const RING_BAD = '#E53935';
 const idealPhoto = require('../../assets/face/face-verify-guide.jpg');
 
 // Face quality thresholds (yaw/pitch/roll + normalized bounds from camera-kit).
-const FACE_YAW_MAX_DEG = 22;
-const FACE_PITCH_MAX_DEG = 18;
-const FACE_ROLL_MAX_DEG = 18;
-const FACE_CENTER_X_MIN = 0.28;
-const FACE_CENTER_X_MAX = 0.72;
-const FACE_CENTER_Y_MIN = 0.22;
-const FACE_CENTER_Y_MAX = 0.78;
-const FACE_MIN_REL_SIZE = 0.12;
-const FACE_MAX_REL_SIZE = 0.9;
+const FACE_YAW_MAX_DEG = 25;
+const FACE_PITCH_MAX_DEG = 22;
+const FACE_ROLL_MAX_DEG = 22;
+const FACE_CENTER_X_MIN = 0.2;
+const FACE_CENTER_X_MAX = 0.8;
+const FACE_CENTER_Y_MIN = 0.15;
+const FACE_CENTER_Y_MAX = 0.85;
+const FACE_MIN_REL_SIZE = 0.1;
+const FACE_MAX_REL_SIZE = 0.95;
 const EYE_OPEN_MIN = 0.55;
 const EYE_CLOSED_MAX = 0.28;
 const BLINK_WAIT_MS = 10000;
@@ -351,31 +353,41 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
   }, [finish, stage]);
 
   const skip = async () => {
-    if (mustVerify) {
-      setErrorText('Complete the face scan before opening Home.');
-      return;
-    }
+    if (loading) return;
     try {
       await skipFace();
-      if (onSkip) onSkip();
-      else navigation.goBack();
     } catch (error) {
       setErrorText(error?.response?.data?.message || 'Could not skip right now.');
+      return;
     }
+    if (onSkip) onSkip();
+    else if (onDone) onDone();
+    else navigation.goBack();
   };
 
   const showLiveCamera = cameraAllowed && (stage === 'ready' || stage === 'scanning');
   const scanning = stage === 'scanning';
+  const ringColor = !cameraAllowed ? null : faceAlignedOk ? RING_OK : RING_BAD;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 6, paddingBottom: insets.bottom + 16 }]}>
       <StatusBar barStyle="dark-content" backgroundColor={SCREEN} />
 
       <View style={styles.topBar}>
-        <View style={styles.side} />
-        <Pressable onPress={close} hitSlop={14} style={styles.closeBtn} accessibilityLabel="Close">
-          <AppText style={styles.closeX}>✕</AppText>
-        </Pressable>
+        {stage !== 'success' ? (
+          <Pressable onPress={skip} hitSlop={14} style={styles.skipTop} accessibilityLabel="Skip face verification">
+            <AppText style={styles.skipTopText}>Skip</AppText>
+          </Pressable>
+        ) : (
+          <View style={styles.side} />
+        )}
+        {mustVerify ? (
+          <View style={styles.side} />
+        ) : (
+          <Pressable onPress={close} hitSlop={14} style={styles.closeBtn} accessibilityLabel="Close">
+            <AppText style={styles.closeX}>✕</AppText>
+          </Pressable>
+        )}
       </View>
 
       {stage === 'ready' || stage === 'scanning' ? (
@@ -387,7 +399,12 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
           ) : null}
 
           <View style={scanning ? styles.ovalWrapTall : styles.ovalWrap}>
-            <View style={scanning ? styles.ovalActive : styles.oval}>
+            <View
+              style={[
+                scanning ? styles.ovalActive : styles.oval,
+                ringColor ? { borderColor: ringColor, borderWidth: 5 } : null,
+              ]}
+            >
               {showLiveCamera ? (
                 <Camera
                   ref={cameraRef}
@@ -462,7 +479,7 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
                 </View>
               ) : null}
               {!scanning && cameraAllowed ? (
-                <View style={styles.faceBadge}>
+                <View style={[styles.faceBadge, ringColor ? { backgroundColor: ringColor } : null]}>
                   <AppText style={styles.faceBadgeText}>
                     {statusBadge ||
                       (faceAlignedOk
@@ -603,13 +620,7 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
         </View>
       ) : null}
 
-      {!mustVerify && stage === 'ready' ? (
-        <Pressable onPress={skip} style={styles.skip}>
-          <AppText style={styles.skipText}>Skip for now</AppText>
-        </Pressable>
-      ) : (
-        <View style={styles.skipSpacer} />
-      )}
+      <View style={styles.skipSpacer} />
 
       <View style={styles.brandWrap}>
         <HandlesLockup size="signup" />
@@ -630,11 +641,28 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     minHeight: 36,
     marginBottom: 8,
   },
   side: { width: 40 },
+  skipTop: {
+    minWidth: 56,
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.18)',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  skipTopText: {
+    color: INK,
+    fontSize: 14,
+    fontWeight: '600',
+    fontFamily: BrandFont.ui,
+  },
   closeBtn: {
     width: 40,
     height: 40,
@@ -867,13 +895,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginBottom: 10,
   },
-  skip: {
-    marginTop: 16,
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
   skipSpacer: { height: 24 },
-  skipText: { color: MUTED, fontSize: 14 },
   brandWrap: {
     marginTop: 'auto',
     paddingTop: 18,

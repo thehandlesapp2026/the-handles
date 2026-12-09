@@ -160,6 +160,8 @@ const CinematicStep = ({
   gridOptions,
   gridMulti = false,
   gridColumns = 2,
+  gridCompact = false,
+  gridRows = false,
   selectedGrid,
   onSelectGrid,
   preferNotLabel,
@@ -528,6 +530,8 @@ const CinematicStep = ({
                   selected={selectedGrid}
                   multi={gridMulti}
                   columns={gridColumns}
+                  compact={gridCompact}
+                  rows={gridRows}
                   onSelect={(option) => {
                     if (cityMode) {
                       setCityQuery(option.label);

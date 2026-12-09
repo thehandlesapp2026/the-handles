@@ -20,7 +20,6 @@ import {
   INTEREST_OPTIONS,
   LANGUAGE_OPTIONS,
   MEET_OPTIONS,
-  PRONOUN_OPTIONS,
   RELIGION_OPTIONS,
   SEXUALITY_OPTIONS,
 } from '../../../data/onboardingOptions';
@@ -28,7 +27,10 @@ import { DEFAULT_COUNTRY } from '../../../constants/countryDialCodes';
 import { useKeyboardHeight } from '../../../hooks/useKeyboardHeight';
 
 const PREFERENCE_CHOICES = ['Yes', 'Sometimes', 'No', 'Prefer not to say'];
-const RELIGION_GRID = RELIGION_OPTIONS.filter((row) => row.id !== 'Prefer not to say');
+/** Religion cards — compact 3-col grid (fits without scrolling). */
+const RELIGION_GRID = RELIGION_OPTIONS.filter((row) =>
+  ['Hindu', 'Muslim', 'Christian', 'Atheist', 'Judaism', 'Other'].includes(row.id),
+);
 
 /**
  * Onboarding steps — phone first, then profile. Drink / smoke / religion match Figma.
@@ -73,14 +75,6 @@ const STEPS = [
     type: 'grid',
     options: GENDER_OPTIONS,
     columns: 2,
-  },
-  {
-    key: 'pronouns',
-    title: 'What are your pronouns?',
-    subtitle: 'Shown on your profile. You can change this later.',
-    type: 'choice',
-    choices: PRONOUN_OPTIONS.map((row) => row.id),
-    skippable: true,
   },
   {
     key: 'sexuality',
@@ -171,6 +165,7 @@ const STEPS = [
     type: 'grid',
     options: RELIGION_GRID,
     columns: 2,
+    rowsGrid: true,
     skippable: true,
     preferNotLabel: 'Prefer not to say',
   },
@@ -320,7 +315,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
     religion: '',
     interests: [],
     bio: '',
-    photos: [null, null, null, null, null, null, null, null],
+    photos: [null, null, null, null, null, null],
     ...initialDraft,
   });
 
@@ -881,6 +876,8 @@ const SignupWizardScreen = ({ navigation, route }) => {
         }
         gridMulti={step.type === 'grid-multi'}
         gridColumns={step.columns || 2}
+        gridCompact={Boolean(step.compactGrid)}
+        gridRows={Boolean(step.rowsGrid)}
         cityMode={step.type === 'city'}
         selectedGrid={
           step.type === 'grid-multi' || step.type === 'grid' || step.type === 'city'

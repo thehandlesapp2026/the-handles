@@ -14,7 +14,6 @@ import AppText from '../../components/AppText';
 import { EmptyStateCard } from '../../components/EmptyStateArt';
 import { listConversations } from '../../services/chatService';
 import { connectSocket } from '../../services/socketService';
-import { CHAT_DEMO_CONVERSATIONS } from '../../data/chatDemoConversations';
 import { BrandFont } from '../../theme/fonts';
 import { ACCENT, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 
@@ -33,14 +32,16 @@ const MatchesScreen = ({ navigation }) => {
         rows = [];
       }
       const apiRows = Array.isArray(rows) ? rows : [];
-      const demoIds = new Set(CHAT_DEMO_CONVERSATIONS.map((t) => String(t.id)));
-      // Lead with dummy chats so chat UI can be tested anytime.
-      setConversations([
-        ...CHAT_DEMO_CONVERSATIONS,
-        ...apiRows.filter((t) => !demoIds.has(String(t.id))),
-      ]);
+      const seen = new Set();
+      const unique = apiRows.filter((t) => {
+        const id = String(t.id || '');
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+      setConversations(unique);
     } catch (error) {
-      setConversations([...CHAT_DEMO_CONVERSATIONS]);
+      setConversations([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -75,7 +76,9 @@ const MatchesScreen = ({ navigation }) => {
         </AppText>
 
         {loading ? (
-          <AppLoader size="medium" style={{ marginTop: 24 }} />
+          <View style={styles.loaderWrap}>
+            <AppLoader size="large" />
+          </View>
         ) : conversations.length === 0 ? (
           <EmptyStateCard
             plain
@@ -142,7 +145,7 @@ const MatchesScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  list: { paddingBottom: 40 },
+  list: { flexGrow: 1, paddingBottom: 40 },
   headline: {
     letterSpacing: -0.4,
     marginBottom: 10,
@@ -157,6 +160,12 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     fontFamily: BrandFont.uiRegular,
     fontWeight: '400',
+  },
+  loaderWrap: {
+    minHeight: 280,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
   },
   row: {
     flexDirection: 'row',

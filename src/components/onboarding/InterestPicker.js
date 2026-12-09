@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -16,8 +16,8 @@ const TEAL = '#00ABBB';
 const MAX_SELECTED = 12;
 
 /**
- * Compact interests picker: category row + fixed-height option chips.
- * Category icons use the same react-native-svg icon class as the rest of the app.
+ * Interests picker: vertical category list; tapping a category opens its
+ * option chips directly below it (accordion).
  */
 const InterestPicker = ({
   selected = [],
@@ -25,14 +25,9 @@ const InterestPicker = ({
   onAddCustom,
   allowCustom = true,
 }) => {
-  const [activeId, setActiveId] = useState(INTEREST_CATEGORIES[0]?.id);
+  const [activeId, setActiveId] = useState(INTEREST_CATEGORIES[0]?.id || null);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
-
-  const active = useMemo(
-    () => INTEREST_CATEGORIES.find((c) => c.id === activeId) || INTEREST_CATEGORIES[0],
-    [activeId],
-  );
 
   const commitCustom = () => {
     const next = draft.trim();
@@ -41,6 +36,54 @@ const InterestPicker = ({
     setDraft('');
     setAdding(false);
   };
+
+  const renderOptions = (cat) => (
+    <View style={styles.chips}>
+      {(cat.options || []).map((choice) => {
+        const on = selected.includes(choice);
+        const blocked = !on && selected.length >= MAX_SELECTED;
+        return (
+          <Pressable
+            key={choice}
+            disabled={blocked}
+            onPress={() => onToggle?.(choice)}
+            style={[styles.chip, on && styles.chipOn, blocked && styles.chipBlocked]}
+          >
+            <AppText style={[styles.chipText, on && styles.chipTextOn]}>{choice}</AppText>
+          </Pressable>
+        );
+      })}
+
+      {allowCustom ? (
+        adding ? (
+          <View style={styles.addField}>
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              placeholder="Your interest"
+              placeholderTextColor="#CFCFCF"
+              autoFocus
+              maxLength={28}
+              selectionColor={TEAL}
+              style={styles.addInput}
+              onSubmitEditing={commitCustom}
+            />
+            <Pressable onPress={commitCustom} style={styles.addConfirm}>
+              <AppText style={styles.addConfirmText}>Add</AppText>
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable
+            onPress={() => setAdding(true)}
+            style={styles.chip}
+            disabled={selected.length >= MAX_SELECTED}
+          >
+            <AppText style={styles.chipText}>Others+</AppText>
+          </Pressable>
+        )
+      ) : null}
+    </View>
+  );
 
   return (
     <View style={styles.root}>
@@ -67,88 +110,38 @@ const InterestPicker = ({
         </View>
       ) : null}
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.cats}
-      >
+      <View style={styles.cats}>
         {INTEREST_CATEGORIES.map((cat) => {
-          const on = cat.id === active?.id;
+          const on = cat.id === activeId;
+          const picked = (cat.options || []).filter((o) => selected.includes(o)).length;
           return (
-            <Pressable
-              key={cat.id}
-              onPress={() => setActiveId(cat.id)}
-              style={[styles.cat, on && styles.catOn]}
-            >
-              <InterestCategoryIcon
-                id={cat.id}
-                size={16}
-                color={on ? TEAL : INK}
-              />
-              <AppText style={[styles.catText, on && styles.catTextOn]} numberOfLines={1}>
-                {cat.label}
-              </AppText>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      <View style={styles.panel}>
-        <ScrollView
-          nestedScrollEnabled
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.chips}
-        >
-          {(active?.options || []).map((choice) => {
-            const on = selected.includes(choice);
-            const blocked = !on && selected.length >= MAX_SELECTED;
-            return (
+            <View key={cat.id} style={[styles.catBlock, on && styles.catBlockOn]}>
               <Pressable
-                key={choice}
-                disabled={blocked}
-                onPress={() => onToggle?.(choice)}
-                style={[
-                  styles.chip,
-                  on && styles.chipOn,
-                  blocked && styles.chipBlocked,
-                ]}
+                onPress={() => {
+                  setAdding(false);
+                  setActiveId(on ? null : cat.id);
+                }}
+                style={styles.cat}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: on }}
               >
-                <AppText style={[styles.chipText, on && styles.chipTextOn]}>
-                  {choice}
+                <InterestCategoryIcon id={cat.id} size={18} color={on ? TEAL : INK} />
+                <AppText style={[styles.catText, on && styles.catTextOn]} numberOfLines={1}>
+                  {cat.label}
+                </AppText>
+                {picked ? (
+                  <View style={styles.catCount}>
+                    <AppText style={styles.catCountText}>{picked}</AppText>
+                  </View>
+                ) : null}
+                <AppText style={[styles.chevron, on && styles.catTextOn]}>
+                  {on ? '−' : '+'}
                 </AppText>
               </Pressable>
-            );
-          })}
-
-          {allowCustom ? (
-            adding ? (
-              <View style={styles.addField}>
-                <TextInput
-                  value={draft}
-                  onChangeText={setDraft}
-                  placeholder="Your interest"
-                  placeholderTextColor="#CFCFCF"
-                  autoFocus
-                  maxLength={28}
-                  selectionColor={TEAL}
-                  style={styles.addInput}
-                  onSubmitEditing={commitCustom}
-                />
-                <Pressable onPress={commitCustom} style={styles.addConfirm}>
-                  <AppText style={styles.addConfirmText}>Add</AppText>
-                </Pressable>
-              </View>
-            ) : (
-              <Pressable
-                onPress={() => setAdding(true)}
-                style={styles.chip}
-                disabled={selected.length >= MAX_SELECTED}
-              >
-                <AppText style={styles.chipText}>Others+</AppText>
-              </Pressable>
-            )
-          ) : null}
-        </ScrollView>
+              {on ? renderOptions(cat) : null}
+            </View>
+          );
+        })}
       </View>
     </View>
   );
@@ -176,50 +169,58 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontFamily: BrandFont.ui,
   },
-  cats: {
-    gap: 8,
-    paddingBottom: 10,
-    paddingRight: 8,
-    alignItems: 'center',
+  cats: { gap: 8 },
+  catBlock: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
+  },
+  catBlockOn: {
+    borderColor: TEAL,
+    backgroundColor: '#FAFEFE',
   },
   cat: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#D5D5D5',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#FFFFFF',
-    maxWidth: 240,
-  },
-  catOn: {
-    borderColor: TEAL,
-    backgroundColor: 'rgba(0,171,187,0.12)',
+    gap: 10,
+    paddingHorizontal: 14,
+    minHeight: 50,
   },
   catText: {
-    fontSize: 12,
+    flex: 1,
+    fontSize: 14,
     color: INK,
     fontWeight: '600',
     fontFamily: BrandFont.ui,
-    flexShrink: 1,
   },
   catTextOn: { color: TEAL },
-  panel: {
-    height: 220,
-    borderWidth: 1,
-    borderColor: '#E4E4E4',
-    borderRadius: 18,
-    backgroundColor: '#FAFAFA',
-    paddingHorizontal: 10,
-    paddingVertical: 10,
+  catCount: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    paddingHorizontal: 6,
+    backgroundColor: TEAL,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  catCountText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
+  chevron: {
+    width: 20,
+    textAlign: 'center',
+    fontSize: 20,
+    lineHeight: 22,
+    color: '#8A8A8A',
+    fontWeight: '600',
   },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    paddingBottom: 8,
+    paddingHorizontal: 12,
+    paddingBottom: 14,
+    paddingTop: 2,
   },
   chip: {
     paddingHorizontal: 12,

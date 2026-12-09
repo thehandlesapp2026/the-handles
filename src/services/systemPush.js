@@ -105,11 +105,16 @@ export const displaySystemPush = async ({
   };
   const text = body || '';
   const androidActionButtons = androidActionsFor(payload.type, actions);
+  const isChat = String(payload.type || '').toLowerCase() === 'chat_message';
+  const senderName =
+    String(data.senderName || title || 'Someone').trim() || 'Someone';
+  const senderId = String(data.senderId || data.fromUserId || '').trim();
+  const remoteAvatar = media && /^https?:\/\//i.test(media) ? media : '';
 
   const android = {
     channelId: CHANNEL_ID,
     smallIcon: 'ic_stat_handles',
-    largeIcon: media || 'ic_notification_large',
+    largeIcon: remoteAvatar || 'ic_notification_large',
     color: ACCENT,
     pressAction: { id: 'default' },
     importance: AndroidImportance.HIGH,
@@ -118,11 +123,30 @@ export const displaySystemPush = async ({
     actions: androidActionButtons,
   };
 
-  if (media && /^https?:\/\//i.test(media)) {
+  if (isChat) {
+    // WhatsApp-style messaging notification: sender person + message body.
+    const person = {
+      name: senderName,
+      ...(senderId ? { id: senderId } : {}),
+      ...(remoteAvatar ? { icon: remoteAvatar } : {}),
+    };
+    android.style = {
+      type: AndroidStyle.MESSAGING,
+      person: { name: 'You' },
+      title: senderName,
+      messages: [
+        {
+          text: text || 'Sent you a message',
+          timestamp: Date.now(),
+          person,
+        },
+      ],
+    };
+  } else if (remoteAvatar) {
     android.style = {
       type: AndroidStyle.BIGPICTURE,
-      picture: media,
-      largeIcon: media,
+      picture: remoteAvatar,
+      largeIcon: remoteAvatar,
     };
   } else if (text) {
     android.style = {
@@ -133,9 +157,9 @@ export const displaySystemPush = async ({
 
   return notifee.displayNotification({
     id,
-    title: title || 'Handles',
+    title: isChat ? senderName : title || 'Handles',
     body: text,
-    subtitle: 'Handles',
+    subtitle: isChat ? undefined : 'Handles',
     data: Object.fromEntries(
       Object.entries(payload).map(([k, v]) => [
         k,

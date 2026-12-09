@@ -24,7 +24,12 @@ const FIELD_LINE = '#CECECE';
 const PLACEHOLDER = 'rgba(95, 95, 95, 0.3)';
 
 const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
-const looksLikePhone = (value) => /^\d{10}$/.test(String(value || '').replace(/\D/g, ''));
+const looksLikePhone = (value) => {
+  const raw = String(value || '').trim();
+  if (!/^\+?[\d\s()-]+$/.test(raw)) return false;
+  const digits = raw.replace(/\D/g, '');
+  return digits.length >= 10 && digits.length <= 15;
+};
 
 const LoginScreen = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
@@ -77,7 +82,7 @@ const LoginScreen = ({ navigation, route }) => {
     try {
       const result = await login({
         email: isEmail ? trimmedId : undefined,
-        phone: isPhone ? digitsOnly : undefined,
+        phone: isPhone ? (trimmedId.startsWith('+') ? `+${digitsOnly}` : digitsOnly) : undefined,
         password,
       });
       navigation.replace('LoginSuccess', { result, email: isEmail ? trimmedId : undefined });
@@ -143,8 +148,10 @@ const LoginScreen = ({ navigation, route }) => {
                 onChangeText={onIdentifierChange}
                 autoCapitalize="none"
                 autoCorrect={false}
-                keyboardType="email-address"
-                placeholder="name@example.com"
+                keyboardType="default"
+                textContentType="username"
+                autoComplete="username"
+                placeholder="Email or mobile number"
                 placeholderTextColor={PLACEHOLDER}
                 selectionColor={TEAL}
                 style={styles.input}
@@ -152,7 +159,7 @@ const LoginScreen = ({ navigation, route }) => {
               />
             </View>
             <View style={styles.fieldNotch} pointerEvents="none">
-              <Text style={styles.fieldLabel}>Email</Text>
+              <Text style={styles.fieldLabel}>Email or mobile number</Text>
             </View>
           </View>
 

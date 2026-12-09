@@ -10,6 +10,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { launchImageLibrary } from 'react-native-image-picker';
 import ImageCropPicker from 'react-native-image-crop-picker';
+import ImageResizer from '@bam.tech/react-native-image-resizer';
 import AppLoader from '../AppLoader';
 import AppText from '../AppText';
 import { IconBack } from '../icons/SvgIcon';
@@ -20,7 +21,7 @@ const SCREEN = '#FFFFFF';
 const TEAL = '#00ABBB';
 const INK = '#1C1C1C';
 const MAX_BYTES_NOTE = 2_000_000;
-const MAX_PHOTOS = 8;
+const MAX_PHOTOS = 6;
 
 /**
  * Upload step — multi-select gallery fill + circular DP edit/crop outside controls.
@@ -125,6 +126,7 @@ const PhotoUploadStep = ({
         cropperToolbarTitle: 'Crop profile photo',
         cropperChooseText: 'Use',
         cropperCancelText: 'Cancel',
+        enableRotationGesture: true,
       });
       const uri = cropped?.path
         ? cropped.path.startsWith('file://')
@@ -159,6 +161,7 @@ const PhotoUploadStep = ({
         cropperToolbarTitle: 'Edit profile photo',
         cropperChooseText: 'Use',
         cropperCancelText: 'Cancel',
+        enableRotationGesture: true,
       });
       const uri = picked?.path
         ? picked.path.startsWith('file://')
@@ -183,6 +186,26 @@ const PhotoUploadStep = ({
       return;
     }
     openCircleCrop(slots[0], 0);
+  };
+
+  const [rotating, setRotating] = useState(false);
+
+  /** One tap = rotate 90° clockwise (uCrop's Rotate tab only exposes a drag wheel). */
+  const rotatePhoto = async (index) => {
+    const uri = slots[index];
+    if (!uri || rotating) return;
+    setRotating(true);
+    try {
+      const out = await ImageResizer.createResizedImage(uri, 1400, 1400, 'JPEG', 90, 90);
+      if (!out?.uri) return;
+      const next = [...slots];
+      next[index] = out.uri.startsWith('file://') ? out.uri : `file://${out.path || out.uri}`;
+      emit(next);
+    } catch {
+      setPickWarning('Could not rotate that photo. Try again.');
+    } finally {
+      setRotating(false);
+    }
   };
 
   const onDelete = (index) => {
@@ -242,41 +265,46 @@ const PhotoUploadStep = ({
       ) : null}
 
       <View style={styles.stage}>
-        <Pressable
-          onPress={() => (slots[0] ? cropExistingDp() : editDp())}
-          style={styles.primary}
-          disabled={busy}
-        >
-          {slots[0] ? (
-            <Image source={{ uri: slots[0] }} style={styles.primaryImage} />
-          ) : (
-            <AppText style={styles.plus}>+</AppText>
-          )}
-        </Pressable>
-
-        {/* Actions outside the circle — distinct outline style */}
-        {/* <View style={styles.dpActions}>
+        <View style={styles.primaryWrap}>
           <Pressable
-            onPress={editDp}
+            onPress={() => (slots[0] ? cropExistingDp() : editDp())}
+            style={styles.primary}
             disabled={busy}
-            style={({ pressed }) => [styles.actionOut, styles.actionEdit, { opacity: pressed ? 0.85 : 1 }]}
+            accessibilityLabel={slots[0] ? 'Profile photo' : 'Add profile photo'}
           >
-            <AppText style={styles.actionEditText}>{slots[0] ? 'Edit / Crop' : 'Add DP'}</AppText>
+            {slots[0] ? (
+              <Image source={{ uri: slots[0] }} style={styles.primaryImage} />
+            ) : (
+              <AppText style={styles.plus}>+</AppText>
+            )}
           </Pressable>
           {slots[0] ? (
             <Pressable
-              onPress={() => onDelete(0)}
+              onPress={editDp}
               disabled={busy}
-              style={({ pressed }) => [
-                styles.actionOut,
-                styles.actionDelete,
-                { opacity: pressed ? 0.85 : 1 },
-              ]}
+              style={styles.editBadge}
+              hitSlop={8}
+              accessibilityLabel="Change profile photo"
             >
-              <AppText style={styles.actionDeleteText}>Delete</AppText>
+              <AppText style={styles.editBadgeText}>✎</AppText>
             </Pressable>
           ) : null}
-        </View> */}
+          {slots[0] ? (
+            <Pressable
+              onPress={() => rotatePhoto(0)}
+              disabled={busy || rotating}
+              style={[styles.editBadge, styles.rotateBadge]}
+              hitSlop={8}
+              accessibilityLabel="Rotate profile photo"
+            >
+              {rotating ? (
+                <AppLoader size="small" style={{ padding: 0 }} />
+              ) : (
+                <AppText style={styles.rotateBadgeText}>↻</AppText>
+              )}
+            </Pressable>
+          ) : null}
+        </View>
 
         <View style={styles.grid}>
           {Array.from({ length: MAX_PHOTOS - 1 }, (_, offset) => {
@@ -296,6 +324,7 @@ const PhotoUploadStep = ({
                           emit(next.filter(Boolean));
                         },
                       },
+                      { text: 'Rotate', onPress: () => rotatePhoto(index) },
                       { text: 'Delete', style: 'destructive', onPress: () => onDelete(index) },
                       { text: 'Cancel', style: 'cancel' },
                     ]);
@@ -416,8 +445,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 8,
   },
-  primary: {
+  primaryWrap: {
     alignSelf: 'center',
+    width: 156,
+    height: 156,
+    marginBottom: 8,
+  },
+  primary: {
     width: 156,
     height: 156,
     borderRadius: 78,
@@ -429,6 +463,36 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   primaryImage: { width: '100%', height: '100%' },
+  editBadge: {
+    position: 'absolute',
+    right: 2,
+    top: 2,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2,
+    elevation: 2,
+  },
+  rotateBadge: {
+    top: undefined,
+    bottom: 2,
+  },
+  rotateBadgeText: {
+    fontSize: 17,
+    color: INK,
+    lineHeight: 19,
+    fontWeight: '700',
+  },
+  editBadgeText: {
+    fontSize: 14,
+    color: INK,
+    lineHeight: 16,
+  },
   plus: {
     fontSize: 28,
     color: '#9E9E9E',
@@ -478,12 +542,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignSelf: 'center',
     gap: 12,
-    width: '100%',
-    maxWidth: 340,
+    // Exactly 3 slots per row → 3 on top, 2 centered below.
+    width: 3 * 84 + 2 * 12,
   },
   slot: {
-    width: 72,
-    height: 72,
+    width: 84,
+    height: 84,
     borderRadius: 16,
     borderWidth: 2,
     borderColor: '#BDBDBD',

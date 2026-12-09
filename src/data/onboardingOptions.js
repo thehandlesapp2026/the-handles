@@ -158,8 +158,9 @@ export const RELIGION_OPTIONS = [
   { id: 'Hindu', label: 'Hindu', glyph: 'ॐ' },
   { id: 'Muslim', label: 'Muslim', glyph: '☪' },
   { id: 'Christian', label: 'Christian', glyph: '✝' },
-  { id: 'Spiritual', label: 'Spiritual', glyph: '✧' },
   { id: 'Atheist', label: 'Atheist', glyph: '∅' },
+  { id: 'Judaism', label: 'Judaism', glyph: '✡' },
+  { id: 'Spiritual', label: 'Spiritual', glyph: '✧' },
   { id: 'Other', label: 'Other', glyph: '◇' },
   { id: 'Prefer not to say', label: 'Prefer not to say', glyph: '–' },
 ];

@@ -13,6 +13,7 @@ import AppText from '../../components/AppText';
 import MatchConfirmModal from '../../components/dating/MatchConfirmModal';
 import StackedMatchCarousel from '../../components/dating/StackedMatchCarousel';
 import ProfileBasicsCard from '../../components/dating/ProfileBasicsCard';
+import BoostBadge from '../../components/dating/BoostBadge';
 import { EmptyStateCard } from '../../components/EmptyStateArt';
 import {
   IconCake,
@@ -33,100 +34,6 @@ const PAGE_PAD = 24;
 const PHOTO_W = SCREEN_W - PAGE_PAD * 2;
 const PHOTO_H = Math.round(PHOTO_W * (5 / 4));
 
-const DUMMY_LIKES = [
-  {
-    id: 'dummy-1',
-    userId: 'dummy-1',
-    name: 'Priya',
-    age: 23,
-    city: 'Chennai',
-    gender: 'Woman',
-    height: `5'4"`,
-    occupation: 'Designer',
-    education: 'NIFT',
-    intention: 'Long-term relationship',
-    religion: 'Hindu',
-    bio: 'Coffee, Tamil cinema, and long walks by the beach.',
-    prompt: 'Best travel story',
-    prompts: [
-      { question: 'A little more about me', answer: 'Best travel story' },
-    ],
-    interests: ['Travel', 'Design', 'Tamil movies'],
-    languages: ['Tamil', 'English'],
-    faceVerified: true,
-    matchPercent: 90,
-    active: 'Active recently',
-    photos: [
-      'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=800&q=80',
-      'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=800&q=80',
-      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=800&q=80',
-    ],
-    isDummy: true,
-  },
-  {
-    id: 'dummy-2',
-    userId: 'dummy-2',
-    name: 'Ananya',
-    age: 26,
-    city: 'Bengaluru',
-    gender: 'Woman',
-    height: `5'6"`,
-    occupation: 'Product manager',
-    education: 'IIT Madras',
-    intention: 'Life partner',
-    religion: 'Spiritual',
-    bio: 'Weekend hikes, indie playlists, and trying every dosa joint in town.',
-    prompt: 'Together, we could find every dosa joint in town.',
-    prompts: [
-      {
-        question: 'A little more about me',
-        answer: 'Together, we could find every dosa joint in town.',
-      },
-    ],
-    interests: ['Hiking', 'Startups', 'Cooking'],
-    languages: ['Kannada', 'English', 'Hindi'],
-    faceVerified: true,
-    matchPercent: 84,
-    active: 'Active today',
-    photos: [
-      'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=800&q=80',
-      'https://images.unsplash.com/photo-1488426862026-3ee34a7dece8?w=800&q=80',
-    ],
-    isDummy: true,
-  },
-  {
-    id: 'dummy-3',
-    userId: 'dummy-3',
-    name: 'Meera',
-    age: 24,
-    city: 'Hyderabad',
-    gender: 'Woman',
-    height: `5'5"`,
-    occupation: 'Architect',
-    education: 'SPA Delhi',
-    intention: 'Figuring it out',
-    religion: 'Hindu',
-    bio: 'Sketchbooks, chai, and Telugu poetry on rainy evenings.',
-    prompt: 'I go crazy for rainy evenings and old bookstores.',
-    prompts: [
-      {
-        question: 'A little more about me',
-        answer: 'I go crazy for rainy evenings and old bookstores.',
-      },
-    ],
-    interests: ['Art', 'Architecture', 'Poetry'],
-    languages: ['Telugu', 'English', 'Hindi'],
-    faceVerified: false,
-    matchPercent: 78,
-    active: 'Active recently',
-    photos: [
-      'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=800&q=80',
-      'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=800&q=80',
-    ],
-    isDummy: true,
-  },
-];
-
 const mapLikeToProfile = (like) => ({
   id: like.id,
   userId: like.userId,
@@ -145,14 +52,16 @@ const mapLikeToProfile = (like) => ({
   interests: like.interests,
   languages: like.languages,
   faceVerified: like.faceVerified,
-  matchPercent: like.matchPercent || like.matchScore || 72,
+  isBoosted: like.isBoosted,
+  matched: Boolean(like.matched),
+  conversationId: like.conversationId || null,
+  matchPercent: like.matchPercent || like.matchScore || null,
   active: like.active || 'Active recently',
   photos: Array.isArray(like.photos) && like.photos.length
     ? like.photos
     : like.photo
       ? [like.photo]
       : [],
-  isDummy: Boolean(like.isDummy),
 });
 
 const firstPhoto = (person) => {
@@ -178,7 +87,14 @@ const LikesScreen = ({ navigation }) => {
     try {
       const rows = await listReceivedLikes();
       const mapped = (Array.isArray(rows) ? rows : []).map(mapLikeToProfile);
-      setLikes(mapped.length ? mapped : DUMMY_LIKES);
+      const seen = new Set();
+      const unique = mapped.filter((row) => {
+        const id = String(row.userId || row.id || '');
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+      setLikes(unique);
       setPersonIndex(0);
     } catch (error) {
       const code = error?.response?.data?.data?.code;
@@ -193,7 +109,7 @@ const LikesScreen = ({ navigation }) => {
       const message = error?.response?.data?.message || 'Could not load likes.';
       if (!/email/i.test(String(message))) setErrorText(message);
       else setErrorText('');
-      setLikes(DUMMY_LIKES);
+      setLikes([]);
       setPersonIndex(0);
     } finally {
       setLoading(false);
@@ -236,28 +152,49 @@ const LikesScreen = ({ navigation }) => {
 
   const openFullProfile = () => {
     if (!person) return;
-    navigation.navigate('Discover', {
-      screen: 'ProfileDetail',
+    // Same ProfileDetail page as Discover — stay in Likes stack.
+    navigation.navigate('ProfileDetail', {
+      userId: person.userId,
+      preview: { ...person },
+      fromLikes: true,
+    });
+  };
+
+  const openChat = () => {
+    if (!person?.conversationId) {
+      navigation.navigate('Matches');
+      return;
+    }
+    navigation.navigate('Matches', {
+      screen: 'Chat',
       params: {
-        userId: person.isDummy ? undefined : person.userId,
-        preview: { ...person },
-        fromLikes: true,
+        conversationId: person.conversationId,
+        threadId: person.conversationId,
+        name: person.name,
+        avatar: firstPhoto(person),
+        otherUserId: person.userId,
       },
     });
   };
 
   const onMatch = async () => {
-    if (!person?.userId || busy || person.isDummy) return;
+    if (!person?.userId || busy || person.matched) return;
     setBusy(true);
     setErrorText('');
     try {
       const result = await likeProfile(person.userId);
       const name = person.name;
-      setLikes((prev) => {
-        const next = prev.filter((item) => item.id !== person.id);
-        setPersonIndex((i) => Math.min(i, Math.max(0, next.length - 1)));
-        return next.length ? next : DUMMY_LIKES;
-      });
+      setLikes((prev) =>
+        prev.map((item) =>
+          item.id === person.id
+            ? {
+                ...item,
+                matched: Boolean(result?.matched) || item.matched,
+                conversationId: result?.conversationId || item.conversationId,
+              }
+            : item,
+        ),
+      );
       if (result?.matched) {
         setMatchedName(name);
         setMatchOpen(true);
@@ -351,6 +288,12 @@ const LikesScreen = ({ navigation }) => {
               {person.faceVerified ? (
                 <IconVerified color={ACCENT} size={20} />
               ) : null}
+              <BoostBadge profile={person} />
+              {person.matched ? (
+                <View style={styles.matchedPill}>
+                  <AppText style={styles.matchedPillText}>You matched</AppText>
+                </View>
+              ) : null}
             </View>
             <AppText style={styles.meta}>{person.active || 'Active recently'}</AppText>
             {matchPct != null ? (
@@ -366,8 +309,8 @@ const LikesScreen = ({ navigation }) => {
             backUri={backUri}
             width={PHOTO_W}
             height={PHOTO_H}
-            showHeart={!person.isDummy}
-            canLike={!person.isDummy}
+            showHeart={!person.matched}
+            canLike={!person.matched}
             liking={busy}
             onLike={onMatch}
             onSwipeNext={goNextPerson}
@@ -412,6 +355,19 @@ const LikesScreen = ({ navigation }) => {
 
           {boostNote ? <AppText style={styles.boostNote}>{boostNote}</AppText> : null}
           {errorText ? <AppText style={styles.error}>{errorText}</AppText> : null}
+
+          {person.matched ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.viewBtn,
+                styles.chatBtn,
+                pressed && styles.viewBtnPressed,
+              ]}
+              onPress={openChat}
+            >
+              <AppText style={[styles.viewBtnText, styles.chatBtnText]}>Send a message</AppText>
+            </Pressable>
+          ) : null}
 
           <Pressable
             style={({ pressed }) => [
@@ -550,6 +506,15 @@ const styles = StyleSheet.create({
     fontFamily: BrandFont.ui,
     letterSpacing: 0.3,
   },
+  chatBtn: { backgroundColor: INK },
+  chatBtnText: { color: '#FFFFFF' },
+  matchedPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,171,187,0.14)',
+  },
+  matchedPillText: { color: ACCENT, fontSize: 12, fontWeight: '700', fontFamily: BrandFont.ui },
   boostNote: { color: ACCENT, marginTop: 14, fontWeight: '600', textAlign: 'center' },
   error: { color: '#C0392B', marginTop: 12, textAlign: 'center' },
 });

@@ -11,6 +11,8 @@ const HandlesLockup = ({ size = 'header', hideWord = false }) => {
   const dims =
     size === 'hero'
       ? { xml: HANDLES_H, markW: 54, markH: 58, word: styles.wordHero }
+      : size === 'welcome'
+        ? { xml: HANDLES_H, markW: 40, markH: 43, word: styles.wordWelcome }
       : size === 'signup'
         ? { xml: HANDLES_H, markW: 34, markH: 36, word: styles.wordSignup }
         : { xml: HANDLES_H_HEADER, markW: 26, markH: 28, word: styles.wordHeader };
@@ -38,6 +40,11 @@ const styles = StyleSheet.create({
     fontSize: 52,
     letterSpacing: -0.06 * 52,
     lineHeight: 58,
+  },
+  wordWelcome: {
+    fontSize: 38,
+    letterSpacing: -0.06 * 38,
+    lineHeight: 43,
   },
   wordSignup: {
     fontSize: 28,
