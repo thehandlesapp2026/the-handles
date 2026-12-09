@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react';
 import {
-  Alert,
   Linking,
   Platform,
   Pressable,
@@ -27,6 +26,7 @@ import {
   getHideAppPreviewPref,
   setHideAppPreviewPref,
 } from '../../components/PrivacyOverlay';
+import { showAppAlert } from '../../components/AppAlertHost';
 
 const Row = ({ title, subtitle, onPress, right, danger }) => (
   <Pressable
@@ -93,7 +93,7 @@ const SettingsScreen = ({ navigation }) => {
         privacySettings: data?.privacySettings || { ...privacy, [key]: value },
       }));
     } catch (error) {
-      Alert.alert('Could not save', error?.response?.data?.message || 'Try again');
+      showAppAlert('Could not save', error?.response?.data?.message || 'Try again');
     } finally {
       setBusy(false);
     }
@@ -107,7 +107,7 @@ const SettingsScreen = ({ navigation }) => {
 
   const confirmPause = () => {
     const paused = Boolean(account.paused);
-    Alert.alert(
+    showAppAlert(
       paused ? 'Resume profile?' : 'Pause profile?',
       paused
         ? 'You’ll appear in Discover again. Existing matches and chats stay as they are.'
@@ -121,7 +121,7 @@ const SettingsScreen = ({ navigation }) => {
               const data = await patchPauseProfile(!paused);
               setSettings((prev) => ({ ...prev, account: data?.account || prev?.account }));
             } catch (error) {
-              Alert.alert('Could not update', error?.response?.data?.message || 'Try again');
+              showAppAlert('Could not update', error?.response?.data?.message || 'Try again');
             }
           },
         },
@@ -130,7 +130,7 @@ const SettingsScreen = ({ navigation }) => {
   };
 
   const confirmDelete = () => {
-    Alert.alert(
+    showAppAlert(
       'Delete account?',
       'This closes your account. Matches and chats become unavailable. Payment records are retained as required by law. Type confirmation will be sent as DELETE.',
       [
@@ -146,7 +146,7 @@ const SettingsScreen = ({ navigation }) => {
                 navigationRef.reset({ index: 0, routes: [{ name: 'Splash' }] });
               }
             } catch (error) {
-              Alert.alert('Could not delete', error?.response?.data?.message || 'Try again');
+              showAppAlert('Could not delete', error?.response?.data?.message || 'Try again');
             }
           },
         },
@@ -303,10 +303,10 @@ const SettingsScreen = ({ navigation }) => {
             }
             onPress={() => {
               if (!blocked.length) {
-                Alert.alert('Blocked accounts', 'You haven’t blocked anyone yet.');
+                showAppAlert('Blocked accounts', 'You haven’t blocked anyone yet.');
                 return;
               }
-              Alert.alert(
+              showAppAlert(
                 'Blocked accounts',
                 blocked.map((row) => row.name).join('\n'),
                 [
@@ -326,7 +326,7 @@ const SettingsScreen = ({ navigation }) => {
             title="Community guidelines"
             onPress={() =>
               Linking.openURL('https://handles.app/guidelines').catch(() =>
-                Alert.alert('Coming soon', 'Guidelines will open here.'),
+                showAppAlert('Coming soon', 'Guidelines will open here.'),
               )
             }
           />
@@ -334,7 +334,7 @@ const SettingsScreen = ({ navigation }) => {
             title="Privacy policy"
             onPress={() =>
               Linking.openURL('https://handles.app/privacy').catch(() =>
-                Alert.alert('Coming soon', 'Privacy policy will open here.'),
+                showAppAlert('Coming soon', 'Privacy policy will open here.'),
               )
             }
           />
@@ -342,7 +342,7 @@ const SettingsScreen = ({ navigation }) => {
             title="Terms & conditions"
             onPress={() =>
               Linking.openURL('https://handles.app/terms').catch(() =>
-                Alert.alert('Coming soon', 'Terms will open here.'),
+                showAppAlert('Coming soon', 'Terms will open here.'),
               )
             }
           />

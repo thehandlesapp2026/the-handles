@@ -1,13 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const KEY = 'handles.discoverFilters.v2';
+// v3: old saves defaulted to gender=Everyone, which ignored the profile's "Interested in".
+const KEY = 'handles.discoverFilters.v3';
 
 export const DEFAULT_FILTERS = {
   distanceKm: 100,
   ageMin: 18,
   ageMax: 55,
-  ageDealbreaker: false,
-  gender: 'Everyone', // preferred | Women | Men | Non-binary | Everyone
+  ageDealbreaker: true,
+  gender: 'preferred', // preferred | Women | Men | Non-binary
   intention: 'Any',
 };
 

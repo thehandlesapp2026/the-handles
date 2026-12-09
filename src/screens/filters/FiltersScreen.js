@@ -22,7 +22,6 @@ const GENDERS = [
   { id: 'Women', label: 'Women' },
   { id: 'Men', label: 'Men' },
   { id: 'Non-binary', label: 'Non-binary' },
-  { id: 'Everyone', label: 'Everyone' },
 ];
 const INTENTIONS = [
   'Any',
@@ -89,7 +88,7 @@ const FiltersScreen = ({ navigation, route }) => {
         <View style={styles.divider} />
 
         <AppText variant="label" color={INK_MUTED}>
-          Age range
+          Age range · {ageLabel}
         </AppText>
         {AGE_PRESETS.map((row) => {
           const active = filters.ageMin === row.min && filters.ageMax === row.max;
@@ -108,25 +107,6 @@ const FiltersScreen = ({ navigation, route }) => {
             </Pressable>
           );
         })}
-
-        <Pressable
-          onPress={() =>
-            setFilters((prev) => ({ ...prev, ageDealbreaker: !prev.ageDealbreaker }))
-          }
-          style={styles.listRow}
-        >
-          <View style={{ flex: 1, paddingRight: 16 }}>
-            <AppText variant="subheading" color={INK}>
-              Age dealbreaker
-            </AppText>
-            <AppText color={INK_MUTED} style={{ marginTop: 4 }}>
-              Only show people in {ageLabel}
-            </AppText>
-          </View>
-          <AppText color={filters.ageDealbreaker ? ACCENT : INK_MUTED}>
-            {filters.ageDealbreaker ? 'On' : 'Off'}
-          </AppText>
-        </Pressable>
 
         <View style={styles.divider} />
 

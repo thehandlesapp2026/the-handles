@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import BoostBadge from '../../components/dating/BoostBadge';
 import {
-  Alert,
   Dimensions,
   FlatList,
   Image,
@@ -37,6 +36,7 @@ import { fetchMe } from '../../services/authService';
 import { blockUser } from '../../services/profileService';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
+import { showAppAlert } from '../../components/AppAlertHost';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 const PAGE_PAD = 20;
@@ -329,7 +329,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   const onBlock = () => {
     setMenuOpen(false);
     if (!userId) return;
-    Alert.alert(
+    showAppAlert(
       'Block this person?',
       'They won’t appear in Discover and can’t message you.',
       [
@@ -340,10 +340,10 @@ const ProfileDetailScreen = ({ navigation, route }) => {
           onPress: async () => {
             try {
               await blockUser(userId);
-              Alert.alert('Blocked', 'This person was blocked.');
+              showAppAlert('Blocked', 'This person was blocked.');
               navigation.goBack();
             } catch (error) {
-              Alert.alert(
+              showAppAlert(
                 'Could not block',
                 error?.response?.data?.message || 'Try again.',
               );
@@ -356,7 +356,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
 
   const onReport = () => {
     setMenuOpen(false);
-    Alert.alert(
+    showAppAlert(
       'Report this profile?',
       'Our safety team will review this account.',
       [
@@ -365,7 +365,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
           text: 'Report',
           style: 'destructive',
           onPress: () =>
-            Alert.alert('Report submitted', 'Thanks — our team will review this.'),
+            showAppAlert('Report submitted', 'Thanks — our team will review this.'),
         },
       ],
     );
@@ -449,7 +449,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         style={[styles.videoCard, { height: PHOTO_H * 0.72 }]}
         onPress={() => {
           Linking.openURL(videoUrl).catch(() => {
-            Alert.alert('Video unavailable', 'Could not open this profile video.');
+            showAppAlert('Video unavailable', 'Could not open this profile video.');
           });
         }}
       >

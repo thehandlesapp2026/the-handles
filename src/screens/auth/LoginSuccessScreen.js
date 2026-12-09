@@ -54,7 +54,7 @@ const LoginSuccessScreen = ({ navigation, route }) => {
         navigation.replace('SignupWizard', { verifyOnly: true, draft: { email } });
         return;
       }
-      if (!result?.user?.faceVerified && !result?.user?.faceSkipped) {
+      if (!result?.user?.faceVerified) {
         navigation.replace('SignupWizard', {
           verifyOnly: true,
           draft: { email },

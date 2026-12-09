@@ -6,6 +6,7 @@ import AppText from '../../components/AppText';
 import { EmptyEmailArt } from '../../components/EmptyStateArt';
 import { IconBack } from '../../components/icons/SvgIcon';
 import { fetchMe } from '../../services/authService';
+import { consumeEmailJustVerified } from '../../navigation/navigationRef';
 import { BrandFont } from '../../theme/fonts';
 import { ACCENT, CANVAS, INK, INK_MUTED } from '../../theme/brand';
 
@@ -19,6 +20,10 @@ const VerifyRequiredScreen = ({ navigation, route }) => {
   // Returning from the verify flow lands back here — close once the email is confirmed.
   useFocusEffect(
     useCallback(() => {
+      if (consumeEmailJustVerified()) {
+        if (navigation.canGoBack()) navigation.goBack();
+        return undefined;
+      }
       let alive = true;
       fetchMe()
         .then((data) => {
@@ -34,7 +39,7 @@ const VerifyRequiredScreen = ({ navigation, route }) => {
   );
 
   const onContinue = () => {
-    navigation.getParent()?.navigate('Auth', {
+    (navigation.getParent() || navigation).navigate('Auth', {
       screen: 'SignupWizard',
       params: { verifyOnly: true, draft: { email } },
     });

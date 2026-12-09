@@ -124,7 +124,7 @@ export const resolveSessionRoute = async () => {
         },
       };
     }
-    if (!user.faceVerified && !user.faceSkipped) {
+    if (!user.faceVerified) {
       return {
         name: 'Auth',
         state: {

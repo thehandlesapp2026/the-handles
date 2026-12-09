@@ -1,4 +1,58 @@
+import ImageResizer from '@bam.tech/react-native-image-resizer';
 import apiClient from './apiClient';
+
+export const isLocalPhotoUri = (uri) =>
+  /^(file|content|ph|assets-library):/i.test(String(uri || '').trim());
+
+const readUriAsJpegDataUrl = async (uri) => {
+  let source = uri;
+  try {
+    const resized = await ImageResizer.createResizedImage(uri, 1080, 1080, 'JPEG', 80, 0);
+    if (resized?.uri) source = resized.uri;
+  } catch {
+    // Fall back to the original file.
+  }
+  const res = await fetch(source);
+  const blob = await res.blob();
+  const raw = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+  const payload = String(raw).replace(/^data:[^;]*;base64,/, '');
+  if (!payload) throw new Error('Could not read photo');
+  return `data:image/jpeg;base64,${payload}`;
+};
+
+/** Uploads one device photo and returns its public URL. */
+export const uploadLocalPhoto = async (uri) => {
+  const imageBase64 = await readUriAsJpegDataUrl(uri);
+  const response = await apiClient.post('/profile/photos/upload', { imageBase64 });
+  return response.data?.data?.url;
+};
+
+/**
+ * Replaces device-local photo URIs with uploaded URLs so other users can see them.
+ * Local files that no longer exist are dropped when `dropMissing` is set.
+ */
+export const ensureRemotePhotos = async (photos = [], { dropMissing = false } = {}) => {
+  const out = [];
+  for (const uri of (Array.isArray(photos) ? photos : []).filter(Boolean)) {
+    if (!isLocalPhotoUri(uri)) {
+      out.push(uri);
+      continue;
+    }
+    try {
+      const url = await uploadLocalPhoto(uri);
+      if (url) out.push(url);
+      else if (!dropMissing) throw new Error('Upload failed');
+    } catch (error) {
+      if (!dropMissing) throw error;
+    }
+  }
+  return out;
+};
 
 export const getMyProfileBundle = async () => {
   const response = await apiClient.get('/profile/me');
@@ -10,8 +64,11 @@ export const getMyProfile = async () => {
   return data.profile;
 };
 
-export const updateMyProfile = async (draft) => {
+export const updateMyProfile = async (draft, { lenientPhotos = false } = {}) => {
   const body = { ...draft };
+  if (Array.isArray(body.photos)) {
+    body.photos = await ensureRemotePhotos(body.photos, { dropMissing: lenientPhotos });
+  }
   if (Array.isArray(body.languages)) {
     // already array
   } else if (typeof body.languages === 'string') {
@@ -22,6 +79,19 @@ export const updateMyProfile = async (draft) => {
   }
   const response = await apiClient.patch('/profile/me', body);
   return response.data?.data;
+};
+
+/** Older builds saved device paths; upload any that still exist on this phone. */
+export const syncLocalProfilePhotos = async () => {
+  const profile = await getMyProfile();
+  const list = Array.isArray(profile?.photos) ? profile.photos : [];
+  if (!list.some(isLocalPhotoUri)) return false;
+  const remoteBefore = list.filter((uri) => uri && !isLocalPhotoUri(uri)).length;
+  const photos = await ensureRemotePhotos(list, { dropMissing: true });
+  // Nothing recovered on this phone — leave the record for the device that has the files.
+  if (photos.length <= remoteBefore) return false;
+  await apiClient.patch('/profile/me', { photos });
+  return true;
 };
 
 export const uploadProfilePhotos = async (imagesBase64 = []) => {

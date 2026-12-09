@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -55,6 +54,7 @@ import {
 } from '../../services/chatAudioSession';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
+import { showAppAlert } from '../../components/AppAlertHost';
 
 const TABS = [
   { id: 'chat', label: 'Chat' },
@@ -290,7 +290,7 @@ const ChatScreen = ({ navigation, route }) => {
       });
     } catch (error) {
       setVoiceMode('idle');
-      Alert.alert(
+      showAppAlert(
         'Microphone unavailable',
         error?.code === 'MIC_DENIED'
           ? 'Allow microphone access in Settings to send voice notes.'
@@ -307,7 +307,7 @@ const ChatScreen = ({ navigation, route }) => {
       setVoiceMode('preview');
     } catch (error) {
       await resetVoice();
-      Alert.alert('Recording failed', error?.message || 'Try again.');
+      showAppAlert('Recording failed', error?.message || 'Try again.');
     }
   };
 
@@ -330,7 +330,7 @@ const ChatScreen = ({ navigation, route }) => {
         navigation.navigate('Subscription');
         return;
       }
-      Alert.alert(
+      showAppAlert(
         'Voice not sent',
         error?.response?.data?.message || error?.message || 'Try again.',
       );
@@ -341,7 +341,7 @@ const ChatScreen = ({ navigation, route }) => {
 
   const onUnmatch = () => {
     setMenuOpen(false);
-    Alert.alert(
+    showAppAlert(
       'Unmatch?',
       `You’ll lose this conversation with ${title}. This can’t be undone.`,
       [
@@ -354,7 +354,7 @@ const ChatScreen = ({ navigation, route }) => {
               await unmatchConversation(conversationId);
               navigation.goBack();
             } catch (error) {
-              Alert.alert(
+              showAppAlert(
                 'Could not unmatch',
                 error?.response?.data?.message || 'Try again.',
               );
@@ -368,10 +368,10 @@ const ChatScreen = ({ navigation, route }) => {
   const onBlock = () => {
     setMenuOpen(false);
     if (!otherUserId) {
-      Alert.alert('Unavailable', 'This person can’t be blocked right now.');
+      showAppAlert('Unavailable', 'This person can’t be blocked right now.');
       return;
     }
-    Alert.alert(
+    showAppAlert(
       'Block this person?',
       'They won’t appear in Discover and can’t message you.',
       [
@@ -387,10 +387,10 @@ const ChatScreen = ({ navigation, route }) => {
               } catch {
                 /* conversation may already be gone */
               }
-              Alert.alert('Blocked', 'This person was blocked.');
+              showAppAlert('Blocked', 'This person was blocked.');
               navigation.goBack();
             } catch (error) {
-              Alert.alert(
+              showAppAlert(
                 'Could not block',
                 error?.response?.data?.message || 'Try again.',
               );
@@ -403,7 +403,7 @@ const ChatScreen = ({ navigation, route }) => {
 
   const onReport = () => {
     setMenuOpen(false);
-    Alert.alert(
+    showAppAlert(
       'Report this conversation?',
       'Our safety team will review this chat and profile.',
       [
@@ -412,7 +412,7 @@ const ChatScreen = ({ navigation, route }) => {
           text: 'Report',
           style: 'destructive',
           onPress: () => {
-            Alert.alert('Report submitted', 'Thanks — our team will review this.');
+            showAppAlert('Report submitted', 'Thanks — our team will review this.');
           },
         },
       ],
@@ -736,7 +736,7 @@ const ChatScreen = ({ navigation, route }) => {
               style={styles.menuItem}
               onPress={() => {
                 setMenuOpen(false);
-                Alert.alert(
+                showAppAlert(
                   'Notifications',
                   'Manage chat alerts from Profile → Settings → Notifications.',
                 );

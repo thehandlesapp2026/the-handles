@@ -34,6 +34,11 @@ const StackedMatchCarousel = ({
   showHeart = true,
 }) => {
   const pan = useRef(new Animated.ValueXY()).current;
+  // Latest callbacks in refs so the responder is created once and survives re-renders mid-gesture.
+  const swipeNextRef = useRef(onSwipeNext);
+  const swipePrevRef = useRef(onSwipePrev);
+  swipeNextRef.current = onSwipeNext;
+  swipePrevRef.current = onSwipePrev;
 
   useEffect(() => {
     pan.setValue({ x: 0, y: 0 });
@@ -45,42 +50,47 @@ const StackedMatchCarousel = ({
         toValue: { x: dir * (SCREEN_W + 48), y: dir * 8 },
         duration: 260,
         easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
+        useNativeDriver: false,
       }).start(() => {
         pan.setValue({ x: 0, y: 0 });
-        if (dir > 0) onSwipeNext?.();
-        else onSwipePrev?.();
+        if (dir > 0) swipeNextRef.current?.();
+        else swipePrevRef.current?.();
       });
     },
-    [onSwipeNext, onSwipePrev, pan],
+    [pan],
   );
 
-  const responder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) =>
-          Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.1,
-        onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], {
-          useNativeDriver: false,
-        }),
-        onPanResponderRelease: (_, g) => {
-          if (g.dx > SWIPE_THRESHOLD || g.vx > 0.5) {
-            finishSwipe(1);
-            return;
-          }
-          if (g.dx < -SWIPE_THRESHOLD || g.vx < -0.5) {
-            finishSwipe(-1);
-            return;
-          }
-          Animated.spring(pan, {
-            toValue: { x: 0, y: 0 },
-            friction: 6,
-            useNativeDriver: true,
-          }).start();
-        },
+  const responder = useMemo(() => {
+    const springBack = () =>
+      Animated.spring(pan, {
+        toValue: { x: 0, y: 0 },
+        friction: 6,
+        useNativeDriver: false,
+      }).start();
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) =>
+        Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
+      onMoveShouldSetPanResponderCapture: (_, g) =>
+        Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+      // The parent ScrollView must not steal a horizontal swipe halfway through.
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], {
+        useNativeDriver: false,
       }),
-    [finishSwipe, pan],
-  );
+      onPanResponderRelease: (_, g) => {
+        if (g.dx > SWIPE_THRESHOLD || g.vx > 0.5) {
+          finishSwipe(1);
+          return;
+        }
+        if (g.dx < -SWIPE_THRESHOLD || g.vx < -0.5) {
+          finishSwipe(-1);
+          return;
+        }
+        springBack();
+      },
+      onPanResponderTerminate: springBack,
+    });
+  }, [finishSwipe, pan]);
 
   const rotate = pan.x.interpolate({
     inputRange: [-220, 0, 220],

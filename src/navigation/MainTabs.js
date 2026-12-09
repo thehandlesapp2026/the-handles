@@ -14,6 +14,7 @@ import {
 } from '../components/icons/SvgIcon';
 import { ACCENT } from '../theme/brand';
 import { fetchMe, markHomeReached } from '../services/authService';
+import { syncLocalProfilePhotos } from '../services/profileService';
 
 const Tab = createBottomTabNavigator();
 const INACTIVE = 'rgba(30,33,45,0.4)';
@@ -77,7 +78,7 @@ const MainTabs = ({ navigation }) => {
           });
           return;
         }
-        if (!user?.faceVerified && !user?.faceSkipped) {
+        if (!user?.faceVerified) {
           navigation.getParent()?.reset({
             index: 0,
             routes: [
@@ -97,6 +98,7 @@ const MainTabs = ({ navigation }) => {
           return;
         }
         markHomeReached().catch(() => {});
+        syncLocalProfilePhotos().catch(() => {});
       })
       .catch(() => {});
     return () => {

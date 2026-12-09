@@ -8,6 +8,9 @@ import WelcomeScreen from '../screens/auth/WelcomeScreen';
 import AuthStack from './AuthStack';
 import MainTabs from './MainTabs';
 import ProfileSetupScreen from '../screens/onboarding/ProfileSetupScreen';
+import VerifyRequiredScreen from '../screens/auth/VerifyRequiredScreen';
+import SuccessHost from '../components/SuccessHost';
+import AppAlertHost from '../components/AppAlertHost';
 import {
   flushPendingPushNavigation,
   navigationRef,
@@ -62,7 +65,14 @@ const RootNavigator = () => {
         <Stack.Screen name="Auth" component={AuthStack} />
         <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
         <Stack.Screen name="MainTabs" component={MainTabs} />
+        <Stack.Screen
+          name="VerifyEmail"
+          component={VerifyRequiredScreen}
+          options={{ animation: 'slide_from_bottom' }}
+        />
       </Stack.Navigator>
+      <SuccessHost />
+      <AppAlertHost />
     </NavigationContainer>
   );
 };

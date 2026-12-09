@@ -14,6 +14,7 @@ import MatchConfirmModal from '../../components/dating/MatchConfirmModal';
 import StackedMatchCarousel from '../../components/dating/StackedMatchCarousel';
 import ProfileBasicsCard from '../../components/dating/ProfileBasicsCard';
 import BoostBadge from '../../components/dating/BoostBadge';
+import { isEmailUnverifiedError, openVerifyEmail } from '../../navigation/navigationRef';
 import { EmptyStateCard } from '../../components/EmptyStateArt';
 import {
   IconCake,
@@ -160,23 +161,6 @@ const LikesScreen = ({ navigation }) => {
     });
   };
 
-  const openChat = () => {
-    if (!person?.conversationId) {
-      navigation.navigate('Matches');
-      return;
-    }
-    navigation.navigate('Matches', {
-      screen: 'Chat',
-      params: {
-        conversationId: person.conversationId,
-        threadId: person.conversationId,
-        name: person.name,
-        avatar: firstPhoto(person),
-        otherUserId: person.userId,
-      },
-    });
-  };
-
   const onMatch = async () => {
     if (!person?.userId || busy || person.matched) return;
     setBusy(true);
@@ -206,7 +190,7 @@ const LikesScreen = ({ navigation }) => {
         return;
       }
       if (code === 'EMAIL_UNVERIFIED') {
-        navigation.navigate('Discover', { screen: 'VerifyRequired', params: {} });
+        openVerifyEmail();
         return;
       }
       if (code === 'FACE_REQUIRED') {
@@ -231,6 +215,10 @@ const LikesScreen = ({ navigation }) => {
               setBoostNote('Boost is on for 1 hour.');
             } catch (error) {
               const code = error?.response?.data?.data?.code;
+              if (isEmailUnverifiedError(error)) {
+                openVerifyEmail();
+                return;
+              }
               if (
                 error?.response?.status === 402 ||
                 code === 'SUBSCRIPTION_REQUIRED' ||
@@ -320,8 +308,11 @@ const LikesScreen = ({ navigation }) => {
           {likes.length > 1 ? (
             <View style={styles.personDots}>
               {likes.map((item, i) => (
-                <View
+                <Pressable
                   key={item.id}
+                  hitSlop={8}
+                  onPress={() => setPersonIndex(i)}
+                  accessibilityLabel={`Show like ${i + 1} of ${likes.length}`}
                   style={[styles.personDot, i === personIndex && styles.personDotActive]}
                 />
               ))}
@@ -355,19 +346,6 @@ const LikesScreen = ({ navigation }) => {
 
           {boostNote ? <AppText style={styles.boostNote}>{boostNote}</AppText> : null}
           {errorText ? <AppText style={styles.error}>{errorText}</AppText> : null}
-
-          {person.matched ? (
-            <Pressable
-              style={({ pressed }) => [
-                styles.viewBtn,
-                styles.chatBtn,
-                pressed && styles.viewBtnPressed,
-              ]}
-              onPress={openChat}
-            >
-              <AppText style={[styles.viewBtnText, styles.chatBtnText]}>Send a message</AppText>
-            </Pressable>
-          ) : null}
 
           <Pressable
             style={({ pressed }) => [
@@ -506,8 +484,6 @@ const styles = StyleSheet.create({
     fontFamily: BrandFont.ui,
     letterSpacing: 0.3,
   },
-  chatBtn: { backgroundColor: INK },
-  chatBtnText: { color: '#FFFFFF' },
   matchedPill: {
     paddingHorizontal: 10,
     paddingVertical: 4,

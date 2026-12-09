@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
-  Alert,
   Image,
+  Modal,
   Pressable,
   StatusBar,
   StyleSheet,
@@ -16,6 +16,7 @@ import AppText from '../AppText';
 import { IconBack } from '../icons/SvgIcon';
 import { BrandFont } from '../../theme/fonts';
 import HandlesLockup from './HandlesLockup';
+import { showAppAlert } from '../AppAlertHost';
 
 const SCREEN = '#FFFFFF';
 const TEAL = '#00ABBB';
@@ -56,7 +57,7 @@ const PhotoUploadStep = ({
       return false;
     }
     if (asset.type && !String(asset.type).startsWith('image/') && !asset.mime?.startsWith('image/')) {
-      Alert.alert('Invalid file', 'Please choose an image file only.');
+      showAppAlert('Invalid file', 'Please choose an image file only.');
       return false;
     }
     const size = asset.fileSize || asset.size;
@@ -189,6 +190,15 @@ const PhotoUploadStep = ({
   };
 
   const [rotating, setRotating] = useState(false);
+  const [actionIndex, setActionIndex] = useState(null);
+  const closeActions = () => setActionIndex(null);
+
+  const makePrimary = (index) => {
+    const next = [...slots];
+    const [chosen] = next.splice(index, 1);
+    next.unshift(chosen);
+    emit(next.filter(Boolean));
+  };
 
   /** One tap = rotate 90° clockwise (uCrop's Rotate tab only exposes a drag wheel). */
   const rotatePhoto = async (index) => {
@@ -313,22 +323,8 @@ const PhotoUploadStep = ({
               <Pressable
                 key={index}
                 onPress={() => {
-                  if (slots[index]) {
-                    Alert.alert('Photo', 'Choose an action', [
-                      {
-                        text: 'Make primary',
-                        onPress: () => {
-                          const next = [...slots];
-                          const [chosen] = next.splice(index, 1);
-                          next.unshift(chosen);
-                          emit(next.filter(Boolean));
-                        },
-                      },
-                      { text: 'Rotate', onPress: () => rotatePhoto(index) },
-                      { text: 'Delete', style: 'destructive', onPress: () => onDelete(index) },
-                      { text: 'Cancel', style: 'cancel' },
-                    ]);
-                  } else onEmptySecondary();
+                  if (slots[index]) setActionIndex(index);
+                  else onEmptySecondary();
                 }}
                 style={styles.slot}
                 disabled={busy}
@@ -367,6 +363,65 @@ const PhotoUploadStep = ({
           {busy ? 'Uploading…' : continueLabel}
         </AppText>
       </Pressable>
+
+      <Modal
+        transparent
+        visible={actionIndex != null}
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={closeActions}
+      >
+        <Pressable style={styles.sheetBackdrop} onPress={closeActions}>
+          <Pressable
+            onPress={(event) => event.stopPropagation()}
+            style={[styles.sheet, { paddingBottom: insets.bottom + 18 }]}
+          >
+            <View style={styles.sheetHandle} />
+            {actionIndex != null && slots[actionIndex] ? (
+              <Image source={{ uri: slots[actionIndex] }} style={styles.sheetThumb} />
+            ) : null}
+            <AppText align="center" style={styles.sheetTitle}>
+              Photo
+            </AppText>
+            <AppText align="center" style={styles.sheetSubtitle}>
+              Choose an action
+            </AppText>
+
+            {[
+              { key: 'primary', label: 'Make primary', run: makePrimary },
+              { key: 'rotate', label: 'Rotate', run: rotatePhoto },
+              { key: 'delete', label: 'Delete', run: onDelete, danger: true },
+            ].map((action) => (
+              <Pressable
+                key={action.key}
+                onPress={() => {
+                  const index = actionIndex;
+                  closeActions();
+                  if (index != null) action.run(index);
+                }}
+                style={({ pressed }) => [
+                  styles.sheetBtn,
+                  action.danger ? styles.sheetBtnDanger : styles.sheetBtnPlain,
+                  pressed && { opacity: 0.85 },
+                ]}
+              >
+                <AppText
+                  align="center"
+                  style={[styles.sheetBtnText, action.danger && styles.sheetBtnTextDanger]}
+                >
+                  {action.label}
+                </AppText>
+              </Pressable>
+            ))}
+
+            <Pressable onPress={closeActions} style={styles.sheetCancel} hitSlop={8}>
+              <AppText align="center" style={styles.sheetCancelText}>
+                Cancel
+              </AppText>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 };
@@ -584,6 +639,68 @@ const styles = StyleSheet.create({
   ctaText: { fontSize: 18, fontWeight: '600' },
   ctaTextOn: { color: '#FFFFFF' },
   ctaTextOff: { color: INK },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 24,
+    paddingTop: 10,
+  },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 42,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#D9D9D9',
+    marginBottom: 16,
+  },
+  sheetThumb: {
+    alignSelf: 'center',
+    width: 72,
+    height: 72,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: TEAL,
+    marginBottom: 12,
+  },
+  sheetTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: INK,
+    fontFamily: BrandFont.ui,
+  },
+  sheetSubtitle: {
+    fontSize: 14,
+    color: '#6B6B6B',
+    marginTop: 4,
+    marginBottom: 18,
+  },
+  sheetBtn: {
+    height: 52,
+    borderRadius: 55,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  sheetBtnPlain: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: INK,
+  },
+  sheetBtnDanger: {
+    backgroundColor: '#FFF1F2',
+    borderWidth: 2,
+    borderColor: '#FF2D55',
+  },
+  sheetBtnText: { fontSize: 16, fontWeight: '600', color: INK },
+  sheetBtnTextDanger: { color: '#FF2D55' },
+  sheetCancel: { paddingVertical: 12, marginTop: 2 },
+  sheetCancelText: { fontSize: 15, fontWeight: '600', color: TEAL },
 });
 
 export default PhotoUploadStep;

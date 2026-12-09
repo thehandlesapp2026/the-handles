@@ -126,6 +126,8 @@ const DiscoverScreen = ({ navigation, route }) => {
 
   const historyRef = useRef([]);
   const hasLoadedRef = useRef(false);
+  const myIdRef = useRef('');
+  const loadedForRef = useRef('');
   const burstScale = useRef(new Animated.Value(0.2)).current;
   const burstOpacity = useRef(new Animated.Value(0)).current;
   const cardOpacity = useRef(new Animated.Value(1)).current;
@@ -189,7 +191,7 @@ const DiscoverScreen = ({ navigation, route }) => {
       const seen = new Set();
       const unique = apiRows.filter((p) => {
         const id = String(p.userId || p.id || '');
-        if (!id || seen.has(id)) return false;
+        if (!id || seen.has(id) || id === myIdRef.current) return false;
         seen.add(id);
         return true;
       });
@@ -204,6 +206,7 @@ const DiscoverScreen = ({ navigation, route }) => {
         setPhotoIndex(0);
       }
       hasLoadedRef.current = true;
+      loadedForRef.current = myIdRef.current;
       if (!unique.length) {
         setLoadError('No people match your gender, age, and location filters.');
       }
@@ -218,7 +221,22 @@ const DiscoverScreen = ({ navigation, route }) => {
   useFocusEffect(
     useCallback(() => {
       fetchMe()
-        .then((data) => setMe(data))
+        .then((data) => {
+          setMe(data);
+          const myId = String(data?.user?.id || data?.user?._id || '');
+          if (!myId) return;
+          myIdRef.current = myId;
+          // A different account is signed in — never keep the old deck (it may contain this user).
+          if (hasLoadedRef.current && loadedForRef.current && loadedForRef.current !== myId) {
+            loadDiscover();
+            return;
+          }
+          if (hasLoadedRef.current) loadedForRef.current = myId;
+          setProfiles((rows) => {
+            const next = rows.filter((p) => String(p.userId || p.id) !== myId);
+            return next.length === rows.length ? rows : next;
+          });
+        })
         .catch(() => setMe(null));
       const passed = route?.params?.passedUserId;
       if (passed) {

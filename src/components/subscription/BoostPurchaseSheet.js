@@ -9,6 +9,7 @@ import {
 import AppText from '../AppText';
 import AppLoader from '../AppLoader';
 import { IconBolt, IconClose } from '../icons/SvgIcon';
+import { isEmailUnverifiedError, openVerifyEmail } from '../../navigation/navigationRef';
 import {
   createRazorpayOrder,
   getSubscriptionMe,
@@ -98,6 +99,14 @@ const BoostPurchaseSheet = ({ visible, onClose, navigation, onPurchased }) => {
       onClose?.();
     } catch (error) {
       const code = error?.response?.data?.data?.code;
+      const toVerify = () => {
+        onClose?.();
+        openVerifyEmail();
+      };
+      if (isEmailUnverifiedError(error)) {
+        toVerify();
+        return;
+      }
       if (code === 'RAZORPAY_NOT_CONFIGURED') {
         try {
           await purchasePlan(selected.id);
@@ -105,6 +114,10 @@ const BoostPurchaseSheet = ({ visible, onClose, navigation, onPurchased }) => {
           onClose?.();
           return;
         } catch (inner) {
+          if (isEmailUnverifiedError(inner)) {
+            toVerify();
+            return;
+          }
           setErrorText(inner?.response?.data?.message || 'Purchase failed.');
           return;
         }

@@ -4,6 +4,26 @@ export const navigationRef = createNavigationContainerRef();
 
 let pendingPush = null;
 
+// Set by the verify flow so the "Verify your email" prompt closes instantly on return.
+let emailVerifiedAt = 0;
+export const markEmailJustVerified = () => {
+  emailVerifiedAt = Date.now();
+};
+export const consumeEmailJustVerified = () => {
+  const fresh = Date.now() - emailVerifiedAt < 3000;
+  emailVerifiedAt = 0;
+  return fresh;
+};
+
+export const isEmailUnverifiedError = (error) =>
+  error?.response?.data?.data?.code === 'EMAIL_UNVERIFIED';
+
+/** Opens the full-screen verify prompt over whatever screen is showing. */
+export const openVerifyEmail = (email) => {
+  if (!navigationRef.isReady()) return;
+  navigationRef.navigate('VerifyEmail', email ? { email } : {});
+};
+
 export const queuePushNavigation = (data = {}) => {
   pendingPush = data;
 };

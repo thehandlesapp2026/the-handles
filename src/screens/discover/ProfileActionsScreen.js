@@ -1,10 +1,11 @@
 import React from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme';
 import AppText from '../../components/AppText';
 import { IconBack } from '../../components/icons/SvgIcon';
 import { blockUser } from '../../services/profileService';
+import { showAppAlert } from '../../components/AppAlertHost';
 
 const ACTIONS = [
   { id: 'report', label: 'Report', tone: 'danger' },
@@ -20,10 +21,10 @@ const ProfileActionsScreen = ({ navigation, route }) => {
   const onAction = async (id) => {
     if (id === 'block') {
       if (!userId) {
-        Alert.alert('Unavailable', 'This profile can’t be blocked right now.');
+        showAppAlert('Unavailable', 'This profile can’t be blocked right now.');
         return;
       }
-      Alert.alert('Block this person?', 'They won’t appear in Discover and can’t message you.', [
+      showAppAlert('Block this person?', 'They won’t appear in Discover and can’t message you.', [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Block',
@@ -31,10 +32,10 @@ const ProfileActionsScreen = ({ navigation, route }) => {
           onPress: async () => {
             try {
               await blockUser(userId);
-              Alert.alert('Blocked', 'This person was blocked.');
+              showAppAlert('Blocked', 'This person was blocked.');
               navigation.goBack();
             } catch (error) {
-              Alert.alert('Could not block', error?.response?.data?.message || 'Try again');
+              showAppAlert('Could not block', error?.response?.data?.message || 'Try again');
             }
           },
         },
@@ -42,7 +43,7 @@ const ProfileActionsScreen = ({ navigation, route }) => {
       return;
     }
     if (id === 'report') {
-      Alert.alert('Report submitted', 'Thanks — our safety team will review this profile.');
+      showAppAlert('Report submitted', 'Thanks — our safety team will review this profile.');
       navigation.goBack();
       return;
     }

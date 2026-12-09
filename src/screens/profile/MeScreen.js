@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -24,6 +23,7 @@ import InterestPicker from '../../components/onboarding/InterestPicker';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import ProfileShowcase from '../../components/dating/ProfileShowcase';
 import BoostPurchaseSheet from '../../components/subscription/BoostPurchaseSheet';
+import { showSuccessMoment } from '../../components/SuccessHost';
 import {
   IconBolt,
   IconHeart,
@@ -39,6 +39,7 @@ import {
   SEXUALITY_OPTIONS,
 } from '../../data/onboardingOptions';
 import { BrandFont } from '../../theme/fonts';
+import { showAppAlert } from '../../components/AppAlertHost';
 
 const ageFromBirthday = (birthday) => {
   if (!birthday) return null;
@@ -322,7 +323,7 @@ const MeScreen = ({ navigation }) => {
         title: 'Share my Handles profile',
       });
     } catch (error) {
-      Alert.alert('Share unavailable', error?.response?.data?.message || 'Try again later.');
+      showAppAlert('Share unavailable', error?.response?.data?.message || 'Try again later.');
     } finally {
       setShareBusy(false);
     }
@@ -788,9 +789,6 @@ const MeScreen = ({ navigation }) => {
               <IconVerified color={ACCENT} size={20} />
             ) : null}
           </View>
-          {membership?.eligible && membership?.planName ? (
-            <AppText style={styles.memberBadge}>{membership.planName}</AppText>
-          ) : null}
         </View>
 
         <View style={styles.tabs}>
@@ -822,9 +820,14 @@ const MeScreen = ({ navigation }) => {
         visible={boostSheetOpen}
         onClose={() => setBoostSheetOpen(false)}
         navigation={navigation}
-        onPurchased={() => {
+        onPurchased={(pack) => {
           reload();
-          Alert.alert('Boost pack ready', 'Your Boosts are available to use.');
+          showSuccessMoment({
+            title: 'Boost pack added',
+            message: pack?.name
+              ? `${pack.name} added — ready to use from Likes.`
+              : 'Your Boosts are ready to use from Likes.',
+          });
         }}
       />
     </InkScaffold>
@@ -913,18 +916,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: INK,
     fontFamily: BrandFont.uiBold,
-  },
-  memberBadge: {
-    marginTop: 8,
-    color: ACCENT,
-    fontSize: 12,
-    fontWeight: '700',
-    borderWidth: 1,
-    borderColor: 'rgba(0,171,187,0.35)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    overflow: 'hidden',
   },
   tabs: {
     flexDirection: 'row',

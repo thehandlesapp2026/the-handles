@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   LayoutAnimation,
   Platform,
   Pressable,
@@ -13,6 +12,7 @@ import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
 import AppLoader from '../../components/AppLoader';
 import SuccessMoment from '../../components/SuccessMoment';
+import { isEmailUnverifiedError, openVerifyEmail } from '../../navigation/navigationRef';
 import {
   IconBolt,
   IconEye,
@@ -41,6 +41,7 @@ import {
   getSubscriptionPackages,
   purchasePlan,
 } from '../../services/accountService';
+import { showAppAlert } from '../../components/AppAlertHost';
 
 if (
   Platform.OS === 'android' &&
@@ -686,6 +687,10 @@ const SubscriptionScreen = ({ navigation, route }) => {
       await refreshMe();
     } catch (error) {
       const code = error?.response?.data?.data?.code;
+      if (isEmailUnverifiedError(error)) {
+        openVerifyEmail();
+        return;
+      }
       if (code === 'RAZORPAY_NOT_CONFIGURED') {
         try {
           await purchasePlan(plan.id);
@@ -697,6 +702,10 @@ const SubscriptionScreen = ({ navigation, route }) => {
           await refreshMe();
           return;
         } catch (inner) {
+          if (isEmailUnverifiedError(inner)) {
+            openVerifyEmail();
+            return;
+          }
           setErrorText(inner?.response?.data?.message || 'Purchase failed.');
           return;
         }
@@ -816,7 +825,7 @@ const SubscriptionScreen = ({ navigation, route }) => {
             activePlan.planId !== 'trial' ? (
               <Pressable
                 onPress={() => {
-                  Alert.alert(
+                  showAppAlert(
                     'Cancel membership?',
                     'You’ll keep access until the current period ends. You can renew anytime.',
                     [

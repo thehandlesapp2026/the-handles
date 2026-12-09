@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Keyboard, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { markEmailJustVerified } from '../../../navigation/navigationRef';
+import { showSuccessMoment } from '../../../components/SuccessHost';
 import CinematicStep from '../../../components/onboarding/CinematicStep';
 import AppToast from '../../../components/AppToast';
 import {
@@ -403,7 +405,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
         interests: nextDraft.interests,
         bio: nextDraft.bio,
         photos: (nextDraft.photos || []).filter(Boolean),
-      });
+      }, { lenientPhotos: true });
       showSuccess(
         {
           title: 'Success!',
@@ -669,21 +671,26 @@ const SignupWizardScreen = ({ navigation, route }) => {
     setLoading(true);
     try {
       await verifyEmail(code.trim());
-      showSuccess(
-        {
-          title: 'Success!',
-          message: verifyOnly ? 'Email verified' : 'Email verified — face scan next',
-        },
-        () => {
-          if (verifyOnly) {
-            const parent = navigation.getParent();
-            if (parent) parent.goBack();
-            else navigation.goBack();
-            return;
-          }
-          setStage('face');
-        },
-      );
+      if (verifyOnly) {
+        // Return straight away — the prompt underneath closes itself on focus.
+        const parent = navigation.getParent();
+        if (parent?.canGoBack()) {
+          markEmailJustVerified();
+          parent.goBack();
+        } else {
+          parent?.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
+        }
+        showSuccessMoment({
+          title: 'Email verified',
+          message: 'Your email is confirmed. You’re all set.',
+        });
+        return;
+      }
+      showSuccessMoment({
+        title: 'Email verified',
+        message: 'Next, a quick face scan.',
+        onDone: () => setStage('face'),
+      });
     } catch (error) {
       showError({
         title: 'Code not accepted',

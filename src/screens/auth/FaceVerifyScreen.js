@@ -15,7 +15,7 @@ import Svg, { Path } from 'react-native-svg';
 import AppText from '../../components/AppText';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import { BrandFont } from '../../theme/fonts';
-import { skipFace, verifyFace } from '../../services/accountService';
+import { verifyFace } from '../../services/accountService';
 
 const INK = '#1C1C1C';
 const MUTED = '#5F5F5F';
@@ -81,6 +81,7 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
   const insets = useSafeAreaInsets();
   const cameraRef = useRef(null);
   const scanStarted = useRef(false);
+  const capturedRef = useRef(false);
   const mustVerify = Boolean(required || onDone);
 
   const [stage, setStage] = useState('ready'); // ready | scanning | retry | success
@@ -243,6 +244,7 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
       return;
     }
     scanStarted.current = true;
+    capturedRef.current = false;
     setErrorText('');
     setLoading(true);
     setStage('scanning');
@@ -281,7 +283,10 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
 
       setScanHintText('Face matched — capturing…');
       const photo = await captureInAppSelfie();
-      if (photo?.uri) setSelfieUri(photo.uri);
+      if (photo?.uri) {
+        capturedRef.current = true;
+        setSelfieUri(photo.uri);
+      }
 
       setScanHintText('Processing…');
       await new Promise((r) => setTimeout(r, 350));
@@ -292,6 +297,11 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
       setStage('success');
     } catch (error) {
       scanStarted.current = false;
+      // Grab a frame before the camera unmounts so "Your selfie" is never blank.
+      if (!capturedRef.current) {
+        const shot = await captureInAppSelfie();
+        if (shot?.uri) setSelfieUri(shot.uri);
+      }
       setStage('retry');
       setErrorText(
         error?.response?.data?.message ||
@@ -333,7 +343,6 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
   const onTryAgain = () => {
     scanStarted.current = false;
     setErrorText('');
-    setSelfieUri(null);
     setFacePresent(false);
     setFaceAlignedOk(false);
     setFaceAlignmentMsg('');
@@ -352,19 +361,6 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
     return () => clearTimeout(t);
   }, [finish, stage]);
 
-  const skip = async () => {
-    if (loading) return;
-    try {
-      await skipFace();
-    } catch (error) {
-      setErrorText(error?.response?.data?.message || 'Could not skip right now.');
-      return;
-    }
-    if (onSkip) onSkip();
-    else if (onDone) onDone();
-    else navigation.goBack();
-  };
-
   const showLiveCamera = cameraAllowed && (stage === 'ready' || stage === 'scanning');
   const scanning = stage === 'scanning';
   const ringColor = !cameraAllowed ? null : faceAlignedOk ? RING_OK : RING_BAD;
@@ -374,13 +370,7 @@ const FaceVerifyScreen = ({ navigation, onDone, onSkip, required = false }) => {
       <StatusBar barStyle="dark-content" backgroundColor={SCREEN} />
 
       <View style={styles.topBar}>
-        {stage !== 'success' ? (
-          <Pressable onPress={skip} hitSlop={14} style={styles.skipTop} accessibilityLabel="Skip face verification">
-            <AppText style={styles.skipTopText}>Skip</AppText>
-          </Pressable>
-        ) : (
-          <View style={styles.side} />
-        )}
+        <View style={styles.side} />
         {mustVerify ? (
           <View style={styles.side} />
         ) : (
@@ -646,23 +636,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   side: { width: 40 },
-  skipTop: {
-    minWidth: 56,
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.18)',
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  skipTopText: {
-    color: INK,
-    fontSize: 14,
-    fontWeight: '600',
-    fontFamily: BrandFont.ui,
-  },
   closeBtn: {
     width: 40,
     height: 40,
