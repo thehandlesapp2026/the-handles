@@ -15,7 +15,8 @@ import {
 } from '../../../services/authService';
 import FaceVerifyScreen from '../FaceVerifyScreen';
 import PhotoUploadStep from '../../../components/onboarding/PhotoUploadStep';
-import { updateMyProfile } from '../../../services/profileService';
+import { getMyProfile, syncLocalProfilePhotos, updateMyProfile } from '../../../services/profileService';
+import { profilePhotoUri, setMyPhoto } from '../../../services/myPhoto';
 import {
   GENDER_OPTIONS,
   INDIA_CITIES,
@@ -351,6 +352,21 @@ const SignupWizardScreen = ({ navigation, route }) => {
     return String(value || '').trim().length > 1;
   }, [draft, step]);
 
+  const refreshTabProfilePhoto = async (localPhotos = []) => {
+    try {
+      await syncLocalProfilePhotos();
+      const profile = await getMyProfile();
+      let uri = profilePhotoUri(profile);
+      if (!uri) {
+        uri = (Array.isArray(localPhotos) ? localPhotos : []).find(Boolean) || '';
+      }
+      if (uri) setMyPhoto(uri);
+    } catch {
+      const fallback = (Array.isArray(localPhotos) ? localPhotos : []).find(Boolean);
+      if (fallback) setMyPhoto(fallback);
+    }
+  };
+
   const goHome = async () => {
     try {
       await markHomeReached();
@@ -366,6 +382,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
       }
       // Phone-first users without email can still enter after face verify.
     }
+    await refreshTabProfilePhoto(draft.photos);
     const parent = navigation.getParent();
     if (parent) {
       parent.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
@@ -385,7 +402,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
         password: nextDraft.password,
       });
       const cityMeta = INDIA_CITIES.find((c) => c.id === nextDraft.city);
-      await updateMyProfile({
+      const saved = await updateMyProfile({
         name: nextDraft.name,
         birthday: nextDraft.birthday,
         gender: nextDraft.gender,
@@ -406,6 +423,11 @@ const SignupWizardScreen = ({ navigation, route }) => {
         bio: nextDraft.bio,
         photos: (nextDraft.photos || []).filter(Boolean),
       }, { lenientPhotos: true });
+      const photoUri =
+        profilePhotoUri(saved?.profile)
+        || (nextDraft.photos || []).find(Boolean)
+        || '';
+      if (photoUri) setMyPhoto(photoUri);
       showSuccess(
         {
           title: 'Success!',

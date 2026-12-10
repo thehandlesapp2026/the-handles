@@ -10,8 +10,10 @@ import { useFocusEffect } from '@react-navigation/native';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
-import MatchConfirmModal from '../../components/dating/MatchConfirmModal';
+import GreetingNoteSheet from '../../components/dating/GreetingNoteSheet';
+import MatchCelebration from '../../components/dating/MatchCelebration';
 import StackedMatchCarousel from '../../components/dating/StackedMatchCarousel';
+import FloatingHearts from '../../components/FloatingHearts';
 import ProfileBasicsCard from '../../components/dating/ProfileBasicsCard';
 import BoostBadge from '../../components/dating/BoostBadge';
 import { isEmailUnverifiedError, openVerifyEmail } from '../../navigation/navigationRef';
@@ -27,6 +29,7 @@ import {
   activateBoost,
   likeProfile,
   listReceivedLikes,
+  listSentLikes,
 } from '../../services/accountService';
 import { BrandFont } from '../../theme/fonts';
 import { ACCENT, CANVAS, INK, INK_MUTED } from '../../theme/brand';
@@ -35,6 +38,21 @@ const { width: SCREEN_W } = Dimensions.get('window');
 const PAGE_PAD = 24;
 const PHOTO_W = SCREEN_W - PAGE_PAD * 2;
 const PHOTO_H = Math.round(PHOTO_W * (5 / 4));
+
+const SEGMENTS = [
+  { key: 'forYou', label: 'For you' },
+  { key: 'youLiked', label: 'You liked' },
+];
+
+const dedupeLikes = (mapped) => {
+  const seen = new Set();
+  return mapped.filter((row) => {
+    const id = String(row.userId || row.id || '');
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+};
 
 const mapLikeToProfile = (like) => ({
   id: like.id,
@@ -48,7 +66,14 @@ const mapLikeToProfile = (like) => ({
   education: like.education,
   intention: like.intention,
   religion: like.religion,
-  bio: like.bio || like.comment,
+  bio: like.bio || '',
+  greetingNote:
+    like.greetingNote
+    || (like.isGreeting || like.kind === 'greeting'
+      ? like.comment || (like.isGreeting ? 'Sent you a greeting' : '')
+      : ''),
+  kind: like.kind || 'like',
+  isGreeting: Boolean(like.isGreeting || like.kind === 'greeting'),
   prompt: like.prompt || like.likedPrompt,
   prompts: like.prompts,
   interests: like.interests,
@@ -56,6 +81,8 @@ const mapLikeToProfile = (like) => ({
   faceVerified: like.faceVerified,
   isBoosted: like.isBoosted,
   matched: Boolean(like.matched),
+  likedYouBack: Boolean(like.likedYouBack),
+  theirGreetingNote: like.theirGreetingNote || '',
   conversationId: like.conversationId || null,
   matchPercent: like.matchPercent || like.matchScore || null,
   active: like.active || 'Active recently',
@@ -72,46 +99,60 @@ const firstPhoto = (person) => {
 };
 
 const LikesScreen = ({ navigation }) => {
-  const [likes, setLikes] = useState([]);
+  const [segment, setSegment] = useState('forYou');
+  const [receivedLikes, setReceivedLikes] = useState([]);
+  const [sentLikes, setSentLikes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState('');
   const [boostNote, setBoostNote] = useState('');
   const [personIndex, setPersonIndex] = useState(0);
-  const [matchOpen, setMatchOpen] = useState(false);
-  const [matchedName, setMatchedName] = useState('');
+  const [celebration, setCelebration] = useState({ visible: false, name: '' });
   const [needsUpgrade, setNeedsUpgrade] = useState(false);
+  const [greetingOpen, setGreetingOpen] = useState(false);
+
+  const showMatchCelebration = (name) => {
+    setCelebration({ visible: true, name: name || '' });
+  };
+
+  const refreshSent = useCallback(async () => {
+    try {
+      const sentRows = await listSentLikes();
+      setSentLikes(dedupeLikes((Array.isArray(sentRows) ? sentRows : []).map(mapLikeToProfile)));
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
     setErrorText('');
     setNeedsUpgrade(false);
     try {
-      const rows = await listReceivedLikes();
-      const mapped = (Array.isArray(rows) ? rows : []).map(mapLikeToProfile);
-      const seen = new Set();
-      const unique = mapped.filter((row) => {
-        const id = String(row.userId || row.id || '');
-        if (!id || seen.has(id)) return false;
-        seen.add(id);
-        return true;
-      });
-      setLikes(unique);
-      setPersonIndex(0);
-    } catch (error) {
-      const code = error?.response?.data?.data?.code;
-      const status = error?.response?.status;
-      if (status === 402 || code === 'SUBSCRIPTION_REQUIRED') {
-        setNeedsUpgrade(true);
-        setLikes([]);
-        setPersonIndex(0);
-        setErrorText('');
-        return;
+      const sentRows = await listSentLikes().catch(() => []);
+      const sentMapped = dedupeLikes(
+        (Array.isArray(sentRows) ? sentRows : []).map(mapLikeToProfile),
+      );
+      setSentLikes(sentMapped);
+
+      try {
+        const rows = await listReceivedLikes();
+        const receivedMapped = dedupeLikes(
+          (Array.isArray(rows) ? rows : []).map(mapLikeToProfile),
+        );
+        setReceivedLikes(receivedMapped);
+      } catch (error) {
+        const code = error?.response?.data?.data?.code;
+        const status = error?.response?.status;
+        if (status === 402 || code === 'SUBSCRIPTION_REQUIRED') {
+          setNeedsUpgrade(true);
+          setReceivedLikes([]);
+        } else {
+          const message = error?.response?.data?.message || 'Could not load likes.';
+          if (!/email/i.test(String(message))) setErrorText(message);
+          setReceivedLikes([]);
+        }
       }
-      const message = error?.response?.data?.message || 'Could not load likes.';
-      if (!/email/i.test(String(message))) setErrorText(message);
-      else setErrorText('');
-      setLikes([]);
       setPersonIndex(0);
     } finally {
       setLoading(false);
@@ -123,6 +164,9 @@ const LikesScreen = ({ navigation }) => {
       load();
     }, [load]),
   );
+
+  const likes = segment === 'forYou' ? receivedLikes : sentLikes;
+  const isForYou = segment === 'forYou';
 
   const person = likes[personIndex] || null;
   const nextPerson = likes.length > 1 ? likes[(personIndex + 1) % likes.length] : null;
@@ -162,6 +206,67 @@ const LikesScreen = ({ navigation }) => {
     });
   };
 
+  const sendGreeting = async (comment) => {
+    if (!person?.userId || busy || person.matched) return;
+    setBusy(true);
+    setErrorText('');
+    try {
+      const result = await likeProfile(person.userId, {
+        kind: 'greeting',
+        comment: comment || undefined,
+      });
+      setGreetingOpen(false);
+      if (result?.matched) {
+        const name = person.name;
+        setReceivedLikes((prev) =>
+          prev.map((item) =>
+            item.id === person.id
+              ? {
+                  ...item,
+                  matched: true,
+                  conversationId: result?.conversationId || item.conversationId,
+                }
+              : item,
+          ),
+        );
+        setSentLikes((prev) =>
+          prev.map((item) =>
+            item.userId === person.userId
+              ? {
+                  ...item,
+                  matched: true,
+                  likedYouBack: true,
+                  conversationId: result?.conversationId || item.conversationId,
+                }
+              : item,
+          ),
+        );
+        showMatchCelebration(name);
+      }
+      refreshSent();
+    } catch (error) {
+      const code = error?.response?.data?.data?.code;
+      if (code === 'LIKES_EXHAUSTED') {
+        setGreetingOpen(false);
+        navigation.navigate('Profile', { screen: 'Subscription' });
+        return;
+      }
+      if (code === 'EMAIL_UNVERIFIED') {
+        setGreetingOpen(false);
+        openVerifyEmail();
+        return;
+      }
+      if (code === 'FACE_REQUIRED') {
+        setGreetingOpen(false);
+        navigation.navigate('Discover', { screen: 'FaceVerify' });
+        return;
+      }
+      setErrorText(error?.response?.data?.message || 'Greeting not sent. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const onMatch = async () => {
     if (!person?.userId || busy || person.matched) return;
     setBusy(true);
@@ -169,21 +274,23 @@ const LikesScreen = ({ navigation }) => {
     try {
       const result = await likeProfile(person.userId);
       const name = person.name;
-      setLikes((prev) =>
+      const applyMatch = (prev) =>
         prev.map((item) =>
-          item.id === person.id
+          item.id === person.id || item.userId === person.userId
             ? {
                 ...item,
                 matched: Boolean(result?.matched) || item.matched,
                 conversationId: result?.conversationId || item.conversationId,
+                likedYouBack: Boolean(result?.matched) || item.likedYouBack,
               }
             : item,
-        ),
-      );
+        );
+      setReceivedLikes(applyMatch);
+      setSentLikes(applyMatch);
       if (result?.matched) {
-        setMatchedName(name);
-        setMatchOpen(true);
+        showMatchCelebration(name);
       }
+      refreshSent();
     } catch (error) {
       const code = error?.response?.data?.data?.code;
       if (code === 'LIKES_EXHAUSTED') {
@@ -204,9 +311,37 @@ const LikesScreen = ({ navigation }) => {
     }
   };
 
+  const segmentTabs = (
+    <View style={styles.segmentRow}>
+      {SEGMENTS.map(({ key, label }) => {
+        const active = segment === key;
+        return (
+          <Pressable
+            key={key}
+            onPress={() => {
+              setSegment(key);
+              setPersonIndex(0);
+            }}
+            style={[styles.segmentTab, active && styles.segmentTabActive]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+          >
+            <AppText style={[styles.segmentLabel, active && styles.segmentLabelActive]}>
+              {label}
+            </AppText>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
+  const emptyForYou = needsUpgrade;
+  const showUpgrade = isForYou && emptyForYou;
+  const showEmpty = !person && !showUpgrade;
+
   return (
     <InkScaffold
-      title="Likes You"
+      title="Likes"
       right={
         <Pressable
           style={styles.boostBtn}
@@ -240,15 +375,17 @@ const LikesScreen = ({ navigation }) => {
         </Pressable>
       }
     >
+      {segmentTabs}
+
       {loading ? (
         <AppLoader size="large" fullScreen />
-      ) : needsUpgrade ? (
+      ) : showUpgrade ? (
         <View style={styles.upgradeWrap}>
           <EmptyStateCard
             plain
             kind="likes"
             title="See who likes you"
-            message="Upgrade to unlock Likes You and match with people already interested."
+            message="Upgrade to unlock For you and match with people already interested."
           />
           <Pressable
             style={({ pressed }) => [
@@ -260,12 +397,16 @@ const LikesScreen = ({ navigation }) => {
             <AppText style={styles.viewBtnText}>View memberships</AppText>
           </Pressable>
         </View>
-      ) : !person ? (
+      ) : showEmpty ? (
         <EmptyStateCard
           plain
           kind="likes"
-          title="No likes yet"
-          message="People who liked you will appear here."
+          title={isForYou ? 'No likes yet' : 'No likes sent yet'}
+          message={
+            isForYou
+              ? 'People who liked you will appear under For you.'
+              : 'Profiles you like in Discover will show up here.'
+          }
         />
       ) : (
         <ScrollView
@@ -281,32 +422,72 @@ const LikesScreen = ({ navigation }) => {
               ) : null}
               <BoostBadge profile={person} />
               {person.matched ? (
-                <View style={styles.matchedPill}>
-                  <AppText style={styles.matchedPillText}>You matched</AppText>
-                </View>
+                <Pressable
+                  onPress={() => showMatchCelebration(person.name)}
+                  hitSlop={8}
+                  style={styles.matchedPill}
+                >
+                  <AppText style={styles.matchedPillText}>It's a match</AppText>
+                </Pressable>
               ) : null}
             </View>
-            <AppText style={styles.meta}>{person.active || 'Active recently'}</AppText>
+            <AppText style={styles.meta}>
+              {!isForYou && person.matched
+                ? 'You both liked each other'
+                : !isForYou && person.likedYouBack
+                  ? 'They liked you — match when you connect'
+                  : !isForYou
+                    ? 'Waiting for them to like you back'
+                    : person.active || 'Active recently'}
+            </AppText>
             {matchPct != null ? (
               <View style={styles.matchRow}>
                 <AppText style={styles.matchPct}>{matchPct}%</AppText>
                 <AppText style={styles.matchLabel}>matches your profile</AppText>
               </View>
             ) : null}
+            {isForYou && person.isGreeting && person.greetingNote ? (
+              <View style={styles.greetingCard}>
+                <AppText style={styles.greetingLabel}>Greeting note</AppText>
+                <AppText style={styles.greetingBody}>{person.greetingNote}</AppText>
+              </View>
+            ) : null}
+            {!isForYou && person.isGreeting && person.greetingNote ? (
+              <View style={styles.greetingCard}>
+                <AppText style={styles.greetingLabel}>Your greeting note</AppText>
+                <AppText style={styles.greetingBody}>{person.greetingNote}</AppText>
+              </View>
+            ) : null}
+            {!isForYou && person.theirGreetingNote ? (
+              <View style={styles.greetingCard}>
+                <AppText style={styles.greetingLabel}>Their greeting note</AppText>
+                <AppText style={styles.greetingBody}>{person.theirGreetingNote}</AppText>
+              </View>
+            ) : null}
           </View>
 
-          <StackedMatchCarousel
-            frontUri={frontUri}
-            backUri={backUri}
-            width={PHOTO_W}
-            height={PHOTO_H}
-            showHeart={!person.matched}
-            canLike={!person.matched}
-            liking={busy}
-            onLike={onMatch}
-            onSwipeNext={goNextPerson}
-            onSwipePrev={goPrevPerson}
-          />
+          <View style={[styles.carouselWrap, { width: PHOTO_W, height: PHOTO_H }]}>
+            <StackedMatchCarousel
+              frontUri={frontUri}
+              backUri={backUri}
+              width={PHOTO_W}
+              height={PHOTO_H}
+              showHeart={isForYou && !person.matched}
+              canLike={isForYou && !person.matched}
+              liking={busy}
+              onLike={onMatch}
+              onSwipeNext={goNextPerson}
+              onSwipePrev={goPrevPerson}
+            />
+            {!isForYou && person.matched ? (
+              <>
+                <FloatingHearts active />
+                <View style={styles.matchBanner} pointerEvents="none">
+                  <AppText style={styles.matchBannerText}>It's a match</AppText>
+                </View>
+              </>
+            ) : null}
+          </View>
 
           {likes.length > 1 ? (
             <View style={styles.personDots}>
@@ -347,32 +528,65 @@ const LikesScreen = ({ navigation }) => {
 
           {restBasics.length ? <ProfileBasicsCard items={restBasics} /> : null}
 
+          {isForYou && !person.matched ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.greetingBtn,
+                pressed && styles.greetingBtnPressed,
+              ]}
+              onPress={() => setGreetingOpen(true)}
+              disabled={busy}
+            >
+              <AppText style={styles.greetingBtnText}>Send a greeting</AppText>
+            </Pressable>
+          ) : null}
+
+          {person.matched ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.viewBtn,
+                pressed && styles.viewBtnPressed,
+              ]}
+              onPress={() => navigation.navigate('Matches')}
+            >
+              <AppText style={styles.viewBtnText}>Open Matches</AppText>
+            </Pressable>
+          ) : null}
+
           {boostNote ? <AppText style={styles.boostNote}>{boostNote}</AppText> : null}
           {errorText ? <AppText style={styles.error}>{errorText}</AppText> : null}
 
-          <Pressable
-            style={({ pressed }) => [
-              styles.viewBtn,
-              pressed && styles.viewBtnPressed,
-            ]}
-            onPress={openFullProfile}
-          >
-            <AppText style={styles.viewBtnText}>Discover More</AppText>
-          </Pressable>
+          {!person.matched ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.viewBtn,
+                pressed && styles.viewBtnPressed,
+              ]}
+              onPress={openFullProfile}
+            >
+              <AppText style={styles.viewBtnText}>Discover More</AppText>
+            </Pressable>
+          ) : null}
         </ScrollView>
       )}
 
-      <MatchConfirmModal
-        visible={matchOpen}
-        personName={matchedName}
-        content={null}
-        onCancel={() => {
-          setMatchOpen(false);
-          setMatchedName('');
+      <GreetingNoteSheet
+        visible={greetingOpen}
+        photoUri={frontUri}
+        subtitle={`Say hello to ${person?.name || 'them'}`}
+        loading={busy}
+        onClose={() => {
+          if (!busy) setGreetingOpen(false);
         }}
-        onMatch={() => {
-          setMatchOpen(false);
-          setMatchedName('');
+        onSend={sendGreeting}
+      />
+
+      <MatchCelebration
+        visible={celebration.visible}
+        personName={celebration.name}
+        onKeepBrowsing={() => setCelebration({ visible: false, name: '' })}
+        onOpenMatches={() => {
+          setCelebration({ visible: false, name: '' });
           navigation.navigate('Matches');
         }}
       />
@@ -391,8 +605,63 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     fontWeight: '600',
   },
+  segmentRow: {
+    flexDirection: 'row',
+    marginHorizontal: 24,
+    marginBottom: 12,
+    padding: 4,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0,0,0,0.05)',
+  },
+  segmentTab: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  segmentTabActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  segmentLabel: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: INK_MUTED,
+    fontFamily: BrandFont.ui,
+  },
+  segmentLabelActive: {
+    color: INK,
+    fontWeight: '700',
+  },
   scroll: { flex: 1, backgroundColor: CANVAS },
   content: { paddingBottom: 28 },
+  carouselWrap: {
+    alignSelf: 'center',
+    position: 'relative',
+    overflow: 'hidden',
+    borderRadius: 20,
+  },
+  matchBanner: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 45, 85, 0.92)',
+    alignItems: 'center',
+  },
+  matchBannerText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+    fontFamily: BrandFont.ui,
+  },
   upgradeWrap: {
     flex: 1,
     justifyContent: 'center',
@@ -431,6 +700,46 @@ const styles = StyleSheet.create({
   matchLabel: {
     color: INK_MUTED,
     fontSize: 15,
+  },
+  greetingCard: {
+    marginTop: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: INK,
+    backgroundColor: '#FFFFFF',
+  },
+  greetingLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: ACCENT,
+    marginBottom: 6,
+    fontFamily: BrandFont.ui,
+  },
+  greetingBody: {
+    fontSize: 16,
+    lineHeight: 22,
+    color: INK,
+    fontFamily: BrandFont.ui,
+  },
+  greetingBtn: {
+    marginTop: 16,
+    width: '100%',
+    height: 52,
+    borderRadius: 55,
+    borderWidth: 2,
+    borderColor: INK,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  greetingBtnPressed: { opacity: 0.88 },
+  greetingBtnText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: INK,
+    fontFamily: BrandFont.ui,
   },
   personDots: {
     flexDirection: 'row',

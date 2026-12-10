@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Image, Text, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DiscoverStack from './DiscoverStack';
 import LikesStack from './LikesStack';
@@ -15,7 +16,7 @@ import {
 import { ACCENT } from '../theme/brand';
 import { fetchMe, markHomeReached } from '../services/authService';
 import { getMyProfile, syncLocalProfilePhotos } from '../services/profileService';
-import { profilePhotoUri, setMyPhoto, subscribeMyPhoto } from '../services/myPhoto';
+import { getMyPhoto, profilePhotoUri, setMyPhoto, subscribeMyPhoto } from '../services/myPhoto';
 
 const Tab = createBottomTabNavigator();
 const INACTIVE = 'rgba(30,33,45,0.4)';
@@ -51,17 +52,31 @@ const Slot = ({ children }) => (
 const TAB_ICON = 26;
 const PROFILE_ICON = 28;
 
+const applyTabPhoto = (profile, setPhoto) => {
+  const uri = profilePhotoUri(profile);
+  setMyPhoto(uri);
+  setPhoto(uri);
+  return uri;
+};
+
 const MainTabs = ({ navigation }) => {
   const insets = useSafeAreaInsets();
-  const [myPhoto, setPhoto] = useState('');
+  const [myPhoto, setPhoto] = useState(() => getMyPhoto() || '');
 
   useEffect(() => subscribeMyPhoto(setPhoto), []);
 
-  useEffect(() => {
-    getMyProfile()
-      .then((profile) => setMyPhoto(profilePhotoUri(profile)))
-      .catch(() => {});
+  const loadTabPhoto = useCallback(() => {
+    return syncLocalProfilePhotos()
+      .then(() => getMyProfile())
+      .then((profile) => applyTabPhoto(profile, setPhoto))
+      .catch(() => '');
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadTabPhoto();
+    }, [loadTabPhoto]),
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -109,16 +124,13 @@ const MainTabs = ({ navigation }) => {
           return;
         }
         markHomeReached().catch(() => {});
-        syncLocalProfilePhotos()
-          .then(() => getMyProfile())
-          .then((profile) => setMyPhoto(profilePhotoUri(profile)))
-          .catch(() => {});
+        loadTabPhoto();
       })
       .catch(() => {});
     return () => {
       mounted = false;
     };
-  }, [navigation]);
+  }, [loadTabPhoto, navigation]);
 
   return (
     <Tab.Navigator

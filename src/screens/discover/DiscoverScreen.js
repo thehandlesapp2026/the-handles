@@ -16,6 +16,7 @@ import Svg, { Defs, LinearGradient, Stop, Rect, Path, SvgXml } from 'react-nativ
 import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
 import SuccessMoment from '../../components/SuccessMoment';
+import GreetingNoteSheet from '../../components/dating/GreetingNoteSheet';
 import FloatingHearts from '../../components/FloatingHearts';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import { IconHeart, IconRewind } from '../../components/icons/SvgIcon';
@@ -41,6 +42,10 @@ const SEG_H = 12;
 const HINT_H = 36;
 /** Slightly shorter photo card so the swipe hint clears the tab bar. */
 const CARD_HEIGHT_TRIM = 10;
+/** Grey circle actions — match Figma asset render size (no extra hit padding). */
+const SECONDARY_FAB = 52;
+const GREETING_FAB = 46;
+const UNDO_FAB = 32;
 
 const ageFromBirthday = (birthday) => {
   if (!birthday) return null;
@@ -128,6 +133,7 @@ const DiscoverScreen = ({ navigation, route }) => {
   const [burst, setBurst] = useState(null); // 'like' | 'reject' | null
   const [canUndo, setCanUndo] = useState(false);
   const [me, setMe] = useState(null);
+  const [greetingOpen, setGreetingOpen] = useState(false);
 
   const historyRef = useRef([]);
   const hasLoadedRef = useRef(false);
@@ -451,20 +457,31 @@ const DiscoverScreen = ({ navigation, route }) => {
     navigation.navigate('ProfileDetail', { userId: id, preview: profile, ...extraParams });
   };
 
-  const onGreeting = async () => {
+  const openGreetingSheet = () => {
     const userId = profile?.userId || profile?.id;
     if (!userId || sending) return;
     if (isUnverified) {
       openVerify();
       return;
     }
+    setGreetingOpen(true);
+  };
+
+  const sendGreeting = async (comment) => {
+    const userId = profile?.userId || profile?.id;
+    if (!userId || sending) return;
     const now = Date.now();
     if (now - lastLikeAt.current < 480) return;
     lastLikeAt.current = now;
     setSending(true);
     try {
       await playBurst('like');
-      const result = await likeProfile(userId, { kind: 'greeting', photoIndex });
+      const result = await likeProfile(userId, {
+        kind: 'greeting',
+        photoIndex,
+        comment: comment || undefined,
+      });
+      setGreetingOpen(false);
       setLikesLeft(result?.entitlement?.remaining ?? null);
       const matched = Boolean(result?.matched);
       setSuccess({
@@ -482,10 +499,12 @@ const DiscoverScreen = ({ navigation, route }) => {
     } catch (error) {
       const code = error?.response?.data?.data?.code;
       if (code === 'LIKES_EXHAUSTED') {
+        setGreetingOpen(false);
         navigation.navigate('Subscription');
         return;
       }
       if (code === 'EMAIL_UNVERIFIED' || code === 'FACE_REQUIRED') {
+        setGreetingOpen(false);
         openVerify();
         return;
       }
@@ -505,11 +524,13 @@ const DiscoverScreen = ({ navigation, route }) => {
     setPhotoIndex((value) => (value - 1 + count) % count);
   }, [photos.length]);
 
-  // Tap left = previous photo, tap right = next. Center advances; a quick second tap likes.
+  // Tap right = next photo. Center: double-tap likes, single tap next photo.
+  // Left edge is only for the rewind control (previous profile, not previous photo).
   const onCardPress = (event) => {
     const x = event?.nativeEvent?.locationX ?? cardW / 2;
-    if (x < cardW * 0.35) {
-      prevPhoto();
+    if (x < cardW * 0.24) return;
+    if (x > cardW * 0.72) {
+      nextPhoto();
       return;
     }
     const now = Date.now();
@@ -640,51 +661,41 @@ const DiscoverScreen = ({ navigation, route }) => {
             {...cardPan.panHandlers}
           >
             <View style={[styles.cardStack, { width: cardW }]}>
-              <Pressable
-                style={[styles.card, { width: cardW, height: cardH }]}
-                onPress={onCardPress}
-              >
-                {activePhoto ? (
-                  <Image source={{ uri: activePhoto }} style={styles.photo} resizeMode="cover" />
-                ) : (
-                  <View style={[styles.photo, styles.photoEmpty]}>
-                    <AppText style={styles.photoEmptyText}>No photo yet</AppText>
-                  </View>
-                )}
-                {activePhoto ? <PhotoShade /> : null}
-                <FloatingHearts active={burst === 'like'} />
-
-                {burst === 'reject' ? (
-                  <Animated.View
-                    pointerEvents="none"
-                    style={[
-                      styles.burst,
-                      { opacity: burstOpacity, transform: [{ scale: burstScale }] },
-                    ]}
-                  >
-                    <View style={styles.rejectBurst}>
-                      <AppText style={styles.rejectX}>✕</AppText>
+              <View style={[styles.card, { width: cardW, height: cardH }]}>
+                <Pressable style={styles.photoTap} onPress={onCardPress}>
+                  {activePhoto ? (
+                    <Image source={{ uri: activePhoto }} style={styles.photo} resizeMode="cover" />
+                  ) : (
+                    <View style={[styles.photo, styles.photoEmpty]}>
+                      <AppText style={styles.photoEmptyText}>No photo yet</AppText>
                     </View>
-                  </Animated.View>
-                ) : null}
+                  )}
+                  {activePhoto ? <PhotoShade /> : null}
+                  <FloatingHearts active={burst === 'like'} />
 
-                <View style={[styles.actions, { bottom: fabBottom }]}>
+                  {burst === 'reject' ? (
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[
+                        styles.burst,
+                        { opacity: burstOpacity, transform: [{ scale: burstScale }] },
+                      ]}
+                    >
+                      <View style={styles.rejectBurst}>
+                        <AppText style={styles.rejectX}>✕</AppText>
+                      </View>
+                    </Animated.View>
+                  ) : null}
+                </Pressable>
+
+                <View style={[styles.actions, { bottom: fabBottom }]} pointerEvents="box-none">
                   <Pressable
-                    style={[styles.undoFab, !canUndo && styles.undoFabOff]}
-                    onPress={undoLast}
-                    disabled={!canUndo || sending}
-                    hitSlop={8}
-                    accessibilityLabel="Rewind last pass"
-                  >
-                    <IconRewind color="#FFFFFF" size={22} />
-                  </Pressable>
-                  <Pressable
-                    style={sending ? styles.fabDisabled : null}
+                    style={[styles.secondaryFab, sending && styles.fabDisabled]}
                     onPress={reject}
                     disabled={sending}
                     accessibilityLabel="Pass"
                   >
-                    <SvgXml xml={DISCOVER_CROSS} width={52} height={52} />
+                    <SvgXml xml={DISCOVER_CROSS} width={SECONDARY_FAB} height={SECONDARY_FAB} />
                   </Pressable>
                   <Pressable
                     onPress={sendLike}
@@ -703,14 +714,29 @@ const DiscoverScreen = ({ navigation, route }) => {
                     />
                   </Pressable>
                   <Pressable
-                    style={sending ? styles.fabDisabled : null}
-                    onPress={onGreeting}
+                    style={[styles.greetingFab, sending && styles.fabDisabled]}
+                    onPress={openGreetingSheet}
                     disabled={sending}
                     accessibilityLabel="Send greeting"
                   >
-                    <SvgXml xml={DISCOVER_BOOKMARK} width={52} height={52} />
+                    <SvgXml xml={DISCOVER_BOOKMARK} width={GREETING_FAB} height={GREETING_FAB} />
                   </Pressable>
-                  <View style={styles.undoBalance} />
+                </View>
+              </View>
+
+              <Pressable
+                style={[
+                  styles.undoSide,
+                  { height: cardH, left: -(UNDO_FAB / 2) },
+                  !canUndo && styles.undoSideOff,
+                ]}
+                onPress={undoLast}
+                disabled={!canUndo || sending}
+                hitSlop={10}
+                accessibilityLabel="Back to previous profile"
+              >
+                <View style={styles.undoFab}>
+                  <IconRewind color="#FFFFFF" size={22} />
                 </View>
               </Pressable>
 
@@ -783,6 +809,16 @@ const DiscoverScreen = ({ navigation, route }) => {
           </Animated.View>
         </View>
       )}
+
+      <GreetingNoteSheet
+        visible={greetingOpen}
+        photoUri={activePhoto}
+        loading={sending}
+        onClose={() => {
+          if (!sending) setGreetingOpen(false);
+        }}
+        onSend={sendGreeting}
+      />
 
       <SuccessMoment
         visible={success.visible}
@@ -858,16 +894,34 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 6,
   },
+  undoSide: {
+    position: 'absolute',
+    top: 0,
+    left:2,
+    justifyContent: 'center',
+    zIndex: 12,
+  },
+  undoSideOff: { opacity: 0.45 },
   undoFab: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: UNDO_FAB,
+    height: UNDO_FAB,
+    borderRadius: UNDO_FAB / 2,
     backgroundColor: 'rgba(0,0,0,0.72)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  undoFabOff: { opacity: 0.45 },
-  undoBalance: { width: 42, height: 42 },
+  secondaryFab: {
+    width: SECONDARY_FAB,
+    height: SECONDARY_FAB,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  greetingFab: {
+    width: GREETING_FAB,
+    height: GREETING_FAB,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   filterBtn: {
     width: 40,
     height: 40,
@@ -921,12 +975,14 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'flex-start',
-    paddingHorizontal: 0,
+    paddingHorizontal: UNDO_FAB / 2,
     paddingBottom: 2,
   },
   cardStack: {
     alignItems: 'center',
     width: '100%',
+    position: 'relative',
+    overflow: 'visible',
   },
   card: {
     borderRadius: 20,
@@ -941,6 +997,10 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 4, height: 4 },
   },
   photo: { width: '100%', height: '100%' },
+  photoTap: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 1,
+  },
   photoEmpty: { backgroundColor: '#D9D9D9', alignItems: 'center', justifyContent: 'center' },
   photoEmptyText: { color: '#666', fontWeight: '600' },
   burst: {

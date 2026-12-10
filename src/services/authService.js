@@ -1,4 +1,5 @@
 import apiClient, { getAccessToken, setAccessToken } from './apiClient';
+import { setMyPhoto } from './myPhoto';
 import { connectSocket, disconnectSocket } from './socketService';
 import {
   bootstrapFirebaseMessaging,
@@ -88,6 +89,7 @@ export const logout = async () => {
   disconnectSocket();
   await signOutFirebase();
   await setAccessToken(null);
+  setMyPhoto('');
 };
 
 /**
