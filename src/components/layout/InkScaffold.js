@@ -44,11 +44,11 @@ const InkScaffold = ({
         {(title || onBack || right) && (
           <View style={styles.header}>
             {onBack ? (
-              <Pressable onPress={onBack} hitSlop={12} style={styles.side}>
+              <Pressable onPress={onBack} hitSlop={12} style={[styles.side, styles.sideLeft]}>
                 <IconBack color={INK} />
               </Pressable>
             ) : (
-              <View style={styles.side} />
+              <View style={[styles.side, styles.sideLeft]} />
             )}
             <AppText
               variant="subheading"
@@ -101,8 +101,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  side: { width: 56, minHeight: 40, justifyContent: 'center' },
-  sideRight: { alignItems: 'flex-end' },
+  side: { minHeight: 40, justifyContent: 'center' },
+  sideLeft: { width: 56 },
+  sideRight: { alignItems: 'flex-end', flexShrink: 0 },
   headerTitle: { flex: 1, letterSpacing: -0.3 },
   content: { flex: 1, paddingHorizontal: 24 },
   subtitle: { marginBottom: 18, lineHeight: 22 },

@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Image, Text, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DiscoverStack from './DiscoverStack';
@@ -14,7 +14,8 @@ import {
 } from '../components/icons/SvgIcon';
 import { ACCENT } from '../theme/brand';
 import { fetchMe, markHomeReached } from '../services/authService';
-import { syncLocalProfilePhotos } from '../services/profileService';
+import { getMyProfile, syncLocalProfilePhotos } from '../services/profileService';
+import { profilePhotoUri, setMyPhoto, subscribeMyPhoto } from '../services/myPhoto';
 
 const Tab = createBottomTabNavigator();
 const INACTIVE = 'rgba(30,33,45,0.4)';
@@ -47,10 +48,20 @@ const Slot = ({ children }) => (
   </View>
 );
 
-const TAB_ICON = 30;
+const TAB_ICON = 26;
+const PROFILE_ICON = 28;
 
 const MainTabs = ({ navigation }) => {
   const insets = useSafeAreaInsets();
+  const [myPhoto, setPhoto] = useState('');
+
+  useEffect(() => subscribeMyPhoto(setPhoto), []);
+
+  useEffect(() => {
+    getMyProfile()
+      .then((profile) => setMyPhoto(profilePhotoUri(profile)))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -98,7 +109,10 @@ const MainTabs = ({ navigation }) => {
           return;
         }
         markHomeReached().catch(() => {});
-        syncLocalProfilePhotos().catch(() => {});
+        syncLocalProfilePhotos()
+          .then(() => getMyProfile())
+          .then((profile) => setMyPhoto(profilePhotoUri(profile)))
+          .catch(() => {});
       })
       .catch(() => {});
     return () => {
@@ -171,10 +185,36 @@ const MainTabs = ({ navigation }) => {
       <Tab.Screen
         name="Profile"
         component={ProfileStack}
+        listeners={({ navigation: tabNav }) => ({
+          tabPress: (event) => {
+            const profileRoute = tabNav.getState()?.routes?.find((route) => route.name === 'Profile');
+            const nested = profileRoute?.state;
+            const current = nested?.routes?.[nested.index ?? 0]?.name;
+            if (!current || current === 'MeHome') return;
+            event.preventDefault();
+            tabNav.navigate('Profile', {
+              state: { routes: [{ name: 'MeHome' }] },
+            });
+          },
+        })}
         options={{
           tabBarIcon: ({ color, focused }) => (
             <Slot>
-              <IconProfile color={focused ? color : INACTIVE} size={TAB_ICON} filled={focused} />
+              {myPhoto ? (
+                <Image
+                  key={myPhoto}
+                  source={{ uri: myPhoto }}
+                  style={{
+                    width: PROFILE_ICON,
+                    height: PROFILE_ICON,
+                    borderRadius: PROFILE_ICON / 2,
+                    borderWidth: focused ? 2 : 0,
+                    borderColor: color,
+                  }}
+                />
+              ) : (
+                <IconProfile color={focused ? color : INACTIVE} size={TAB_ICON} filled={focused} />
+              )}
             </Slot>
           ),
         }}

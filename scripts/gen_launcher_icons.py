@@ -1,48 +1,70 @@
-from PIL import Image
+"""Build launcher icons with a small centered H, not an edge-to-edge mark."""
+from PIL import Image, ImageDraw
 import os
 
 src = r'd:\Raj\hinge\mobileapp\hingeapp\src\assets\branding\logo-square.png'
 img = Image.open(src).convert('RGBA')
-pixels = img.load()
 w, h = img.size
+px = img.load()
+xs, ys = [], []
 for y in range(h):
     for x in range(w):
-        r, g, b, a = pixels[x, y]
-        if r > 240 and g > 240 and b > 240:
-            pixels[x, y] = (r, g, b, 0)
-        elif r > 220 and g > 220 and b > 220 and a > 0:
-            fade = int(a * (1 - (min(r, g, b) - 220) / 35.0))
-            pixels[x, y] = (r, g, b, max(0, fade))
+        r, g, b, a = px[x, y]
+        if a > 40 and r > 220 and g > 220 and b > 220:
+            xs.append(x)
+            ys.append(y)
+mark = img.crop((min(xs), min(ys), max(xs) + 1, max(ys) + 1))
+# Keep only the white H so the teal tile shows around it.
+mp = mark.load()
+mw, mh = mark.size
+for y in range(mh):
+    for x in range(mw):
+        r, g, b, a = mp[x, y]
+        if not (a > 40 and r > 220 and g > 220 and b > 220):
+            mp[x, y] = (0, 0, 0, 0)
 
 out_root = r'd:\Raj\hinge\mobileapp\hingeapp\android\app\src\main\res'
-sizes = {
+TEAL = (0, 171, 187, 255)
+# Adaptive foreground is larger than the visible face. 0.34 of that canvas
+# is about half of the icon the user sees.
+FG_FRACTION = 0.34
+LEGACY_FRACTION = 0.50
+
+def scaled(canvas_size, fraction):
+    target = max(1, int(canvas_size * fraction))
+    scale = target / float(max(mark.size))
+    nw = max(1, int(mark.size[0] * scale))
+    nh = max(1, int(mark.size[1] * scale))
+    return mark.resize((nw, nh), Image.LANCZOS)
+
+fg_sizes = {
+    'mipmap-mdpi': 108,
+    'mipmap-hdpi': 162,
+    'mipmap-xhdpi': 216,
+    'mipmap-xxhdpi': 324,
+    'mipmap-xxxhdpi': 432,
+}
+legacy_sizes = {
     'mipmap-mdpi': 48,
     'mipmap-hdpi': 72,
     'mipmap-xhdpi': 96,
     'mipmap-xxhdpi': 144,
     'mipmap-xxxhdpi': 192,
 }
-for folder, size in sizes.items():
+
+for folder, size in fg_sizes.items():
     canvas = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-    mark = img.resize((int(size * 0.82), int(size * 0.82)), Image.LANCZOS)
-    ox = (size - mark.size[0]) // 2
-    oy = (size - mark.size[1]) // 2
-    canvas.paste(mark, (ox, oy), mark)
+    glyph = scaled(size, FG_FRACTION)
+    canvas.paste(glyph, ((size - glyph.size[0]) // 2, (size - glyph.size[1]) // 2), glyph)
+    canvas.save(os.path.join(out_root, folder, 'ic_launcher_foreground.png'))
+    print('fg', folder, glyph.size)
+
+for folder, size in legacy_sizes.items():
+    canvas = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+    ImageDraw.Draw(canvas).ellipse((0, 0, size - 1, size - 1), fill=TEAL)
+    glyph = scaled(size, LEGACY_FRACTION)
+    canvas.paste(glyph, ((size - glyph.size[0]) // 2, (size - glyph.size[1]) // 2), glyph)
     dest = os.path.join(out_root, folder)
     canvas.save(os.path.join(dest, 'ic_launcher.png'))
     canvas.save(os.path.join(dest, 'ic_launcher_round.png'))
-    print('wrote', folder, size)
-
-ios = r'd:\Raj\hinge\mobileapp\hingeapp\ios\hingeapp\Images.xcassets\AppIcon.appiconset\Icon-1024.png'
-if os.path.exists(ios):
-    big = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
-    mark = img.resize((840, 840), Image.LANCZOS)
-    big.paste(mark, ((1024 - 840) // 2, (1024 - 840) // 2), mark)
-    teal = Image.new('RGBA', (1024, 1024), (0, 171, 187, 255))
-    teal.alpha_composite(big)
-    teal.convert('RGB').save(ios)
-    print('wrote ios 1024 on teal')
-
-clean = r'd:\Raj\hinge\mobileapp\hingeapp\src\assets\branding\logo-icon-transparent.png'
-img.save(clean)
-print('saved', clean)
+    print('legacy', folder, glyph.size)

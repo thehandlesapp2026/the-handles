@@ -17,6 +17,7 @@ import BoostBadge from '../../components/dating/BoostBadge';
 import { isEmailUnverifiedError, openVerifyEmail } from '../../navigation/navigationRef';
 import { EmptyStateCard } from '../../components/EmptyStateArt';
 import {
+  IconBolt,
   IconCake,
   IconPeople,
   IconPin,
@@ -208,6 +209,7 @@ const LikesScreen = ({ navigation }) => {
       title="Likes You"
       right={
         <Pressable
+          style={styles.boostBtn}
           onPress={async () => {
             try {
               await activateBoost();
@@ -231,7 +233,8 @@ const LikesScreen = ({ navigation }) => {
             }
           }}
         >
-          <AppText variant="caption" color={INK}>
+          <IconBolt color={ACCENT} size={24} />
+          <AppText variant="caption" color={INK} style={styles.boostLabel}>
             Boost
           </AppText>
         </Pressable>
@@ -378,6 +381,16 @@ const LikesScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
+  boostBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  boostLabel: {
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: '600',
+  },
   scroll: { flex: 1, backgroundColor: CANVAS },
   content: { paddingBottom: 28 },
   upgradeWrap: {

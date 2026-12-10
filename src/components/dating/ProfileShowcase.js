@@ -96,10 +96,11 @@ const ProfileShowcase = ({
 
   const datingFacts = useMemo(
     () =>
-      [{ label: 'Looking for', value: textValue(profile?.intention) }].filter(
-        (row) => row.value,
-      ),
-    [profile],
+      [
+        { label: 'Looking for', value: textValue(profile?.intention) },
+        { label: 'Interested in', value: interestedInList.join(', ') },
+      ].filter((row) => row.value),
+    [profile, interestedInList],
   );
 
   const lifestyleFacts = useMemo(
@@ -177,20 +178,13 @@ const ProfileShowcase = ({
     <ProfileSectionCard title="About me">{aboutText}</ProfileSectionCard>
   ) : null;
   const basicsBlock = <FactSection title="Basics" rows={basicFacts} />;
-  const datingBlock =
-    datingFacts.length || interestedInList.length ? (
-      <ProfileSectionCard title="Dating preferences">
-        {datingFacts.map((row) => (
-          <ProfileFactRow key={row.label} label={row.label} value={row.value} />
-        ))}
-        {interestedInList.length ? (
-          <View style={styles.interestedWrap}>
-            <AppText style={styles.interestedLabel}>Interested in</AppText>
-            <ProfileChipRow items={interestedInList} />
-          </View>
-        ) : null}
-      </ProfileSectionCard>
-    ) : null;
+  const datingBlock = datingFacts.length ? (
+    <ProfileSectionCard title="Dating preferences">
+      {datingFacts.map((row) => (
+        <ProfileFactRow key={row.label} label={row.label} value={row.value} />
+      ))}
+    </ProfileSectionCard>
+  ) : null;
   const lifestyleBlock = <FactSection title="Lifestyle" rows={lifestyleFacts} />;
   const careerBlock = <FactSection title="Education & career" rows={careerFacts} />;
   const interestsBlock = interestList.length ? (
@@ -340,15 +334,6 @@ const styles = StyleSheet.create({
   matchLabel: {
     color: INK_MUTED,
     fontSize: 14,
-  },
-  interestedWrap: {
-    marginTop: 6,
-  },
-  interestedLabel: {
-    color: INK_MUTED,
-    fontSize: 14,
-    marginBottom: 8,
-    fontFamily: BrandFont.ui,
   },
   photoEmpty: {
     width: '100%',

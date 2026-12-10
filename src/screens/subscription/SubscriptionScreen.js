@@ -759,6 +759,21 @@ const SubscriptionScreen = ({ navigation, route }) => {
     }
   };
 
+  const backToProfile = () => {
+    const routeNames = navigation.getState()?.routeNames || [];
+    if (routeNames.includes('MeHome')) {
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'MeHome' }],
+      });
+      return;
+    }
+    if (navigation.canGoBack()) navigation.popToTop();
+    navigation.getParent()?.navigate('Profile', {
+      state: { routes: [{ name: 'MeHome' }] },
+    });
+  };
+
   const ctaLabel = () => {
     if (loading && buyingKind === 'subscription') return 'Please wait…';
     if (!selectedSub) return 'Select a membership';
@@ -769,7 +784,7 @@ const SubscriptionScreen = ({ navigation, route }) => {
     return (
       <InkScaffold
         title="Membership"
-        onBack={() => navigation.goBack()}
+        onBack={backToProfile}
         right={
           <Pressable onPress={restore} hitSlop={10} disabled={loading}>
             <AppText style={styles.restoreHeader}>Restore</AppText>
@@ -784,7 +799,7 @@ const SubscriptionScreen = ({ navigation, route }) => {
   return (
     <InkScaffold
       title="Membership"
-      onBack={() => navigation.goBack()}
+      onBack={backToProfile}
       right={
         <Pressable onPress={restore} hitSlop={10} disabled={loading}>
           <AppText style={styles.restoreHeader}>Restore</AppText>

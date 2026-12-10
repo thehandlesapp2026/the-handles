@@ -18,7 +18,7 @@ import AppText from '../../components/AppText';
 import SuccessMoment from '../../components/SuccessMoment';
 import FloatingHearts from '../../components/FloatingHearts';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
-import { IconHeart } from '../../components/icons/SvgIcon';
+import { IconHeart, IconRewind } from '../../components/icons/SvgIcon';
 import { BrandFont } from '../../theme/fonts';
 import {
   DISCOVER_BOOKMARK,
@@ -119,7 +119,12 @@ const DiscoverScreen = ({ navigation, route }) => {
   const [sending, setSending] = useState(false);
   const [, setLikesLeft] = useState(null);
   const [likedFlash, setLikedFlash] = useState(false);
-  const [success, setSuccess] = useState({ visible: false, title: '', message: '' });
+  const [success, setSuccess] = useState({
+    visible: false,
+    title: '',
+    message: '',
+    goMatches: false,
+  });
   const [burst, setBurst] = useState(null); // 'like' | 'reject' | null
   const [canUndo, setCanUndo] = useState(false);
   const [me, setMe] = useState(null);
@@ -136,7 +141,7 @@ const DiscoverScreen = ({ navigation, route }) => {
   const bodyAnim = useRef(new Animated.Value(fromSplash ? 0 : 1)).current;
   const lastTap = useRef(0);
   const lastLikeAt = useRef(0);
-
+  const likedIds = useRef(new Set());
 
   useEffect(() => {
     if (!fromSplash) return undefined;
@@ -158,6 +163,11 @@ const DiscoverScreen = ({ navigation, route }) => {
   }, [bodyAnim, fromSplash, headerAnim]);
 
   const profile = profiles[index] || null;
+  const profileId = profile?.userId || profile?.id || '';
+
+  useEffect(() => {
+    setLikedFlash(profileId ? likedIds.current.has(String(profileId)) : false);
+  }, [profileId]);
   const profileAge = resolveAge(profile);
   const photos = profile?.photos?.length ? profile.photos : [null];
   const activePhoto = photos[Math.min(photoIndex, photos.length - 1)];
@@ -318,15 +328,13 @@ const DiscoverScreen = ({ navigation, route }) => {
     }
     const id = last.profile.userId || last.profile.id;
     setProfiles((rows) => {
-      const exists = rows.some((p) => (p.userId || p.id) === id);
-      if (exists) return rows;
-      const next = [...rows];
-      next.splice(index, 0, last.profile);
-      return next;
+      const rest = rows.filter((p) => (p.userId || p.id) !== id);
+      return [last.profile, ...rest];
     });
+    setIndex(0);
     setPhotoIndex(last.photoIndex ?? 0);
     setCanUndo(historyRef.current.length > 0);
-  }, [index]);
+  }, []);
 
   const playBurst = (type) =>
     new Promise((resolve) => {
@@ -390,21 +398,24 @@ const DiscoverScreen = ({ navigation, route }) => {
     const now = Date.now();
     if (now - lastLikeAt.current < 480) return;
     lastLikeAt.current = now;
+    const alreadyLiked = likedIds.current.has(String(userId));
     setSending(true);
     setLikedFlash(true);
     try {
       await playBurst('like');
-      const result = await likeProfile(userId, { kind: 'like', photoIndex });
-      setLikesLeft(result?.entitlement?.remaining ?? null);
-      if (result?.matched) {
-        setSuccess({
-          visible: true,
-          title: 'It’s a match!',
-          message: 'You can chat now in Matches.',
-        });
+      if (!alreadyLiked) {
+        const result = await likeProfile(userId, { kind: 'like', photoIndex });
+        likedIds.current.add(String(userId));
+        setLikesLeft(result?.entitlement?.remaining ?? null);
+        if (result?.matched) {
+          setSuccess({
+            visible: true,
+            title: 'It’s a match',
+            message: 'You can chat now in Matches.',
+            goMatches: false,
+          });
+        }
       }
-      await animateAway();
-      removeCurrent();
     } catch (error) {
       const code = error?.response?.data?.data?.code;
       if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
@@ -417,7 +428,7 @@ const DiscoverScreen = ({ navigation, route }) => {
       }
       setLoadError(error?.response?.data?.message || 'Like not sent. Try again.');
     } finally {
-      setLikedFlash(false);
+      setLikedFlash(likedIds.current.has(String(userId)));
       setSending(false);
     }
   };
@@ -455,18 +466,16 @@ const DiscoverScreen = ({ navigation, route }) => {
       await playBurst('like');
       const result = await likeProfile(userId, { kind: 'greeting', photoIndex });
       setLikesLeft(result?.entitlement?.remaining ?? null);
-      if (result?.matched) {
-        setSuccess({
-          visible: true,
-          title: 'It’s a match',
-          message: 'You can chat now in Matches.',
-        });
-      } else {
-        setSuccess({
-          visible: true,
-          title: 'Greeting sent',
-          message: 'They’ll see your hello in Likes.',
-        });
+      const matched = Boolean(result?.matched);
+      setSuccess({
+        visible: true,
+        title: matched ? 'It’s a match' : 'Greeting sent',
+        message: matched
+          ? 'You can chat now in Matches.'
+          : 'They’ll see your hello in Likes.',
+        goMatches: matched,
+      });
+      if (!matched) {
         await animateAway();
         removeCurrent();
       }
@@ -496,14 +505,10 @@ const DiscoverScreen = ({ navigation, route }) => {
     setPhotoIndex((value) => (value - 1 + count) % count);
   }, [photos.length]);
 
-  // Tap: left = next (Instagram/Hinge feel), right = previous — fixes reverse scrolling.
+  // Tap left = previous photo, tap right = next. Center advances; a quick second tap likes.
   const onCardPress = (event) => {
     const x = event?.nativeEvent?.locationX ?? cardW / 2;
-    if (x < cardW * 0.4) {
-      nextPhoto();
-      return;
-    }
-    if (x > cardW * 0.6) {
+    if (x < cardW * 0.35) {
       prevPhoto();
       return;
     }
@@ -671,7 +676,7 @@ const DiscoverScreen = ({ navigation, route }) => {
                     hitSlop={8}
                     accessibilityLabel="Rewind last pass"
                   >
-                    <AppText style={styles.undoGlyph}>↺</AppText>
+                    <IconRewind color="#FFFFFF" size={22} />
                   </Pressable>
                   <Pressable
                     style={sending ? styles.fabDisabled : null}
@@ -728,7 +733,7 @@ const DiscoverScreen = ({ navigation, route }) => {
                         styles.name,
                         {
                           fontSize: Math.round(26 * Math.min(scale, 1.05)),
-                          lineHeight: Math.round(28 * Math.min(scale, 1.05)),
+                          lineHeight: Math.round(36 * Math.min(scale, 1.05)),
                         },
                       ]}
                       numberOfLines={1}
@@ -784,8 +789,12 @@ const DiscoverScreen = ({ navigation, route }) => {
         title={success.title}
         message={success.message}
         onDone={() => {
-          setSuccess({ visible: false, title: '', message: '' });
-          navigation.getParent()?.navigate('Matches');
+          const goMatches = success.goMatches;
+          setSuccess({ visible: false, title: '', message: '', goMatches: false });
+          if (goMatches) {
+            navigation.getParent()?.navigate('Matches');
+            return;
+          }
         }}
       />
       </Animated.View>
@@ -859,12 +868,6 @@ const styles = StyleSheet.create({
   },
   undoFabOff: { opacity: 0.45 },
   undoBalance: { width: 42, height: 42 },
-  undoGlyph: {
-    color: '#FFFFFF',
-    fontSize: 24,
-    fontWeight: '700',
-    lineHeight: 28,
-  },
   filterBtn: {
     width: 40,
     height: 40,

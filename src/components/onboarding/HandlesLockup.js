@@ -15,7 +15,9 @@ const HandlesLockup = ({ size = 'header', hideWord = false }) => {
         ? { xml: HANDLES_H, markW: 40, markH: 43, word: styles.wordWelcome }
       : size === 'signup'
         ? { xml: HANDLES_H, markW: 34, markH: 36, word: styles.wordSignup }
-        : { xml: HANDLES_H_HEADER, markW: 26, markH: 28, word: styles.wordHeader };
+        : size === 'chat'
+          ? { xml: HANDLES_H, markW: 42, markH: 45, word: styles.wordHeader }
+          : { xml: HANDLES_H_HEADER, markW: 26, markH: 28, word: styles.wordHeader };
   return (
     <View style={styles.row} accessibilityRole="header">
       <SvgXml xml={dims.xml} width={dims.markW} height={dims.markH} />

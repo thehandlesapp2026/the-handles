@@ -219,10 +219,11 @@ const ProfileDetailScreen = ({ navigation, route }) => {
 
   const datingFacts = useMemo(
     () =>
-      [{ label: 'Looking for', value: textValue(profile?.intention) }].filter(
-        (row) => row.value,
-      ),
-    [profile],
+      [
+        { label: 'Looking for', value: textValue(profile?.intention) },
+        { label: 'Interested in', value: interestedInList.join(', ') },
+      ].filter((row) => row.value),
+    [profile, interestedInList],
   );
 
   const pronounsLabel = textValue(profile?.pronouns);
@@ -416,20 +417,13 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   ) : null;
 
   const basicsBlock = <FactSection title="Basics" rows={basicFacts} />;
-  const datingBlock =
-    datingFacts.length || interestedInList.length ? (
-      <ProfileSectionCard title="Dating preferences">
-        {datingFacts.map((row) => (
-          <ProfileFactRow key={row.label} label={row.label} value={row.value} />
-        ))}
-        {interestedInList.length ? (
-          <View style={styles.interestedWrap}>
-            <AppText style={styles.interestedLabel}>Interested in</AppText>
-            <ProfileChipRow items={interestedInList} />
-          </View>
-        ) : null}
-      </ProfileSectionCard>
-    ) : null;
+  const datingBlock = datingFacts.length ? (
+    <ProfileSectionCard title="Dating preferences">
+      {datingFacts.map((row) => (
+        <ProfileFactRow key={row.label} label={row.label} value={row.value} />
+      ))}
+    </ProfileSectionCard>
+  ) : null;
   const lifestyleBlock = <FactSection title="Lifestyle" rows={lifestyleFacts} />;
   const careerBlock = <FactSection title="Education & career" rows={careerFacts} />;
   const interestsBlock = interestList.length ? (
@@ -574,7 +568,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
             </AppText>
           ) : null}
 
-          {profile?.canChat ? (
+          {/* {profile?.canChat ? (
             <Pressable
               style={styles.chatCta}
               onPress={() => {
@@ -595,7 +589,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
             >
               <AppText style={styles.chatCtaText}>Open chat</AppText>
             </Pressable>
-          ) : null}
+          ) : null} */}
         </ScrollView>
       )}
 
@@ -757,15 +751,6 @@ const styles = StyleSheet.create({
     marginTop: 6,
     color: INK_MUTED,
     fontSize: 14,
-    fontFamily: BrandFont.uiRegular,
-  },
-  interestedWrap: {
-    marginTop: 6,
-  },
-  interestedLabel: {
-    color: INK_MUTED,
-    fontSize: 14,
-    marginBottom: 10,
     fontFamily: BrandFont.uiRegular,
   },
   photoEmpty: {

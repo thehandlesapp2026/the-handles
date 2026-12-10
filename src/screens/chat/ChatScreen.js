@@ -1,19 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Dimensions,
   FlatList,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  Text,
   TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
+import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import ProfileShowcase from '../../components/dating/ProfileShowcase';
 import VoiceMessageBubble from '../../components/chat/VoiceMessageBubble';
 import AudioWaveform from '../../components/chat/AudioWaveform';
@@ -55,11 +59,31 @@ import {
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
 import { showAppAlert } from '../../components/AppAlertHost';
+import EMOJI_CATEGORIES from '../../data/chatEmojis';
 
 const TABS = [
   { id: 'chat', label: 'Chat' },
   { id: 'profile', label: 'Profile' },
 ];
+
+const EMOJI_SPLIT = /(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)/gu;
+
+const RichLine = ({ text, color }) => {
+  const parts = String(text || '').split(EMOJI_SPLIT);
+  return (
+    <AppText color={color}>
+      {parts.map((part, index) =>
+        part && /^\p{Extended_Pictographic}/u.test(part) ? (
+          <Text key={`${part}-${index}`} style={styles.emojiInline}>
+            {part}
+          </Text>
+        ) : (
+          <Text key={`t-${index}`}>{part}</Text>
+        ),
+      )}
+    </AppText>
+  );
+};
 
 const dayKey = (value) => {
   const d = new Date(value);
@@ -135,6 +159,26 @@ const ChatScreen = ({ navigation, route }) => {
   const [recordMeter, setRecordMeter] = useState(-40);
   const [previewPath, setPreviewPath] = useState('');
   const [previewMs, setPreviewMs] = useState(0);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [emojiCat, setEmojiCat] = useState(EMOJI_CATEGORIES[0].id);
+  const [keyboardPad, setKeyboardPad] = useState(0);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const show = Keyboard.addListener(showEvent, (event) => {
+      const screenH = Dimensions.get('window').height;
+      const top = event?.endCoordinates?.screenY;
+      const overlap = top == null ? 0 : Math.max(0, screenH - top);
+      setKeyboardPad(Platform.OS === 'android' ? overlap : 0);
+      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+    });
+    const hide = Keyboard.addListener(hideEvent, () => setKeyboardPad(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   const appendMessage = useCallback((msg) => {
     setMessages((prev) => {
@@ -422,13 +466,17 @@ const ChatScreen = ({ navigation, route }) => {
   const likedPhoto = matchContext?.myLike?.photoUrl;
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
+    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: keyboardPad }]}>
       <View style={styles.header}>
         <Pressable onPress={() => navigation.goBack()} hitSlop={10} style={styles.side}>
           <IconBack color={INK} />
         </Pressable>
         <View style={styles.headerCenter}>
-          {otherAvatar || avatar ? (
+          {isBot ? (
+            <View style={styles.botMark}>
+              <HandlesLockup size="chat" hideWord />
+            </View>
+          ) : otherAvatar || avatar ? (
             <Image
               source={{ uri: otherAvatar || avatar }}
               style={styles.headerAvatar}
@@ -512,9 +560,11 @@ const ChatScreen = ({ navigation, route }) => {
           ) : (
             <FlatList
               ref={listRef}
+              style={styles.listFlex}
               data={listData}
               keyExtractor={(item) => item.id}
               contentContainerStyle={styles.list}
+              keyboardShouldPersistTaps="handled"
               onContentSizeChange={() =>
                 listRef.current?.scrollToEnd({ animated: false })
               }
@@ -579,7 +629,7 @@ const ChatScreen = ({ navigation, route }) => {
                         {isVoice ? (
                           <VoiceMessageBubble message={item} mine={mine} />
                         ) : (
-                          <AppText color={mine ? CANVAS : INK}>{item.text}</AppText>
+                          <RichLine text={item.text} color={mine ? CANVAS : INK} />
                         )}
                       </View>
                       <AppText
@@ -605,7 +655,7 @@ const ChatScreen = ({ navigation, route }) => {
 
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            keyboardVerticalOffset={8}
+            keyboardVerticalOffset={insets.top}
           >
             {voiceMode === 'recording' ? (
               <View
@@ -679,9 +729,69 @@ const ChatScreen = ({ navigation, route }) => {
                 </Pressable>
               </View>
             ) : (
+              <View>
+                {emojiOpen ? (
+                  <View style={styles.emojiPanel}>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.emojiCats}
+                      keyboardShouldPersistTaps="handled"
+                    >
+                      {EMOJI_CATEGORIES.map((cat) => {
+                        const on = cat.id === emojiCat;
+                        return (
+                          <Pressable
+                            key={cat.id}
+                            onPress={() => setEmojiCat(cat.id)}
+                            style={[styles.emojiCat, on && styles.emojiCatOn]}
+                            accessibilityLabel={cat.id}
+                          >
+                            <Text style={styles.emojiPickGlyph}>{cat.icon}</Text>
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                    <FlatList
+                      key={emojiCat}
+                      data={
+                        EMOJI_CATEGORIES.find((cat) => cat.id === emojiCat)?.emojis || []
+                      }
+                      keyExtractor={(item, index) => `${emojiCat}-${item}-${index}`}
+                      numColumns={8}
+                      keyboardShouldPersistTaps="handled"
+                      style={styles.emojiGrid}
+                      renderItem={({ item }) => (
+                        <Pressable
+                          onPress={() => setText((prev) => `${prev}${item}`)}
+                          style={styles.emojiCell}
+                          accessibilityLabel={`Insert ${item}`}
+                        >
+                          <Text style={styles.emojiPickGlyph}>{item}</Text>
+                        </Pressable>
+                      )}
+                    />
+                  </View>
+                ) : null}
               <View
-                style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}
+                style={[
+                  styles.composer,
+                  { paddingBottom: keyboardPad > 0 ? 10 : Math.max(insets.bottom, 10) },
+                ]}
               >
+                <Pressable
+                  onPress={() =>
+                    setEmojiOpen((open) => {
+                      const next = !open;
+                      if (next) Keyboard.dismiss();
+                      return next;
+                    })
+                  }
+                  style={[styles.emojiBtn, emojiOpen && styles.emojiBtnOn]}
+                  accessibilityLabel="Emoji"
+                >
+                  <Text style={styles.emojiGlyph}>😊</Text>
+                </Pressable>
                 <TextInput
                   value={text}
                   onChangeText={setText}
@@ -689,6 +799,7 @@ const ChatScreen = ({ navigation, route }) => {
                   placeholderTextColor={INK_MUTED}
                   style={styles.input}
                   onSubmitEditing={send}
+                  onFocus={() => setEmojiOpen(false)}
                   returnKeyType="send"
                 />
                 {text.trim() ? (
@@ -709,6 +820,7 @@ const ChatScreen = ({ navigation, route }) => {
                     <IconMic color={ACCENT} size={22} />
                   </Pressable>
                 )}
+              </View>
               </View>
             )}
           </KeyboardAvoidingView>
@@ -770,10 +882,16 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   headerAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: '#D7E2E4',
+  },
+  botMark: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerAvatarFallback: { backgroundColor: '#D7E2E4' },
   nameRow: {
@@ -823,6 +941,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 320,
   },
+  listFlex: { flex: 1 },
   list: { padding: 16, paddingBottom: 24, flexGrow: 1 },
   likeContext: {
     alignItems: 'center',
@@ -903,7 +1022,8 @@ const styles = StyleSheet.create({
   },
   stamp: {
     marginTop: 4,
-    fontSize: 11,
+    fontSize: 12,
+    lineHeight: 16,
     color: INK_MUTED,
     fontFamily: BrandFont.uiRegular,
   },
@@ -971,14 +1091,71 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    minHeight: 44,
+    height: 44,
     borderWidth: 1,
     borderColor: INK_LINE,
     borderRadius: 22,
     paddingHorizontal: 16,
+    paddingVertical: 0,
     color: INK,
     backgroundColor: '#F7FAFB',
     fontFamily: BrandFont.uiRegular,
+    fontSize: 16,
+    textAlignVertical: 'center',
+  },
+  emojiBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F1F5F6',
+  },
+  emojiBtnOn: {
+    backgroundColor: 'rgba(0,171,187,0.16)',
+  },
+  emojiGlyph: {
+    fontSize: 22,
+    lineHeight: 28,
+  },
+  emojiPanel: {
+    height: 280,
+    backgroundColor: CANVAS,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: INK_LINE,
+  },
+  emojiCats: {
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    alignItems: 'center',
+    gap: 4,
+  },
+  emojiCat: {
+    width: 40,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emojiCatOn: {
+    backgroundColor: 'rgba(0,171,187,0.16)',
+  },
+  emojiGrid: {
+    flex: 1,
+  },
+  emojiCell: {
+    width: '12.5%',
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emojiPickGlyph: {
+    fontSize: 24,
+    lineHeight: 32,
+  },
+  emojiInline: {
+    fontFamily: Platform.OS === 'android' ? 'sans-serif' : undefined,
+    fontSize: 18,
   },
   send: {
     width: 44,

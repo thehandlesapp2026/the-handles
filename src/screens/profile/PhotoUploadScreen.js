@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import PhotoUploadStep from '../../components/onboarding/PhotoUploadStep';
 import AppToast from '../../components/AppToast';
 import { getMyProfile, updateMyProfile } from '../../services/profileService';
+import { profilePhotoUri, setMyPhoto } from '../../services/myPhoto';
 
 const PhotoUploadScreen = ({ navigation }) => {
   const [photos, setPhotos] = useState([null, null, null, null]);
@@ -22,7 +23,8 @@ const PhotoUploadScreen = ({ navigation }) => {
     setLoading(true);
     try {
       const cleaned = photos.filter(Boolean);
-      await updateMyProfile({ photos: cleaned });
+      const saved = await updateMyProfile({ photos: cleaned });
+      setMyPhoto(profilePhotoUri(saved?.profile));
       setToast({
         visible: true,
         title: 'Photos saved',

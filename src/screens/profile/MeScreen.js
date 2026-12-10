@@ -31,6 +31,7 @@ import {
   IconVerified,
 } from '../../components/icons/SvgIcon';
 import { getSubscriptionMe } from '../../services/accountService';
+import { profilePhotoUri, setMyPhoto } from '../../services/myPhoto';
 import {
   GENDER_OPTIONS,
   LANGUAGE_OPTIONS,
@@ -241,6 +242,7 @@ const MeScreen = ({ navigation }) => {
   const [profileMode, setProfileMode] = useState('Edit');
   const [faceVerified, setFaceVerified] = useState(false);
   const [photos, setPhotos] = useState(emptySlots);
+  const [avatarUri, setAvatarUri] = useState('');
   const [draft, setDraft] = useState(defaultDraft);
   const [saveState, setSaveState] = useState({});
   const [membership, setMembership] = useState(null);
@@ -257,6 +259,9 @@ const MeScreen = ({ navigation }) => {
       next[i] = uri;
     });
     setPhotos(next);
+    const shown = profilePhotoUri(profile);
+    setAvatarUri(shown);
+    setMyPhoto(shown);
     setDraft({
       bio: profile?.bio || '',
       name: profile?.name || '',
@@ -278,7 +283,7 @@ const MeScreen = ({ navigation }) => {
   };
 
   const profileAge = useMemo(() => ageFromBirthday(draft.birthday), [draft.birthday]);
-  const primaryPhoto = photos.find(Boolean) || null;
+  const primaryPhoto = avatarUri || photos.find(Boolean) || null;
 
   const completion = useMemo(() => {
     const checks = [
@@ -391,7 +396,7 @@ const MeScreen = ({ navigation }) => {
       </Pressable>
 
       <FeatureRow
-        icon={<IconBolt color="#1F8A70" size={20} />}
+        icon={<IconBolt color={ACCENT} size={26} />}
         title="Boost"
         subtitle="Get your profile seen by more people"
         badge={boostCredits}
@@ -769,7 +774,11 @@ const MeScreen = ({ navigation }) => {
             accessibilityLabel="Edit photos"
           >
             {primaryPhoto ? (
-              <Image source={{ uri: primaryPhoto }} style={styles.avatar} />
+              <Image
+                key={primaryPhoto}
+                source={{ uri: primaryPhoto }}
+                style={styles.avatar}
+              />
             ) : (
               <View style={[styles.avatar, styles.avatarEmpty]}>
                 <AppText color={INK_MUTED}>+</AppText>
@@ -1002,9 +1011,10 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: '#F3F4F5',
+    backgroundColor: 'rgba(0,171,187,0.14)',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'visible',
   },
   featureBadge: {
     position: 'absolute',

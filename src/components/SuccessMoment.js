@@ -3,6 +3,7 @@ import { Animated, Easing, Modal, StatusBar, StyleSheet, View } from 'react-nati
 import Svg, { Path } from 'react-native-svg';
 import AppText from './AppText';
 import { ACCENT, CANVAS, INK, INK_MUTED } from '../theme/brand';
+import { BrandFont } from '../theme/fonts';
 
 /**
  * Full-screen branded success confirmation (purchase / verify / match).
@@ -143,8 +144,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: { color: INK, fontSize: 28, fontWeight: '700', marginBottom: 10 },
-  message: { fontSize: 15, lineHeight: 22, maxWidth: 320 },
+  title: {
+    color: INK,
+    fontSize: 28,
+    lineHeight: 44,
+    fontWeight: '600',
+    fontFamily: BrandFont.ui,
+    marginBottom: 10,
+    paddingTop: 8,
+    paddingBottom: 8,
+    includeFontPadding: true,
+  },
+  message: {
+    fontSize: 15,
+    lineHeight: 24,
+    maxWidth: 320,
+    paddingBottom: 4,
+    includeFontPadding: true,
+  },
 });
 
 export default SuccessMoment;

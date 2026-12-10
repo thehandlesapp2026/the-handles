@@ -268,9 +268,28 @@ export const IconTrash = ({ color = '#C0392B', size = 20 }) => (
 );
 
 export const IconBolt = ({ color = '#1A1C24', size = 16 }) => (
-  <SvgIcon size={size}>
-    <Path d="M13 2L4 14h6l-1 8 10-14h-6l0-6z" fill={color} />
-  </SvgIcon>
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M13.2 1.6 4.4 13.2h5.4l-1.5 9.2 9.4-13.4h-5.6L13.2 1.6z" fill={color} />
+  </Svg>
+);
+
+/** Undo last pass — circular arrow, drawn clockwise-back so it reads as rewind. */
+export const IconRewind = ({ color = '#FFFFFF', size = 22 }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M7.2 8.2A6.8 6.8 0 1 1 6.4 15"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+    />
+    <Path
+      d="M7.4 4.8v4.2H3.2"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
 );
 
 export const IconEye = ({ color = '#1A1C24', size = 22 }) => (
