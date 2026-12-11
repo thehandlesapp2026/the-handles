@@ -26,6 +26,7 @@ import BoostPurchaseSheet from '../../components/subscription/BoostPurchaseSheet
 import { showSuccessMoment } from '../../components/SuccessHost';
 import {
   IconBolt,
+  IconEmail,
   IconHeart,
   IconSearch,
   IconVerified,
@@ -41,6 +42,7 @@ import {
 } from '../../data/onboardingOptions';
 import { BrandFont } from '../../theme/fonts';
 import { showAppAlert } from '../../components/AppAlertHost';
+import ProfileEditMedia from '../../components/profile/ProfileEditMedia';
 
 const ageFromBirthday = (birthday) => {
   if (!birthday) return null;
@@ -241,6 +243,8 @@ const MeScreen = ({ navigation }) => {
   const [tab, setTab] = useState('getmore');
   const [profileMode, setProfileMode] = useState('Edit');
   const [faceVerified, setFaceVerified] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [userEmail, setUserEmail] = useState('');
   const [photos, setPhotos] = useState(emptySlots);
   const [avatarUri, setAvatarUri] = useState('');
   const [draft, setDraft] = useState(defaultDraft);
@@ -249,7 +253,13 @@ const MeScreen = ({ navigation }) => {
   const [boostCredits, setBoostCredits] = useState(0);
   const [boostSheetOpen, setBoostSheetOpen] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
-
+  const [profileMedia, setProfileMedia] = useState({
+    videoUrl: '',
+    videoPoster: '',
+    voiceUrl: '',
+    voiceDuration: 0,
+    voiceTitle: '',
+  });
   const patchDraft = (key, value) => setDraft((d) => ({ ...d, [key]: value }));
 
   const applyProfile = (profile) => {
@@ -280,6 +290,13 @@ const MeScreen = ({ navigation }) => {
       interests: Array.isArray(profile?.interests) ? profile.interests : [],
       languages: Array.isArray(profile?.languages) ? profile.languages : [],
     });
+    setProfileMedia({
+      videoUrl: profile?.profileVideoUrl || profile?.videoUrl || '',
+      videoPoster: profile?.profileVideoPosterUrl || profile?.videoPoster || '',
+      voiceUrl: profile?.voicePromptUrl || '',
+      voiceDuration: Number(profile?.voicePromptDuration) || 0,
+      voiceTitle: profile?.voicePromptTitle || '',
+    });
   };
 
   const profileAge = useMemo(() => ageFromBirthday(draft.birthday), [draft.birthday]);
@@ -297,10 +314,12 @@ const MeScreen = ({ navigation }) => {
       photos.filter(Boolean).length >= 1,
       photos.filter(Boolean).length >= 3,
       faceVerified,
+      Boolean(profileMedia.voiceUrl),
+      Boolean(profileMedia.videoUrl),
     ];
     const done = checks.filter(Boolean).length;
     return Math.round((done / checks.length) * 100);
-  }, [draft, faceVerified, photos]);
+  }, [draft, faceVerified, photos, profileMedia]);
 
   const reload = useCallback(async () => {
     const [me, bundle, sub] = await Promise.all([
@@ -310,11 +329,22 @@ const MeScreen = ({ navigation }) => {
     ]);
     if (me?.user) {
       setFaceVerified(Boolean(me.user.faceVerified || bundle?.profile?.faceVerified));
+      setEmailVerified(Boolean(me.user.emailVerified));
+      setUserEmail(String(me.user.email || '').trim());
     }
     if (bundle?.profile) applyProfile(bundle.profile);
     if (bundle?.membership) setMembership(bundle.membership);
     setBoostCredits(Math.max(0, Number(sub?.boost?.credits) || 0));
   }, []);
+
+  const hasEmail = Boolean(userEmail);
+  const needsEmailVerify = !emailVerified;
+
+  const openEmailVerify = useCallback(() => {
+    navigation.navigate('VerifyRequired', { email: userEmail || undefined });
+  }, [navigation, userEmail]);
+
+  const showEditEmailVerify = needsEmailVerify;
 
   const onShareProfile = async () => {
     setShareBusy(true);
@@ -434,14 +464,23 @@ const MeScreen = ({ navigation }) => {
         style={styles.safetyItem}
         onPress={() => navigation.navigate('FaceVerify')}
       >
-        <AppText style={styles.featureTitle}>
-          {faceVerified ? 'Face verified' : 'Verify your face'}
-        </AppText>
-        <AppText style={styles.featureSub}>
-          {faceVerified
-            ? 'You’re verified — tap to review'
-            : 'Build trust with a quick face check'}
-        </AppText>
+        <View style={styles.safetyItemInner}>
+          <View style={{ flex: 1 }}>
+            <AppText style={styles.featureTitle}>
+              {faceVerified ? 'Face verified' : 'Verify your face'}
+            </AppText>
+            <AppText style={styles.featureSub}>
+              {faceVerified
+                ? 'You’re verified — tap to review'
+                : 'Build trust with a quick face check'}
+            </AppText>
+          </View>
+          {faceVerified ? (
+            <IconVerified color={ACCENT} size={22} />
+          ) : (
+            <AppText style={styles.chevron}>›</AppText>
+          )}
+        </View>
       </Pressable>
 
       <Pressable
@@ -483,18 +522,45 @@ const MeScreen = ({ navigation }) => {
 
   const renderMyProfileEdit = () => (
     <>
-      <SectionHeader title="Photos" />
+      {showEditEmailVerify ? (
+        <Pressable
+          onPress={openEmailVerify}
+          style={({ pressed }) => [
+            styles.editEmailCard,
+            pressed && { opacity: 0.9 },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel="Verify email"
+        >
+          <View style={styles.editEmailIcon}>
+            <IconEmail color={INK_MUTED} size={22} />
+          </View>
+          <View style={styles.editEmailCopy}>
+            <AppText style={styles.featureTitle}>Verify your email</AppText>
+            <AppText style={styles.featureSub} numberOfLines={2}>
+              {hasEmail
+                ? userEmail
+                : 'Add your email to like profiles and unlock Matches'}
+            </AppText>
+          </View>
+          <AppText style={styles.chevron}>›</AppText>
+        </Pressable>
+      ) : null}
+
+      <AppText variant="label" color={INK_MUTED} style={styles.hingeSection}>
+        PHOTOS
+      </AppText>
       <Pressable onPress={() => navigation.navigate('PhotoUpload')} style={styles.uploadCue}>
         <AppText color={ACCENT} style={styles.uploadCueText}>
           Upload or reorder photos (up to 6)
         </AppText>
       </Pressable>
-      <View style={styles.grid}>
+      <View style={styles.gridHinge}>
         {photos.map((uri, index) => (
           <Pressable
             key={`photo-${index}`}
             onPress={() => navigation.navigate('PhotoUpload')}
-            style={styles.tile}
+            style={styles.tileHinge}
           >
             {uri ? (
               <Image source={{ uri }} style={styles.tileImage} />
@@ -506,6 +572,14 @@ const MeScreen = ({ navigation }) => {
           </Pressable>
         ))}
       </View>
+
+      <ProfileEditMedia
+        {...profileMedia}
+        profilePhotoUrl={primaryPhoto}
+        onProfileUpdated={(profile) => {
+          if (profile) applyProfile(profile);
+        }}
+      />
 
       <SectionHeader
         title="About me"
@@ -729,6 +803,13 @@ const MeScreen = ({ navigation }) => {
             interests: draft.interests,
             languages: draft.languages,
             photos: photos.filter(Boolean),
+            profileVideoUrl: profileMedia.videoUrl,
+            profileVideoPosterUrl: profileMedia.videoPoster,
+            videoUrl: profileMedia.videoUrl,
+            videoPoster: profileMedia.videoPoster,
+            voicePromptUrl: profileMedia.voiceUrl,
+            voicePromptDuration: profileMedia.voiceDuration,
+            voicePromptTitle: profileMedia.voiceTitle,
             faceVerified,
             active: 'Active recently',
           }}
@@ -1082,6 +1163,32 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: INK_LINE,
   },
+  safetyItemInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  editEmailCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.08)',
+    backgroundColor: CANVAS,
+  },
+  editEmailIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(30,33,45,0.05)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editEmailCopy: { flex: 1, minWidth: 0 },
   profileToggle: {
     flexDirection: 'row',
     gap: 22,
@@ -1124,10 +1231,32 @@ const styles = StyleSheet.create({
   feedback: { marginBottom: 8, fontFamily: BrandFont.uiRegular },
   uploadCue: { marginBottom: 14 },
   uploadCueText: { fontWeight: '700', fontSize: 14, fontFamily: BrandFont.ui },
+  hingeSection: {
+    letterSpacing: 0.6,
+    marginTop: 4,
+    marginBottom: 4,
+    fontFamily: BrandFont.ui,
+  },
+  gridHinge: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
+  },
+  tileHinge: {
+    width: '48%',
+    aspectRatio: 4 / 5,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: INK_LINE,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    backgroundColor: CANVAS,
   },
   tile: {
     width: '31%',

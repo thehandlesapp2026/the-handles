@@ -16,8 +16,15 @@ const HEARTS = [
 
 /**
  * Rising hearts clipped to the parent (photo card). No full-screen / Modal overlay.
+ * @param {boolean} continuous — loop hearts indefinitely (e.g. mutual match on Likes)
+ * @param {boolean} riseFromBottom — spawn from bottom edge and float upward
  */
-const FloatingHearts = ({ active, onDone }) => {
+const FloatingHearts = ({
+  active,
+  onDone,
+  continuous = false,
+  riseFromBottom = false,
+}) => {
   const anims = useMemo(
     () =>
       HEARTS.map(() => ({
@@ -26,15 +33,50 @@ const FloatingHearts = ({ active, onDone }) => {
     [],
   );
   const doneRef = useRef(false);
+  const loopsRef = useRef([]);
 
   useEffect(() => {
+    loopsRef.current.forEach((l) => l.stop());
+    loopsRef.current = [];
+
     if (!active) {
-      anims.forEach((row) => row.t.setValue(0));
+      anims.forEach((row) => {
+        row.t.stopAnimation();
+        row.t.setValue(0);
+      });
       doneRef.current = false;
       return undefined;
     }
 
     doneRef.current = false;
+
+    if (continuous) {
+      HEARTS.forEach((cfg, i) => {
+        const loop = Animated.loop(
+          Animated.sequence([
+            Animated.delay(cfg.delay),
+            Animated.timing(anims[i].t, {
+              toValue: 1,
+              duration: cfg.duration,
+              easing: Easing.out(Easing.cubic),
+              useNativeDriver: true,
+            }),
+            Animated.timing(anims[i].t, {
+              toValue: 0,
+              duration: 0,
+              useNativeDriver: true,
+            }),
+          ]),
+        );
+        loop.start();
+        loopsRef.current.push(loop);
+      });
+      return () => {
+        loopsRef.current.forEach((l) => l.stop());
+        loopsRef.current = [];
+      };
+    }
+
     const runners = HEARTS.map((cfg, i) =>
       Animated.sequence([
         Animated.delay(cfg.delay),
@@ -55,12 +97,17 @@ const FloatingHearts = ({ active, onDone }) => {
     });
 
     return undefined;
-  }, [active, anims, onDone]);
+  }, [active, anims, onDone, continuous]);
 
   if (!active) return null;
 
+  const translateYRange = riseFromBottom ? [0, -160] : [36, -110];
+
   return (
-    <View pointerEvents="none" style={styles.host}>
+    <View
+      pointerEvents="none"
+      style={[styles.host, riseFromBottom && styles.hostBottom]}
+    >
       {HEARTS.map((cfg, i) => {
         const t = anims[i].t;
         return (
@@ -68,6 +115,7 @@ const FloatingHearts = ({ active, onDone }) => {
             key={`fh-${i}`}
             style={[
               styles.heart,
+              riseFromBottom && styles.heartBottom,
               {
                 marginLeft: cfg.x,
                 opacity: t.interpolate({
@@ -78,7 +126,7 @@ const FloatingHearts = ({ active, onDone }) => {
                   {
                     translateY: t.interpolate({
                       inputRange: [0, 1],
-                      outputRange: [36, -110],
+                      outputRange: translateYRange,
                     }),
                   },
                   {
@@ -119,8 +167,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     zIndex: 40,
   },
+  hostBottom: {
+    justifyContent: 'flex-end',
+    paddingBottom: 12,
+  },
   heart: {
     position: 'absolute',
+  },
+  heartBottom: {
+    bottom: 12,
   },
 });
 

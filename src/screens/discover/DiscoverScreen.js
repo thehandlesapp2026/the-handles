@@ -31,6 +31,7 @@ import { likeProfile, likeStatus, listDiscoverProfiles } from '../../services/ac
 import { loadDiscoverFilters } from '../../services/discoverFilters';
 import { fetchMe } from '../../services/authService';
 import { ACCENT, INK } from '../../theme/brand';
+import { showAppAlert } from '../../components/AppAlertHost';
 
 const HEART_RED = '#FF2D55';
 /** Figma card width baseline; height fills ~90% of the Discover stage. */
@@ -122,6 +123,7 @@ const DiscoverScreen = ({ navigation, route }) => {
   const [index, setIndex] = useState(0);
   const [photoIndex, setPhotoIndex] = useState(0);
   const [sending, setSending] = useState(false);
+  const [entitlement, setEntitlement] = useState(null);
   const [, setLikesLeft] = useState(null);
   const [likedFlash, setLikedFlash] = useState(false);
   const [success, setSuccess] = useState({
@@ -184,11 +186,54 @@ const DiscoverScreen = ({ navigation, route }) => {
 
   const refreshLikes = useCallback(async () => {
     try {
-      setLikesLeft((await likeStatus())?.remaining);
+      const status = await likeStatus();
+      setEntitlement(status || null);
+      setLikesLeft(status?.remaining ?? null);
     } catch {
+      setEntitlement(null);
       setLikesLeft(null);
     }
   }, []);
+
+  const premiumActive = Boolean(entitlement?.subscription?.eligible);
+  const canGreet = Boolean(entitlement?.canGreet);
+  const outOfFreeLikes =
+    !premiumActive
+    && typeof entitlement?.remaining === 'number'
+    && entitlement.remaining <= 0;
+
+  const goPlans = useCallback(() => {
+    navigation.navigate('Subscription');
+  }, [navigation]);
+
+  const promptPlanIfNeeded = useCallback(
+    (forGreeting = false) => {
+      if (forGreeting && !canGreet) {
+        showAppAlert(
+          'Greetings are premium',
+          'Upgrade your plan to send greeting notes from Discover.',
+          [
+            { text: 'Not now', style: 'cancel' },
+            { text: 'View plans', onPress: goPlans },
+          ],
+        );
+        return true;
+      }
+      if (outOfFreeLikes) {
+        showAppAlert(
+          'Free likes used',
+          'You’ve used your 10 free likes. Upgrade to keep liking profiles.',
+          [
+            { text: 'Not now', style: 'cancel' },
+            { text: 'View plans', onPress: goPlans },
+          ],
+        );
+        return true;
+      }
+      return false;
+    },
+    [canGreet, goPlans, outOfFreeLikes],
+  );
 
   const loadDiscover = useCallback(async (nextFilters, { resetStack = true } = {}) => {
     setLoading(true);
@@ -401,6 +446,7 @@ const DiscoverScreen = ({ navigation, route }) => {
       openVerify();
       return;
     }
+    if (promptPlanIfNeeded(false)) return;
     const now = Date.now();
     if (now - lastLikeAt.current < 480) return;
     lastLikeAt.current = now;
@@ -412,7 +458,9 @@ const DiscoverScreen = ({ navigation, route }) => {
       if (!alreadyLiked) {
         const result = await likeProfile(userId, { kind: 'like', photoIndex });
         likedIds.current.add(String(userId));
-        setLikesLeft(result?.entitlement?.remaining ?? null);
+        const ent = result?.entitlement;
+        if (ent) setEntitlement(ent);
+        setLikesLeft(ent?.remaining ?? null);
         if (result?.matched) {
           setSuccess({
             visible: true,
@@ -428,8 +476,8 @@ const DiscoverScreen = ({ navigation, route }) => {
         openVerify();
         return;
       }
-      if (code === 'LIKES_EXHAUSTED') {
-        navigation.navigate('Subscription');
+      if (code === 'LIKES_EXHAUSTED' || code === 'SUBSCRIPTION_REQUIRED') {
+        goPlans();
         return;
       }
       setLoadError(error?.response?.data?.message || 'Like not sent. Try again.');
@@ -464,12 +512,14 @@ const DiscoverScreen = ({ navigation, route }) => {
       openVerify();
       return;
     }
+    if (promptPlanIfNeeded(true)) return;
     setGreetingOpen(true);
   };
 
   const sendGreeting = async (comment) => {
     const userId = profile?.userId || profile?.id;
     if (!userId || sending) return;
+    if (promptPlanIfNeeded(true)) return;
     const now = Date.now();
     if (now - lastLikeAt.current < 480) return;
     lastLikeAt.current = now;
@@ -482,7 +532,9 @@ const DiscoverScreen = ({ navigation, route }) => {
         comment: comment || undefined,
       });
       setGreetingOpen(false);
-      setLikesLeft(result?.entitlement?.remaining ?? null);
+      const ent = result?.entitlement;
+      if (ent) setEntitlement(ent);
+      setLikesLeft(ent?.remaining ?? null);
       const matched = Boolean(result?.matched);
       setSuccess({
         visible: true,
@@ -498,9 +550,9 @@ const DiscoverScreen = ({ navigation, route }) => {
       }
     } catch (error) {
       const code = error?.response?.data?.data?.code;
-      if (code === 'LIKES_EXHAUSTED') {
+      if (code === 'LIKES_EXHAUSTED' || code === 'SUBSCRIPTION_REQUIRED') {
         setGreetingOpen(false);
-        navigation.navigate('Subscription');
+        goPlans();
         return;
       }
       if (code === 'EMAIL_UNVERIFIED' || code === 'FACE_REQUIRED') {
@@ -524,12 +576,14 @@ const DiscoverScreen = ({ navigation, route }) => {
     setPhotoIndex((value) => (value - 1 + count) % count);
   }, [photos.length]);
 
-  // Tap right = next photo. Center: double-tap likes, single tap next photo.
-  // Left edge is only for the rewind control (previous profile, not previous photo).
+  // Tap left / right = previous / next photo. Center: double-tap likes.
   const onCardPress = (event) => {
     const x = event?.nativeEvent?.locationX ?? cardW / 2;
-    if (x < cardW * 0.24) return;
-    if (x > cardW * 0.72) {
+    if (x < cardW * 0.33) {
+      prevPhoto();
+      return;
+    }
+    if (x > cardW * 0.67) {
       nextPhoto();
       return;
     }

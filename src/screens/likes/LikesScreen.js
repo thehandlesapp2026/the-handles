@@ -7,10 +7,11 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { SvgXml } from 'react-native-svg';
+import { DISCOVER_BOOKMARK } from '../../assets/figma/svgs';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
-import GreetingNoteSheet from '../../components/dating/GreetingNoteSheet';
 import MatchCelebration from '../../components/dating/MatchCelebration';
 import StackedMatchCarousel from '../../components/dating/StackedMatchCarousel';
 import FloatingHearts from '../../components/FloatingHearts';
@@ -28,9 +29,11 @@ import {
 import {
   activateBoost,
   likeProfile,
+  likeStatus,
   listReceivedLikes,
   listSentLikes,
 } from '../../services/accountService';
+import { showAppAlert } from '../../components/AppAlertHost';
 import { BrandFont } from '../../theme/fonts';
 import { ACCENT, CANVAS, INK, INK_MUTED } from '../../theme/brand';
 
@@ -38,6 +41,15 @@ const { width: SCREEN_W } = Dimensions.get('window');
 const PAGE_PAD = 24;
 const PHOTO_W = SCREEN_W - PAGE_PAD * 2;
 const PHOTO_H = Math.round(PHOTO_W * (5 / 4));
+const GREETING_CARD_ICON = 24;
+
+const GreetingMark = () => (
+  <SvgXml
+    xml={DISCOVER_BOOKMARK}
+    width={GREETING_CARD_ICON}
+    height={GREETING_CARD_ICON}
+  />
+);
 
 const SEGMENTS = [
   { key: 'forYou', label: 'For you' },
@@ -68,10 +80,10 @@ const mapLikeToProfile = (like) => ({
   religion: like.religion,
   bio: like.bio || '',
   greetingNote:
-    like.greetingNote
-    || (like.isGreeting || like.kind === 'greeting'
-      ? like.comment || (like.isGreeting ? 'Sent you a greeting' : '')
-      : ''),
+    (like.isGreeting || like.kind === 'greeting')
+      ? String(like.greetingNote || like.comment || '').trim()
+        || (like.isGreeting ? 'Sent you a greeting' : '')
+      : '',
   kind: like.kind || 'like',
   isGreeting: Boolean(like.isGreeting || like.kind === 'greeting'),
   prompt: like.prompt || like.likedPrompt,
@@ -109,7 +121,7 @@ const LikesScreen = ({ navigation }) => {
   const [personIndex, setPersonIndex] = useState(0);
   const [celebration, setCelebration] = useState({ visible: false, name: '' });
   const [needsUpgrade, setNeedsUpgrade] = useState(false);
-  const [greetingOpen, setGreetingOpen] = useState(false);
+  const [entitlement, setEntitlement] = useState(null);
 
   const showMatchCelebration = (name) => {
     setCelebration({ visible: true, name: name || '' });
@@ -124,40 +136,89 @@ const LikesScreen = ({ navigation }) => {
     }
   }, []);
 
+  const goSubscription = useCallback(() => {
+    navigation.navigate('Profile', { screen: 'Subscription' });
+  }, [navigation]);
+
+  const refreshEntitlement = useCallback(async () => {
+    try {
+      const status = await likeStatus();
+      setEntitlement(status || null);
+      return status;
+    } catch {
+      setEntitlement(null);
+      return null;
+    }
+  }, []);
+
+  const premiumActive = Boolean(entitlement?.subscription?.eligible);
+  const canSeeForYou = Boolean(entitlement?.features?.see_likes);
+  const likesRemaining = entitlement?.remaining;
+
+  const outOfFreeLikes =
+    !premiumActive && typeof likesRemaining === 'number' && likesRemaining <= 0;
+
+  const promptPlanIfNeeded = useCallback(
+    () => {
+      if (outOfFreeLikes) {
+        showAppAlert(
+          'Free likes used',
+          'You’ve used your free likes. Upgrade to keep liking and matching.',
+          [
+            { text: 'Not now', style: 'cancel' },
+            { text: 'View plans', onPress: goSubscription },
+          ],
+        );
+        return true;
+      }
+      return false;
+    },
+    [goSubscription, outOfFreeLikes],
+  );
+
   const load = useCallback(async () => {
     setLoading(true);
     setErrorText('');
     setNeedsUpgrade(false);
     try {
+      const status = await refreshEntitlement();
+      const seeLikes = Boolean(status?.features?.see_likes);
+
       const sentRows = await listSentLikes().catch(() => []);
       const sentMapped = dedupeLikes(
         (Array.isArray(sentRows) ? sentRows : []).map(mapLikeToProfile),
       );
       setSentLikes(sentMapped);
 
-      try {
-        const rows = await listReceivedLikes();
-        const receivedMapped = dedupeLikes(
-          (Array.isArray(rows) ? rows : []).map(mapLikeToProfile),
-        );
-        setReceivedLikes(receivedMapped);
-      } catch (error) {
-        const code = error?.response?.data?.data?.code;
-        const status = error?.response?.status;
-        if (status === 402 || code === 'SUBSCRIPTION_REQUIRED') {
-          setNeedsUpgrade(true);
-          setReceivedLikes([]);
-        } else {
-          const message = error?.response?.data?.message || 'Could not load likes.';
-          if (!/email/i.test(String(message))) setErrorText(message);
-          setReceivedLikes([]);
+      if (seeLikes) {
+        try {
+          const rows = await listReceivedLikes();
+          const receivedMapped = dedupeLikes(
+            (Array.isArray(rows) ? rows : []).map(mapLikeToProfile),
+          );
+          setReceivedLikes(receivedMapped);
+          setNeedsUpgrade(false);
+        } catch (error) {
+          const code = error?.response?.data?.data?.code;
+          const httpStatus = error?.response?.status;
+          if (httpStatus === 402 || code === 'SUBSCRIPTION_REQUIRED') {
+            setNeedsUpgrade(true);
+            setReceivedLikes([]);
+          } else {
+            const message = error?.response?.data?.message || 'Could not load likes.';
+            if (!/email/i.test(String(message))) setErrorText(message);
+            setReceivedLikes([]);
+          }
         }
+      } else {
+        setNeedsUpgrade(true);
+        setReceivedLikes([]);
       }
       setPersonIndex(0);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshEntitlement]);
 
   useFocusEffect(
     useCallback(() => {
@@ -206,69 +267,10 @@ const LikesScreen = ({ navigation }) => {
     });
   };
 
-  const sendGreeting = async (comment) => {
-    if (!person?.userId || busy || person.matched) return;
-    setBusy(true);
-    setErrorText('');
-    try {
-      const result = await likeProfile(person.userId, {
-        kind: 'greeting',
-        comment: comment || undefined,
-      });
-      setGreetingOpen(false);
-      if (result?.matched) {
-        const name = person.name;
-        setReceivedLikes((prev) =>
-          prev.map((item) =>
-            item.id === person.id
-              ? {
-                  ...item,
-                  matched: true,
-                  conversationId: result?.conversationId || item.conversationId,
-                }
-              : item,
-          ),
-        );
-        setSentLikes((prev) =>
-          prev.map((item) =>
-            item.userId === person.userId
-              ? {
-                  ...item,
-                  matched: true,
-                  likedYouBack: true,
-                  conversationId: result?.conversationId || item.conversationId,
-                }
-              : item,
-          ),
-        );
-        showMatchCelebration(name);
-      }
-      refreshSent();
-    } catch (error) {
-      const code = error?.response?.data?.data?.code;
-      if (code === 'LIKES_EXHAUSTED') {
-        setGreetingOpen(false);
-        navigation.navigate('Profile', { screen: 'Subscription' });
-        return;
-      }
-      if (code === 'EMAIL_UNVERIFIED') {
-        setGreetingOpen(false);
-        openVerifyEmail();
-        return;
-      }
-      if (code === 'FACE_REQUIRED') {
-        setGreetingOpen(false);
-        navigation.navigate('Discover', { screen: 'FaceVerify' });
-        return;
-      }
-      setErrorText(error?.response?.data?.message || 'Greeting not sent. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const onMatch = async () => {
     if (!person?.userId || busy || person.matched) return;
+    if (promptPlanIfNeeded()) return;
     setBusy(true);
     setErrorText('');
     try {
@@ -290,11 +292,12 @@ const LikesScreen = ({ navigation }) => {
       if (result?.matched) {
         showMatchCelebration(name);
       }
+      refreshEntitlement();
       refreshSent();
     } catch (error) {
       const code = error?.response?.data?.data?.code;
-      if (code === 'LIKES_EXHAUSTED') {
-        navigation.navigate('Profile', { screen: 'Subscription' });
+      if (code === 'LIKES_EXHAUSTED' || code === 'SUBSCRIPTION_REQUIRED') {
+        goSubscription();
         return;
       }
       if (code === 'EMAIL_UNVERIFIED') {
@@ -335,9 +338,9 @@ const LikesScreen = ({ navigation }) => {
     </View>
   );
 
-  const emptyForYou = needsUpgrade;
-  const showUpgrade = isForYou && emptyForYou;
-  const showEmpty = !person && !showUpgrade;
+  const showForYouPaywall = !canSeeForYou && isForYou;
+  const showUpgrade = canSeeForYou && isForYou && needsUpgrade;
+  const showEmpty = !person && !showUpgrade && !showForYouPaywall;
 
   return (
     <InkScaffold
@@ -379,35 +382,37 @@ const LikesScreen = ({ navigation }) => {
 
       {loading ? (
         <AppLoader size="large" fullScreen />
-      ) : showUpgrade ? (
+      ) : showForYouPaywall || showUpgrade ? (
         <View style={styles.upgradeWrap}>
           <EmptyStateCard
             plain
             kind="likes"
             title="See who likes you"
-            message="Upgrade to unlock For you and match with people already interested."
+            message="Upgrade your membership to unlock For you and match with people who already liked you."
           />
           <Pressable
             style={({ pressed }) => [
               styles.viewBtn,
               pressed && styles.viewBtnPressed,
             ]}
-            onPress={() => navigation.navigate('Profile', { screen: 'Subscription' })}
+            onPress={goSubscription}
           >
-            <AppText style={styles.viewBtnText}>View memberships</AppText>
+            <AppText style={styles.viewBtnText}>View membership plans</AppText>
           </Pressable>
         </View>
       ) : showEmpty ? (
-        <EmptyStateCard
-          plain
-          kind="likes"
-          title={isForYou ? 'No likes yet' : 'No likes sent yet'}
-          message={
-            isForYou
-              ? 'People who liked you will appear under For you.'
-              : 'Profiles you like in Discover will show up here.'
-          }
-        />
+        <View style={styles.upgradeWrap}>
+          <EmptyStateCard
+            plain
+            kind="likes"
+            title={isForYou ? 'No likes yet' : 'No likes sent yet'}
+            message={
+              isForYou
+                ? 'People who liked you will appear under For you.'
+                : 'Profiles you like in Discover will show up here.'
+            }
+          />
+        </View>
       ) : (
         <ScrollView
           style={styles.scroll}
@@ -416,9 +421,15 @@ const LikesScreen = ({ navigation }) => {
         >
           <View style={styles.headerBlock}>
             <View style={styles.nameRow}>
-              <AppText style={styles.name}>{person.name || 'Member'}</AppText>
+              <AppText
+                style={styles.name}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                {person.name || 'Member'}
+              </AppText>
               {person.faceVerified ? (
-                <IconVerified color={ACCENT} size={20} />
+                <IconVerified color={ACCENT} size={18} />
               ) : null}
               <BoostBadge profile={person} />
               {person.matched ? (
@@ -446,22 +457,28 @@ const LikesScreen = ({ navigation }) => {
                 <AppText style={styles.matchLabel}>matches your profile</AppText>
               </View>
             ) : null}
-            {isForYou && person.isGreeting && person.greetingNote ? (
+            {isForYou && personIndex === 0 && person.isGreeting ? (
               <View style={styles.greetingCard}>
-                <AppText style={styles.greetingLabel}>Greeting note</AppText>
-                <AppText style={styles.greetingBody}>{person.greetingNote}</AppText>
+                <GreetingMark />
+                <AppText style={styles.greetingBody} numberOfLines={3}>
+                  {person.greetingNote || 'Sent you a greeting'}
+                </AppText>
               </View>
             ) : null}
-            {!isForYou && person.isGreeting && person.greetingNote ? (
+            {!isForYou && person.isGreeting ? (
               <View style={styles.greetingCard}>
-                <AppText style={styles.greetingLabel}>Your greeting note</AppText>
-                <AppText style={styles.greetingBody}>{person.greetingNote}</AppText>
+                <GreetingMark />
+                <AppText style={styles.greetingBody} numberOfLines={3}>
+                  {person.greetingNote || 'Your greeting note'}
+                </AppText>
               </View>
             ) : null}
             {!isForYou && person.theirGreetingNote ? (
               <View style={styles.greetingCard}>
-                <AppText style={styles.greetingLabel}>Their greeting note</AppText>
-                <AppText style={styles.greetingBody}>{person.theirGreetingNote}</AppText>
+                <GreetingMark />
+                <AppText style={styles.greetingBody} numberOfLines={3}>
+                  {person.theirGreetingNote}
+                </AppText>
               </View>
             ) : null}
           </View>
@@ -472,20 +489,19 @@ const LikesScreen = ({ navigation }) => {
               backUri={backUri}
               width={PHOTO_W}
               height={PHOTO_H}
-              showHeart={isForYou && !person.matched}
-              canLike={isForYou && !person.matched}
+              showHeart={
+                isForYou && !person.matched && Boolean(person.isGreeting)
+              }
+              canLike={
+                isForYou && !person.matched && Boolean(person.isGreeting)
+              }
               liking={busy}
               onLike={onMatch}
               onSwipeNext={goNextPerson}
               onSwipePrev={goPrevPerson}
             />
-            {!isForYou && person.matched ? (
-              <>
-                <FloatingHearts active />
-                <View style={styles.matchBanner} pointerEvents="none">
-                  <AppText style={styles.matchBannerText}>It's a match</AppText>
-                </View>
-              </>
+            {person.matched ? (
+              <FloatingHearts active continuous riseFromBottom />
             ) : null}
           </View>
 
@@ -528,19 +544,6 @@ const LikesScreen = ({ navigation }) => {
 
           {restBasics.length ? <ProfileBasicsCard items={restBasics} /> : null}
 
-          {isForYou && !person.matched ? (
-            <Pressable
-              style={({ pressed }) => [
-                styles.greetingBtn,
-                pressed && styles.greetingBtnPressed,
-              ]}
-              onPress={() => setGreetingOpen(true)}
-              disabled={busy}
-            >
-              <AppText style={styles.greetingBtnText}>Send a greeting</AppText>
-            </Pressable>
-          ) : null}
-
           {person.matched ? (
             <Pressable
               style={({ pressed }) => [
@@ -559,27 +562,16 @@ const LikesScreen = ({ navigation }) => {
           {!person.matched ? (
             <Pressable
               style={({ pressed }) => [
-                styles.viewBtn,
-                pressed && styles.viewBtnPressed,
+                styles.greetingBtn,
+                pressed && styles.greetingBtnPressed,
               ]}
               onPress={openFullProfile}
             >
-              <AppText style={styles.viewBtnText}>Discover More</AppText>
+              <AppText style={styles.greetingBtnText}>Discover More</AppText>
             </Pressable>
           ) : null}
         </ScrollView>
       )}
-
-      <GreetingNoteSheet
-        visible={greetingOpen}
-        photoUri={frontUri}
-        subtitle={`Say hello to ${person?.name || 'them'}`}
-        loading={busy}
-        onClose={() => {
-          if (!busy) setGreetingOpen(false);
-        }}
-        onSend={sendGreeting}
-      />
 
       <MatchCelebration
         visible={celebration.visible}
@@ -638,44 +630,34 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   scroll: { flex: 1, backgroundColor: CANVAS },
-  content: { paddingBottom: 28 },
+  content: { paddingBottom: 28, paddingHorizontal: PAGE_PAD },
   carouselWrap: {
     alignSelf: 'center',
     position: 'relative',
     overflow: 'hidden',
     borderRadius: 20,
   },
-  matchBanner: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    bottom: 16,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255, 45, 85, 0.92)',
-    alignItems: 'center',
-  },
-  matchBannerText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
-    fontFamily: BrandFont.ui,
-  },
   upgradeWrap: {
     flex: 1,
     justifyContent: 'center',
     paddingBottom: 40,
+    paddingHorizontal: PAGE_PAD,
+  },
+  emptyPlanBtn: {
+    marginTop: 8,
   },
   headerBlock: { marginBottom: 14 },
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+    flexWrap: 'wrap',
   },
   name: {
-    fontSize: 34,
-    lineHeight: 40,
+    flexShrink: 1,
+    maxWidth: '72%',
+    fontSize: 26,
+    lineHeight: 32,
     fontWeight: '700',
     color: INK,
     fontFamily: BrandFont.uiBold,
@@ -702,24 +684,23 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   greetingCard: {
-    marginTop: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: 20,
-    borderWidth: 2,
-    borderColor: INK,
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.08)',
     backgroundColor: '#FFFFFF',
-  },
-  greetingLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: ACCENT,
-    marginBottom: 6,
-    fontFamily: BrandFont.ui,
+    maxWidth: '100%',
   },
   greetingBody: {
-    fontSize: 16,
-    lineHeight: 22,
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: '600',
     color: INK,
     fontFamily: BrandFont.ui,
   },
@@ -807,6 +788,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   matchedPill: {
+    flexShrink: 0,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,

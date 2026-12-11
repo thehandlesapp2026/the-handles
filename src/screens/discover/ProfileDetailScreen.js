@@ -37,6 +37,8 @@ import { blockUser } from '../../services/profileService';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
 import { showAppAlert } from '../../components/AppAlertHost';
+import ProfileVoicePromptCard from '../../components/profile/ProfileVoicePromptCard';
+import ProfileVideoCard from '../../components/profile/ProfileVideoCard';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 const PAGE_PAD = 20;
@@ -58,6 +60,9 @@ const textValue = (value) => {
 
 const listValue = (value) =>
   (Array.isArray(value) ? value : []).map((item) => textValue(item)).filter(Boolean);
+
+const isAboutPromptQuestion = (question) =>
+  textValue(question).toLowerCase().includes('about');
 
 /** Public registered Profile fields eligible for display (schema-backed). */
 const PUBLIC_MERGE_KEYS = [
@@ -246,8 +251,55 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     [profile],
   );
 
-  const videoUrl = textValue(profile?.videoUrl) || textValue(profile?.profileVideo) || null;
-  const videoPoster = textValue(profile?.videoPoster) || photos[0] || null;
+  const writtenPrompts = useMemo(() => {
+    const rows = Array.isArray(profile?.prompts) ? profile.prompts : [];
+    return rows
+      .map((row, index) => ({
+        question: textValue(row?.question || row?.prompt),
+        answer: textValue(row?.answer),
+        order: row?.order != null ? row.order : index,
+      }))
+      .filter((row) => {
+        if (!row.question || !row.answer) return false;
+        if (!aboutText) return true;
+        if (isAboutPromptQuestion(row.question)) return false;
+        if (row.answer === aboutText) return false;
+        return true;
+      })
+      .sort((a, b) => a.order - b.order);
+  }, [profile?.prompts, aboutText]);
+
+  const promptBlock = (index) => {
+    const row = writtenPrompts[index];
+    if (!row) return null;
+    return (
+      <ProfileSectionCard key={`prompt-${index}`} title={row.question}>
+        {row.answer}
+      </ProfileSectionCard>
+    );
+  };
+
+  const voiceBlock =
+    textValue(profile?.voicePromptUrl) ? (
+      <ProfileVoicePromptCard
+        title="Hear my voice"
+        audioUrl={profile.voicePromptUrl}
+        durationSec={Number(profile?.voicePromptDuration) || 0}
+        avatarUrl={photos[0] || ''}
+        style={styles.voiceCard}
+      />
+    ) : null;
+
+  const videoUrl =
+    textValue(profile?.profileVideoUrl) ||
+    textValue(profile?.videoUrl) ||
+    textValue(profile?.profileVideo) ||
+    null;
+  const videoPoster =
+    textValue(profile?.profileVideoPosterUrl) ||
+    textValue(profile?.videoPoster) ||
+    photos[0] ||
+    null;
 
   const canLike = showPhotoLike && !profile?.likedByMe && Boolean(userId);
 
@@ -386,7 +438,13 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   const headerBlock = (
     <View style={styles.identityCard}>
       <View style={styles.nameRow}>
-        <AppText style={styles.name}>
+        <AppText
+          style={styles.name}
+          numberOfLines={2}
+          ellipsizeMode="tail"
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}
+        >
           {textValue(profile?.name) || 'Member'}
           {age != null && age !== '' ? `, ${age}` : ''}
         </AppText>
@@ -437,27 +495,9 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     </ProfileSectionCard>
   ) : null;
 
-  const videoBlock =
-    videoUrl != null ? (
-      <Pressable
-        style={[styles.videoCard, { height: PHOTO_H * 0.72 }]}
-        onPress={() => {
-          Linking.openURL(videoUrl).catch(() => {
-            showAppAlert('Video unavailable', 'Could not open this profile video.');
-          });
-        }}
-      >
-        {videoPoster ? (
-          <Image source={{ uri: videoPoster }} style={styles.videoPoster} resizeMode="cover" />
-        ) : (
-          <View style={styles.videoFallback} />
-        )}
-        <View style={styles.playBtn}>
-          <AppText style={styles.playGlyph}>▶</AppText>
-        </View>
-        <AppText style={styles.videoHint}>Profile video</AppText>
-      </Pressable>
-    ) : null;
+  const videoBlock = videoUrl ? (
+    <ProfileVideoCard videoUrl={videoUrl} posterUrl={videoPoster} height={PHOTO_H * 0.72} />
+  ) : null;
 
   /** Interleave info with photos; leftovers render after the last photo. */
   const afterPhoto = (index) => {
@@ -465,35 +505,85 @@ const ProfileDetailScreen = ({ navigation, route }) => {
       return (
         <>
           {headerBlock}
+          {promptBlock(0)}
           {aboutBlock}
           {basicsBlock}
           {videoBlock}
         </>
       );
     }
-    if (index === 1) return <>{datingBlock}{lifestyleBlock}</>;
-    if (index === 2) return <>{careerBlock}{interestsBlock}</>;
-    if (index === 3) return languagesBlock;
-    return null;
+    if (index === 1) {
+      return (
+        <>
+          {promptBlock(1)}
+          {datingBlock}
+          {lifestyleBlock}
+          {voiceBlock}
+        </>
+      );
+    }
+    if (index === 2) {
+      return (
+        <>
+          {promptBlock(2)}
+          {careerBlock}
+          {interestsBlock}
+        </>
+      );
+    }
+    if (index === 3) {
+      return (
+        <>
+          {promptBlock(3)}
+          {languagesBlock}
+        </>
+      );
+    }
+    return promptBlock(index);
   };
 
   const leftoverSections = () => {
     const n = photos.length;
+    const extraPrompts = writtenPrompts.slice(Math.max(n, 4)).map((row, i) => (
+      <ProfileSectionCard key={`prompt-extra-${i}`} title={row.question}>
+        {row.answer}
+      </ProfileSectionCard>
+    ));
     return (
       <>
-        {n <= 1 ? (
+        {n <= 0 ? (
           <>
+            {promptBlock(0)}
+            {aboutBlock}
+            {basicsBlock}
             {datingBlock}
             {lifestyleBlock}
+            {voiceBlock}
+            {videoBlock}
+          </>
+        ) : null}
+        {n <= 1 ? (
+          <>
+            {promptBlock(1)}
+            {datingBlock}
+            {lifestyleBlock}
+            {voiceBlock}
           </>
         ) : null}
         {n <= 2 ? (
           <>
+            {promptBlock(2)}
             {careerBlock}
             {interestsBlock}
           </>
         ) : null}
-        {n <= 3 ? languagesBlock : null}
+        {n <= 3 ? (
+          <>
+            {promptBlock(3)}
+            {languagesBlock}
+          </>
+        ) : null}
+        {extraPrompts}
       </>
     );
   };
@@ -554,8 +644,12 @@ const ProfileDetailScreen = ({ navigation, route }) => {
                 <AppText color={INK_MUTED}>No photos yet</AppText>
               </View>
               {headerBlock}
+              {promptBlock(0)}
               {aboutBlock}
               {basicsBlock}
+              {datingBlock}
+              {lifestyleBlock}
+              {voiceBlock}
               {videoBlock}
             </>
           )}
@@ -728,8 +822,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   name: {
-    fontSize: 30,
-    lineHeight: 36,
+    flexShrink: 1,
+    fontSize: 24,
+    lineHeight: 30,
     fontWeight: '700',
     color: INK,
     fontFamily: BrandFont.uiBold,
@@ -761,6 +856,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 16,
   },
+  voiceCard: { marginBottom: 16 },
   videoCard: {
     width: '100%',
     borderRadius: 24,

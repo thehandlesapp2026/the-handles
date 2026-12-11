@@ -3,6 +3,8 @@ import { Dimensions, StyleSheet, View } from 'react-native';
 import AppText from '../AppText';
 import ProfilePhotoBlock from './ProfilePhotoBlock';
 import ProfileSectionCard, { ProfileChipRow, ProfileFactRow } from './ProfileSectionCard';
+import ProfileVoicePromptCard from '../profile/ProfileVoicePromptCard';
+import ProfileVideoCard from '../profile/ProfileVideoCard';
 import { IconVerified } from '../icons/SvgIcon';
 import BoostBadge from './BoostBadge';
 import { ACCENT, INK, INK_MUTED } from '../../theme/brand';
@@ -26,6 +28,9 @@ const textValue = (value) => {
 
 const listValue = (value) =>
   (Array.isArray(value) ? value : []).map((item) => textValue(item)).filter(Boolean);
+
+const isAboutPromptQuestion = (question) =>
+  textValue(question).toLowerCase().includes('about');
 
 /**
  * Same profile body layout as ProfileDetailScreen (photos interleaved with sections).
@@ -128,6 +133,57 @@ const ProfileShowcase = ({
         ? Math.round(Number(profile.matchPercent))
         : null;
 
+  const writtenPrompts = useMemo(() => {
+    const rows = Array.isArray(profile?.prompts) ? profile.prompts : [];
+    return rows
+      .map((row, index) => ({
+        question: textValue(row?.question || row?.prompt),
+        answer: textValue(row?.answer),
+        order: row?.order != null ? row.order : index,
+      }))
+      .filter((row) => {
+        if (!row.question || !row.answer) return false;
+        if (!aboutText) return true;
+        if (isAboutPromptQuestion(row.question)) return false;
+        if (row.answer === aboutText) return false;
+        return true;
+      })
+      .sort((a, b) => a.order - b.order);
+  }, [profile?.prompts, aboutText]);
+
+  const promptBlock = (index) => {
+    const row = writtenPrompts[index];
+    if (!row) return null;
+    return (
+      <ProfileSectionCard key={`prompt-${index}`} title={row.question}>
+        {row.answer}
+      </ProfileSectionCard>
+    );
+  };
+
+  const voiceBlock =
+    textValue(profile?.voicePromptUrl) ? (
+      <ProfileVoicePromptCard
+        title="Hear my voice"
+        audioUrl={profile.voicePromptUrl}
+        durationSec={Number(profile?.voicePromptDuration) || 0}
+        avatarUrl={photos[0] || ''}
+      />
+    ) : null;
+
+  const videoUrl =
+    textValue(profile?.profileVideoUrl) ||
+    textValue(profile?.videoUrl) ||
+    textValue(profile?.profileVideo);
+  const videoPoster =
+    textValue(profile?.profileVideoPosterUrl) ||
+    textValue(profile?.videoPoster) ||
+    photos[0] ||
+    '';
+  const videoBlock = videoUrl ? (
+    <ProfileVideoCard videoUrl={videoUrl} posterUrl={videoPoster} height={photoH * 0.72} />
+  ) : null;
+
   const FactSection = ({ title, rows }) => {
     if (!rows?.length) return null;
     return (
@@ -142,7 +198,13 @@ const ProfileShowcase = ({
   const headerBlock = (
     <View style={styles.identityCard}>
       <View style={styles.nameRow}>
-        <AppText style={styles.name}>
+        <AppText
+          style={styles.name}
+          numberOfLines={2}
+          ellipsizeMode="tail"
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}
+        >
           {textValue(profile?.name) || 'Member'}
           {age != null && age !== '' ? `, ${age}` : ''}
         </AppText>
@@ -203,48 +265,85 @@ const ProfileShowcase = ({
       return (
         <>
           {headerBlock}
+          {promptBlock(0)}
           {aboutBlock}
           {basicsBlock}
+          {videoBlock}
         </>
       );
     }
     if (index === 1) {
       return (
         <>
+          {promptBlock(1)}
           {datingBlock}
           {lifestyleBlock}
+          {voiceBlock}
         </>
       );
     }
     if (index === 2) {
       return (
         <>
+          {promptBlock(2)}
           {careerBlock}
           {interestsBlock}
         </>
       );
     }
-    if (index === 3) return languagesBlock;
-    return null;
+    if (index === 3) {
+      return (
+        <>
+          {promptBlock(3)}
+          {languagesBlock}
+        </>
+      );
+    }
+    return promptBlock(index);
   };
 
   const leftoverSections = () => {
     const n = photos.length;
+    const extraPrompts = writtenPrompts.slice(Math.max(n, 4)).map((row, i) => (
+      <ProfileSectionCard key={`prompt-extra-${i}`} title={row.question}>
+        {row.answer}
+      </ProfileSectionCard>
+    ));
     return (
       <>
-        {n <= 1 ? (
+        {n <= 0 ? (
           <>
+            {promptBlock(0)}
+            {aboutBlock}
+            {basicsBlock}
             {datingBlock}
             {lifestyleBlock}
+            {voiceBlock}
+            {videoBlock}
+          </>
+        ) : null}
+        {n <= 1 ? (
+          <>
+            {promptBlock(1)}
+            {datingBlock}
+            {lifestyleBlock}
+            {voiceBlock}
           </>
         ) : null}
         {n <= 2 ? (
           <>
+            {promptBlock(2)}
             {careerBlock}
             {interestsBlock}
           </>
         ) : null}
-        {n <= 3 ? languagesBlock : null}
+        {n <= 3 ? (
+          <>
+            {promptBlock(3)}
+            {languagesBlock}
+          </>
+        ) : null}
+        {extraPrompts}
       </>
     );
   };
@@ -271,8 +370,13 @@ const ProfileShowcase = ({
             <AppText color={INK_MUTED}>No photos yet</AppText>
           </View>
           {headerBlock}
+          {promptBlock(0)}
           {aboutBlock}
           {basicsBlock}
+          {datingBlock}
+          {lifestyleBlock}
+          {voiceBlock}
+          {videoBlock}
         </>
       )}
 
@@ -294,8 +398,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   name: {
-    fontSize: 30,
-    lineHeight: 36,
+    flexShrink: 1,
+    fontSize: 24,
+    lineHeight: 30,
     fontWeight: '700',
     color: INK,
     fontFamily: BrandFont.uiBold,

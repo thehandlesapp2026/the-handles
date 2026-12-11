@@ -120,6 +120,39 @@ export const setPrimaryProfilePhoto = async (index) => {
   return response.data?.data;
 };
 
+export const uploadProfileVideo = async (videoBase64, posterBase64) => {
+  const response = await apiClient.post('/profile/video', {
+    videoBase64,
+    posterBase64,
+  });
+  return response.data?.data;
+};
+
+export const deleteProfileVideo = async () => {
+  const response = await apiClient.delete('/profile/video');
+  return response.data?.data;
+};
+
+export const uploadProfileVoicePrompt = async ({
+  audioBase64,
+  audioDuration,
+  audioFormat = 'm4a',
+  title,
+}) => {
+  const response = await apiClient.post('/profile/voice-prompt', {
+    audioBase64,
+    audioDuration,
+    audioFormat,
+    title,
+  });
+  return response.data?.data;
+};
+
+export const deleteProfileVoicePrompt = async () => {
+  const response = await apiClient.delete('/profile/voice-prompt');
+  return response.data?.data;
+};
+
 export const createShareLink = async ({ regenerate = false, enabled } = {}) => {
   const response = await apiClient.post('/profile/share', { regenerate, enabled });
   return response.data?.data?.share;

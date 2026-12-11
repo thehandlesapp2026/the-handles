@@ -673,7 +673,14 @@ const SubscriptionScreen = ({ navigation, route }) => {
     try {
       if (razorpayConfigured) {
         const order = await createRazorpayOrder(plan.id);
-        navigation.navigate('RazorpayCheckout', { order, planId: plan.id });
+        if (!order?.keyId || !order?.orderId) {
+          setErrorText('Could not start payment. Try again in a moment.');
+          return;
+        }
+        navigation.navigate('RazorpayCheckout', {
+          order,
+          planId: plan.id,
+        });
         return;
       }
       await purchasePlan(plan.id);

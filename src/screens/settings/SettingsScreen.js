@@ -13,7 +13,7 @@ import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
 import { navigationRef } from '../../navigation/navigationRef';
 import { ACCENT, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
-import { logout } from '../../services/authService';
+import { fetchMe, logout } from '../../services/authService';
 import {
   deleteAccount,
   getSettings,
@@ -58,17 +58,22 @@ const SettingsScreen = ({ navigation }) => {
   const [hidePreview, setHidePreview] = useState(true);
   const [blocked, setBlocked] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [userEmail, setUserEmail] = useState('');
 
   const load = useCallback(async () => {
     try {
-      const [bundle, preview, blockedRows] = await Promise.all([
+      const [bundle, preview, blockedRows, me] = await Promise.all([
         getSettings().catch(() => null),
         getHideAppPreviewPref(),
         listBlockedUsers().catch(() => []),
+        fetchMe().catch(() => null),
       ]);
       setSettings(bundle);
       setHidePreview(preview);
       setBlocked(blockedRows);
+      setEmailVerified(Boolean(me?.user?.emailVerified));
+      setUserEmail(String(me?.user?.email || '').trim());
     } catch {
       /* keep prior */
     }
@@ -161,6 +166,22 @@ const SettingsScreen = ({ navigation }) => {
           <Row
             title="Phone / email"
             subtitle={[account.phone, account.email].filter(Boolean).join(' · ') || 'Not set'}
+          />
+          <Row
+            title={emailVerified ? 'Email verified' : 'Verify your email'}
+            subtitle={
+              emailVerified
+                ? userEmail || account.email || 'Confirmed'
+                : 'Required to like profiles and unlock Matches'
+            }
+            onPress={
+              emailVerified
+                ? undefined
+                : () =>
+                    navigation.navigate('VerifyRequired', {
+                      email: userEmail || account.email || undefined,
+                    })
+            }
           />
           <Row
             title="Membership"

@@ -102,16 +102,47 @@ export const stopPlayback = async () => {
   activePlayId = null;
 };
 
+const MEDIA_ID_PATH = /\/media\/[a-f0-9]{24}$/i;
+
+/** Map production/stored hosts to the API the app is using (critical for local dev + adb reverse). */
+const localizeMediaUrl = (resolved) => {
+  const clean = String(resolved || '').split('?')[0];
+  if (!MEDIA_ID_PATH.test(clean)) return resolved;
+  const path = clean.replace(/^https?:\/\/[^/]+/i, '');
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    return `${API_ORIGIN}${path}`;
+  }
+  return resolved;
+};
+
 /** Voice notes are stored as /uploads/... The player needs a full http(s) or file URI. */
 export const resolvePlayableUri = (uri) => {
   const raw = String(uri || '').trim();
   if (!raw) return '';
-  if (/^https?:\/\//i.test(raw) || raw.startsWith('file:') || raw.startsWith('content:') || raw.startsWith('data:')) {
+  if (raw.startsWith('data:') || raw.startsWith('file:') || raw.startsWith('content:')) {
     return raw;
   }
-  if (raw.startsWith('//')) return `https:${raw}`;
-  if (raw.startsWith('/')) return `${API_ORIGIN}${raw}`;
-  return raw;
+  let resolved = raw;
+  if (/^https?:\/\//i.test(raw)) {
+    resolved = raw;
+  } else if (raw.startsWith('//')) {
+    resolved = `https:${raw}`;
+  } else if (raw.startsWith('/')) {
+    resolved = `${API_ORIGIN}${raw}`;
+  }
+  return localizeMediaUrl(resolved);
+};
+
+/** Playback URL (fix legacy Cloudinary ...mp4.mp4 paths; use API URL as-is). */
+export const resolveVideoPlaybackUri = (uri) => {
+  let url = resolvePlayableUri(uri);
+  if (!url) return '';
+  const [rawPath, query] = url.split('?');
+  const path = rawPath
+    .replace(/(\.mp4){2,}$/gi, '.mp4')
+    .replace(/(\.mov){2,}$/gi, '.mov')
+    .replace(/(\.webm){2,}$/gi, '.webm');
+  return query ? `${path}?${query}` : path;
 };
 
 export const playUri = async (id, uri, { onProgress, onEnd, speed = 1 } = {}) => {

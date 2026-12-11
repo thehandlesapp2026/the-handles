@@ -83,6 +83,24 @@ export const IconChat = ({ color = '#F9FEFF', size = 22, filled = false }) => (
   </SvgIcon>
 );
 
+/** Greeting / note card — paired with greeting prompts on Likes and Discover. */
+export const IconGreetingNote = ({ color = '#00ABBB', size = 18 }) => (
+  <SvgIcon size={size}>
+    <Path
+      d="M6 4h10l4 4v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2z"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M16 4v4h4M8 11h8M8 14h5"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinecap="round"
+    />
+  </SvgIcon>
+);
+
 export const IconMore = ({ color = '#1A1C24', size = 22 }) => (
   <SvgIcon size={size}>
     <Circle cx="6" cy="12" r="1.5" fill={color} />
@@ -250,6 +268,24 @@ export const IconMic = ({ color = '#1A1C24', size = 22 }) => (
       d="M5 11a7 7 0 0014 0M12 18v3"
       stroke={color}
       strokeWidth={1.7}
+      strokeLinecap="round"
+    />
+  </SvgIcon>
+);
+
+export const IconVideo = ({ color = '#1A1C24', size = 22 }) => (
+  <SvgIcon size={size}>
+    <Path
+      d="M4 7.5A2.5 2.5 0 016.5 5h7A2.5 2.5 0 0116 7.5v9A2.5 2.5 0 0113.5 19h-7A2.5 2.5 0 014 16.5v-9z"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M16 9.5l5-2.5v11l-5-2.5"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinejoin="round"
       strokeLinecap="round"
     />
   </SvgIcon>

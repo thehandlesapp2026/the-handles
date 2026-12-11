@@ -98,6 +98,12 @@ const StackedMatchCarousel = ({
     extrapolate: 'clamp',
   });
 
+  const rotateInverse = pan.x.interpolate({
+    inputRange: [-220, 0, 220],
+    outputRange: ['12deg', '-5deg', '-12deg'],
+    extrapolate: 'clamp',
+  });
+
   return (
     <View style={[styles.wrap, { width, height: height + 28 }]}>
       <View
@@ -138,23 +144,45 @@ const StackedMatchCarousel = ({
           )}
         </Pressable>
 
-        {showHeart && canLike ? (
-          <CircleControl
-            onPress={onLike}
-            size={52}
-            style={styles.likeBtn}
-            background="#FFFFFF"
-          >
-            <IconHeart
-              size={24}
-              color={liked ? '#FF2D55' : INK}
-              filled={liked}
-            />
-          </CircleControl>
-        ) : null}
-
         {liking ? <View style={styles.likeFlash} pointerEvents="none" /> : null}
       </Animated.View>
+
+      {showHeart && canLike ? (
+        <Animated.View
+          pointerEvents="box-none"
+          style={[
+            styles.likeOverlay,
+            { width, height },
+            {
+              transform: [
+                { translateX: pan.x },
+                { translateY: pan.y },
+                { rotate },
+              ],
+            },
+          ]}
+        >
+          <Animated.View
+            pointerEvents="box-none"
+            style={[
+              styles.likeBtnWrap,
+              { transform: [{ rotate: rotateInverse }] },
+            ]}
+          >
+            <CircleControl
+              onPress={onLike}
+              size={52}
+              background="#FFFFFF"
+            >
+              <IconHeart
+                size={24}
+                color={liked ? '#FF2D55' : INK}
+                filled={liked}
+              />
+            </CircleControl>
+          </Animated.View>
+        </Animated.View>
+      ) : null}
     </View>
   );
 };
@@ -198,10 +226,17 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     backgroundColor: 'rgba(30,33,45,0.12)',
   },
-  likeBtn: {
+  likeOverlay: {
     position: 'absolute',
-    right: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  likeBtnWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
     bottom: 14,
+    alignItems: 'center',
   },
   likeFlash: {
     ...StyleSheet.absoluteFillObject,
