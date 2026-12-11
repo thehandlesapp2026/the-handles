@@ -33,6 +33,7 @@ import {
 } from '../../components/icons/SvgIcon';
 import {
   getMessages,
+  refreshUnreadChatCount,
   sendMessage as apiSendMessage,
   sendVoiceMessage as apiSendVoice,
   unmatchConversation,
@@ -195,6 +196,8 @@ const ChatScreen = ({ navigation, route }) => {
 
   useEffect(() => {
     let mounted = true;
+    let onMessage;
+    let onTyping;
     const boot = async () => {
       if (!conversationId) {
         setMessages([]);
@@ -216,18 +219,21 @@ const ChatScreen = ({ navigation, route }) => {
         if (payload?.otherUserId) setOtherUserId(payload.otherUserId);
         setFaceVerified(Boolean(payload?.faceVerified || payload?.matchContext?.faceVerified));
         setLoadError('');
+        refreshUnreadChatCount();
         await connectSocket();
         joinConversation(conversationId);
         const socket = getSocket();
-        socket?.on('chat:message', (body) => {
+        onMessage = (body) => {
           if (String(body?.conversationId) !== String(conversationId)) return;
           appendMessage(normalizeMessage(body.message || {}));
-        });
-        socket?.on('chat:typing', (body) => {
+        };
+        onTyping = (body) => {
           if (String(body?.conversationId) === String(conversationId)) {
             setTyping(Boolean(body.typing));
           }
-        });
+        };
+        socket?.on('chat:message', onMessage);
+        socket?.on('chat:typing', onTyping);
       } catch (error) {
         if (!mounted) return;
         setMessages([]);
@@ -240,8 +246,8 @@ const ChatScreen = ({ navigation, route }) => {
     return () => {
       mounted = false;
       const socket = getSocket();
-      socket?.off('chat:message');
-      socket?.off('chat:typing');
+      if (onMessage) socket?.off('chat:message', onMessage);
+      if (onTyping) socket?.off('chat:typing', onTyping);
       cleanupAudioSession();
     };
   }, [appendMessage, conversationId]);

@@ -90,6 +90,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginBottom: 16,
   },
+  like: {
+    position: 'absolute',
+    right: 14,
+    bottom: 14,
+    zIndex: 4,
+    elevation: 8,
+  },
   image: {
     width: '100%',
     height: '100%',
@@ -113,11 +120,6 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
     backgroundColor: 'rgba(255,255,255,0.85)',
-  },
-  like: {
-    position: 'absolute',
-    right: 14,
-    bottom: 14,
   },
 });
 

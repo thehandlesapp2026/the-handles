@@ -43,13 +43,6 @@ const InkScaffold = ({
       <View style={[styles.body, edges && { paddingBottom: insets.bottom }]}>
         {(title || onBack || right) && (
           <View style={styles.header}>
-            {onBack ? (
-              <Pressable onPress={onBack} hitSlop={12} style={[styles.side, styles.sideLeft]}>
-                <IconBack color={INK} />
-              </Pressable>
-            ) : (
-              <View style={[styles.side, styles.sideLeft]} />
-            )}
             <AppText
               variant="subheading"
               color={INK}
@@ -58,6 +51,13 @@ const InkScaffold = ({
             >
               {title || ''}
             </AppText>
+            {onBack ? (
+              <Pressable onPress={onBack} hitSlop={12} style={[styles.side, styles.sideLeft]}>
+                <IconBack color={INK} />
+              </Pressable>
+            ) : (
+              <View style={[styles.side, styles.sideLeft]} />
+            )}
             <View style={[styles.side, styles.sideRight]}>{right}</View>
           </View>
         )}
@@ -97,14 +97,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingTop: 10,
     paddingBottom: 8,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  side: { minHeight: 40, justifyContent: 'center' },
-  sideLeft: { width: 56 },
-  sideRight: { alignItems: 'flex-end', flexShrink: 0 },
-  headerTitle: { flex: 1, letterSpacing: -0.3 },
+  side: { minHeight: 40, width: 56, justifyContent: 'center', zIndex: 1 },
+  sideLeft: { alignItems: 'flex-start' },
+  sideRight: { alignItems: 'flex-end' },
+  headerTitle: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    textAlign: 'center',
+    letterSpacing: -0.3,
+    zIndex: 0,
+  },
   content: { flex: 1, paddingHorizontal: 24 },
   subtitle: { marginBottom: 18, lineHeight: 22 },
 });

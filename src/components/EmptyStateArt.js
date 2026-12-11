@@ -3,13 +3,25 @@ import { Animated, Easing, Image, Pressable, StyleSheet, View } from 'react-nati
 import AppText from './AppText';
 import { BrandFont } from '../theme/fonts';
 import { ACCENT, INK, INK_MUTED } from '../theme/brand';
+import { getAssetUri } from '../services/assetCatalog';
 
 const TEAL = ACCENT;
 
-const ART = {
+const ART_KEYS = {
+  likes: 'png:empty.empty-likes',
+  chat: 'png:empty.empty-chat',
+  email: 'png:empty.empty-email',
+};
+
+const ART_FALLBACK = {
   likes: require('../assets/empty/empty-likes.png'),
   chat: require('../assets/empty/empty-chat.png'),
   email: require('../assets/empty/empty-email.png'),
+};
+
+const artSource = (kind) => {
+  const uri = getAssetUri(ART_KEYS[kind]);
+  return uri ? { uri } : ART_FALLBACK[kind];
 };
 
 /** Soft floating pulse for empty-state art. */
@@ -58,17 +70,17 @@ const EmptyIllustration = ({ source, size = 168 }) => {
 
 /** Hearts illustration — empty likes. */
 export const EmptyLikesArt = ({ size = 220 }) => (
-  <EmptyIllustration source={ART.likes} size={size} />
+  <EmptyIllustration source={artSource('likes')} size={size} />
 );
 
 /** Newsletter illustration — verify email. */
 export const EmptyEmailArt = ({ size = 220 }) => (
-  <EmptyIllustration source={ART.email} size={size} />
+  <EmptyIllustration source={artSource('email')} size={size} />
 );
 
 /** Chatting illustration — empty matches inbox. */
 export const EmptyChatArt = ({ size = 220 }) => (
-  <EmptyIllustration source={ART.chat} size={size} />
+  <EmptyIllustration source={artSource('chat')} size={size} />
 );
 
 /**

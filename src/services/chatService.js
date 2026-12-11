@@ -1,8 +1,33 @@
 import apiClient from './apiClient';
 
+const unreadListeners = new Set();
+
 export const listConversations = async () => {
   const { data } = await apiClient.get('/chat/conversations');
   return data?.data?.conversations || [];
+};
+
+export const unreadFromConversations = (rows) =>
+  (Array.isArray(rows) ? rows : []).reduce((sum, thread) => sum + (Number(thread?.unread) || 0), 0);
+
+export const subscribeUnreadChatCount = (fn) => {
+  unreadListeners.add(fn);
+  return () => unreadListeners.delete(fn);
+};
+
+export const notifyUnreadChatCount = (count) => {
+  const next = Math.max(0, Number(count) || 0);
+  unreadListeners.forEach((fn) => fn(next));
+  return next;
+};
+
+export const refreshUnreadChatCount = async () => {
+  try {
+    const rows = await listConversations();
+    return notifyUnreadChatCount(unreadFromConversations(rows));
+  } catch {
+    return null;
+  }
 };
 
 export const getMessages = async (conversationId) => {

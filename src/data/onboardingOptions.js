@@ -1,58 +1,12 @@
 /**
  * Signup option catalogs.
- * Cities: only entries with verified landmark photos (wrong/missing images removed).
+ * City photos come from GET /catalog/cities (MongoDB Atlas), not bundled JPGs.
  */
-
-const CITY_IMG = {
-  Mumbai: require('../assets/cities/mumbai.jpg'),
-  Delhi: require('../assets/cities/delhi.jpg'),
-  Bengaluru: require('../assets/cities/bengaluru.jpg'),
-  Chennai: require('../assets/cities/chennai.jpg'),
-  Hyderabad: require('../assets/cities/hyderabad.jpg'),
-  Kolkata: require('../assets/cities/kolkata.jpg'),
-  Pune: require('../assets/cities/pune.jpg'),
-  Ahmedabad: require('../assets/cities/ahmedabad.jpg'),
-  Jaipur: require('../assets/cities/jaipur.jpg'),
-  Kochi: require('../assets/cities/kochi.jpg'),
-  Goa: require('../assets/cities/goa.jpg'),
-  Chandigarh: require('../assets/cities/chandigarh.jpg'),
-  Coimbatore: require('../assets/cities/coimbatore.jpg'),
-  Madurai: require('../assets/cities/madurai.jpg'),
-  Tiruchirappalli: require('../assets/cities/tiruchirappalli.jpg'),
-  Salem: require('../assets/cities/salem.jpg'),
-  Tirunelveli: require('../assets/cities/tirunelveli.jpg'),
-  Vellore: require('../assets/cities/vellore.jpg'),
-  Thanjavur: require('../assets/cities/thanjavur.jpg'),
-  Nagercoil: require('../assets/cities/nagercoil.jpg'),
-  Hosur: require('../assets/cities/hosur.jpg'),
-  Tiruppur: require('../assets/cities/tiruppur.jpg'),
-  Pondicherry: require('../assets/cities/pondicherry.jpg'),
-  Lucknow: require('../assets/cities/lucknow.jpg'),
-  Kanpur: require('../assets/cities/kanpur.jpg'),
-  Varanasi: require('../assets/cities/varanasi.jpg'),
-  Indore: require('../assets/cities/indore.jpg'),
-  Nagpur: require('../assets/cities/nagpur.jpg'),
-  Vadodara: require('../assets/cities/vadodara.jpg'),
-  Visakhapatnam: require('../assets/cities/visakhapatnam.jpg'),
-  Vijayawada: require('../assets/cities/vijayawada.jpg'),
-  Mysuru: require('../assets/cities/mysuru.jpg'),
-  Thiruvananthapuram: require('../assets/cities/thiruvananthapuram.jpg'),
-  Kozhikode: require('../assets/cities/kozhikode.jpg'),
-  Guwahati: require('../assets/cities/guwahati.jpg'),
-  Patna: require('../assets/cities/patna.jpg'),
-  Bhubaneswar: require('../assets/cities/bhubaneswar.jpg'),
-  Shimla: require('../assets/cities/shimla.jpg'),
-  Amritsar: require('../assets/cities/amritsar.jpg'),
-  Jodhpur: require('../assets/cities/jodhpur.jpg'),
-  Udaipur: require('../assets/cities/udaipur.jpg'),
-  Agra: require('../assets/cities/agra.jpg'),
-};
 
 const city = (id, state, label = id) => ({
   id,
   label,
   state,
-  image: CITY_IMG[id],
 });
 
 export const GENDER_OPTIONS = [

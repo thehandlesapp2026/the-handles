@@ -686,10 +686,10 @@ const SubscriptionScreen = ({ navigation, route }) => {
       await purchasePlan(plan.id);
       setSuccess({
         visible: true,
-        title: isBoost ? 'Boost pack added' : 'Membership active',
+        title: isBoost ? 'Boost pack added' : 'Elite active',
         message: isBoost
           ? `${plan.name} is ready to use from Likes.`
-          : `${plan.name} is ready. Enjoy your membership.`,
+          : `${plan.name} is ready. Enjoy Elite.`,
       });
       await refreshMe();
     } catch (error) {
@@ -703,7 +703,7 @@ const SubscriptionScreen = ({ navigation, route }) => {
           await purchasePlan(plan.id);
           setSuccess({
             visible: true,
-            title: isBoost ? 'Boost pack added' : 'Membership active',
+            title: isBoost ? 'Boost pack added' : 'Elite active',
             message: 'Dev checkout used — Razorpay keys can be added later.',
           });
           await refreshMe();
@@ -756,8 +756,8 @@ const SubscriptionScreen = ({ navigation, route }) => {
         visible: true,
         title: 'Purchases restored',
         message: sub?.eligible
-          ? `Active membership: ${sub.planName || 'Membership'}`
-          : 'No active membership found on this account.',
+          ? `Active Elite: ${sub.planName || 'Elite'}`
+          : 'No active Elite plan found on this account.',
       });
     } catch {
       setErrorText('Could not restore purchases. Try again.');
@@ -768,6 +768,10 @@ const SubscriptionScreen = ({ navigation, route }) => {
 
   const backToProfile = () => {
     const routeNames = navigation.getState()?.routeNames || [];
+    if (routeNames.includes('EliteHome')) {
+      if (navigation.canGoBack()) navigation.goBack();
+      return;
+    }
     if (routeNames.includes('MeHome')) {
       navigation.reset({
         index: 0,
@@ -780,18 +784,20 @@ const SubscriptionScreen = ({ navigation, route }) => {
       state: { routes: [{ name: 'MeHome' }] },
     });
   };
+  const hideEliteBack = (navigation.getState()?.routeNames || []).includes('EliteHome')
+    && !navigation.canGoBack();
 
   const ctaLabel = () => {
     if (loading && buyingKind === 'subscription') return 'Please wait…';
-    if (!selectedSub) return 'Select a membership';
+    if (!selectedSub) return 'Select an Elite plan';
     return `${selectedSub.ctaVerb} · ${formatInr(selectedSub.price)}`;
   };
 
   if (catalogLoading) {
     return (
       <InkScaffold
-        title="Membership"
-        onBack={backToProfile}
+        title="Elite"
+        onBack={hideEliteBack ? undefined : backToProfile}
         right={
           <Pressable onPress={restore} hitSlop={10} disabled={loading}>
             <AppText style={styles.restoreHeader}>Restore</AppText>
@@ -805,8 +811,8 @@ const SubscriptionScreen = ({ navigation, route }) => {
 
   return (
     <InkScaffold
-      title="Membership"
-      onBack={backToProfile}
+      title="Elite"
+      onBack={hideEliteBack ? undefined : backToProfile}
       right={
         <Pressable onPress={restore} hitSlop={10} disabled={loading}>
           <AppText style={styles.restoreHeader}>Restore</AppText>
@@ -828,19 +834,20 @@ const SubscriptionScreen = ({ navigation, route }) => {
           </AppText>
         </View>
 
-        {activePlan?.eligible ? (
+        {activePlan?.eligible || activePlan?.status === 'cancelled' ? (
           <View style={styles.activeBanner}>
             <AppText style={styles.activeTitle}>
               {activePlan.status === 'cancelled' ? 'Cancelled' : 'Active'} ·{' '}
-              {activePlan.planName || 'Membership'}
+              {activePlan.planName || 'Elite'}
             </AppText>
             <AppText style={styles.activeCopy}>
               {activePlan.status === 'cancelled'
-                ? 'Access until '
-                : 'Valid through '}
-              {activePlan.expiresAt
-                ? new Date(activePlan.expiresAt).toDateString()
-                : '—'}
+                ? 'Elite features are off. Renew anytime.'
+                : `Valid through ${
+                    activePlan.expiresAt
+                      ? new Date(activePlan.expiresAt).toDateString()
+                      : '—'
+                  }`}
             </AppText>
             {activePlan.status !== 'cancelled' &&
             activePlan.planId &&
@@ -848,12 +855,12 @@ const SubscriptionScreen = ({ navigation, route }) => {
               <Pressable
                 onPress={() => {
                   showAppAlert(
-                    'Cancel membership?',
-                    'You’ll keep access until the current period ends. You can renew anytime.',
+                    'Cancel Elite?',
+                    'Elite features turn off right away. You can renew anytime.',
                     [
                       { text: 'Keep plan', style: 'cancel' },
                       {
-                        text: 'Cancel membership',
+                        text: 'Cancel Elite',
                         style: 'destructive',
                         onPress: async () => {
                           setLoading(true);
@@ -867,15 +874,15 @@ const SubscriptionScreen = ({ navigation, route }) => {
                                     ...activePlan,
                                     ...sub,
                                     status: sub.status || 'cancelled',
-                                    eligible: true,
+                                    eligible: false,
                                   }
-                                : { ...activePlan, status: 'cancelled' },
+                                : { ...activePlan, status: 'cancelled', eligible: false },
                             );
                             setSuccess({
                               visible: true,
-                              title: 'Membership cancelled',
+                              title: 'Elite cancelled',
                               message:
-                                'Your plan stays active until the current period ends. Renew anytime.',
+                                'Your Elite plan is cancelled. Renew anytime to unlock likes and other Elite features.',
                             });
                           } catch (error) {
                             setErrorText(
@@ -894,7 +901,7 @@ const SubscriptionScreen = ({ navigation, route }) => {
                 disabled={loading}
               >
                 <AppText style={styles.cancelMembershipText}>
-                  Cancel membership
+                  Cancel Elite
                 </AppText>
               </Pressable>
             ) : null}
@@ -912,7 +919,7 @@ const SubscriptionScreen = ({ navigation, route }) => {
 
         {selectedTier ? (
           <>
-            <AppText style={styles.sectionLabel}>Membership</AppText>
+            <AppText style={styles.sectionLabel}>Elite</AppText>
             <View style={styles.memberRow}>
               {tiers.map((tier, index) => (
                 <MembershipChip
@@ -998,9 +1005,9 @@ const SubscriptionScreen = ({ navigation, route }) => {
 
             <View style={styles.divider} />
 
-            <AppText style={styles.sectionLabel}>Compare memberships</AppText>
+            <AppText style={styles.sectionLabel}>Compare Elite plans</AppText>
             <AppText style={styles.sectionHint}>
-              Features configured for each membership package.
+              Features configured for each Elite package.
             </AppText>
 
             <View style={styles.compareCard}>
@@ -1053,7 +1060,7 @@ const SubscriptionScreen = ({ navigation, route }) => {
           <>
             <AppText style={styles.sectionLabel}>Boosts</AppText>
             <AppText style={styles.sectionHint}>
-              One-time purchases — separate from membership. Use when you want a short
+              One-time purchases — separate from Elite. Use when you want a short
               visibility lift.
             </AppText>
 

@@ -7,6 +7,7 @@ import RootNavigator from './src/navigation/RootNavigator';
 import store from './src/redux/store';
 import { bootstrapFirebaseMessaging } from './src/services/firebaseApp';
 import { getAccessToken } from './src/services/apiClient';
+import { loadAssetCatalog } from './src/services/assetCatalog';
 import { connectSocket } from './src/services/socketService';
 import NotificationHost from './src/components/NotificationHost';
 import PrivacyOverlay from './src/components/PrivacyOverlay';
@@ -15,6 +16,7 @@ function App() {
   useEffect(() => {
     (async () => {
       try {
+        await loadAssetCatalog();
         if (await getAccessToken()) {
           await bootstrapFirebaseMessaging();
           await connectSocket().catch(() => {});

@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
+import { LOADING_MARK_ASPECT, LOADING_MARK_SIZE } from '../../components/AppLoader';
 import { BLOB_5, BLOB_6, HANDLES_H } from '../../assets/figma/svgs';
 import { resolveSessionRoute } from '../../services/authService';
 import { BrandFont } from '../../theme/fonts';
@@ -49,13 +50,15 @@ const WelcomeScreen = ({ navigation, route }) => {
     const wordLeft = cx - 59.1 * sx * k;
     const wordSize = 64.0625 * sx * k;
     const wordTop = 267.06 * sy + ((86 * sx) / 2) * (1 - k);
+    const openW = LOADING_MARK_SIZE;
+    const openH = LOADING_MARK_SIZE * LOADING_MARK_ASPECT;
     return {
-      // Frame 1 — large H centered
+      // Frame 1 — H centered at loader size
       1: {
-        markW: 183.24 * sx,
-        markH: 196.06 * sx,
-        markLeft: cx - (183.24 * sx) / 2,
-        markTop: SCREEN_H / 2 - (196.06 * sx) / 2,
+        markW: openW,
+        markH: openH,
+        markLeft: cx - openW / 2,
+        markTop: SCREEN_H / 2 - openH / 2,
         wordLeft: cx - 96 * sx - 322 * sx,
         wordTop: 267.06 * sy,
         wordSize: 64.0625 * sx,
@@ -66,12 +69,12 @@ const WelcomeScreen = ({ navigation, route }) => {
         btnY2: 723 * sy,
         quoteTop: SCREEN_H / 2 - 37.5 * sy - 19.5 * sy,
       },
-      // Frame 2 — large H up
+      // Frame 2 — loader-size H rises
       2: {
-        markW: 183.24 * sx,
-        markH: 196.06 * sx,
-        markLeft: cx - (183.24 * sx) / 2,
-        markTop: SCREEN_H / 2 - (196.06 * sx) / 2 - 170.03 * sy,
+        markW: openW,
+        markH: openH,
+        markLeft: cx - openW / 2,
+        markTop: SCREEN_H / 2 - openH / 2 - 170.03 * sy,
         wordLeft: cx - 96 * sx - 322 * sx,
         wordTop: 267.06 * sy,
         wordSize: 64.0625 * sx,

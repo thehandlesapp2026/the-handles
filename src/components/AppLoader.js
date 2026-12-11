@@ -11,6 +11,10 @@ const SIZES = {
   large: 110,
 };
 
+/** Opening splash + in-app page loaders share this mark width. */
+export const LOADING_MARK_SIZE = SIZES.large;
+export const LOADING_MARK_ASPECT = 196.06 / 183.24;
+
 /**
  * App-wide loader — same blinking Handles mark used while the app opens.
  * Soft dual-node pulses loop until the parent unmounts / hides it.

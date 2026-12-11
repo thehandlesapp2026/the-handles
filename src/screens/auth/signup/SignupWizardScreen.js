@@ -28,6 +28,7 @@ import {
 } from '../../../data/onboardingOptions';
 import { DEFAULT_COUNTRY } from '../../../constants/countryDialCodes';
 import { useKeyboardHeight } from '../../../hooks/useKeyboardHeight';
+import { useAssetCatalog } from '../../../hooks/useAssetCatalog';
 
 const PREFERENCE_CHOICES = ['Yes', 'Sometimes', 'No', 'Prefer not to say'];
 /** Religion cards — compact 3-col grid (fits without scrolling). */
@@ -85,7 +86,6 @@ const STEPS = [
     subtitle: 'Straight, gay, bisexual, and more — helps better matches.',
     type: 'choice',
     choices: SEXUALITY_OPTIONS.map((row) => row.id),
-    skippable: true,
   },
   {
     key: 'interestedIn',
@@ -130,7 +130,6 @@ const STEPS = [
     type: 'text',
     placeholder: 'Anna University',
     autoCapitalize: 'words',
-    skippable: true,
   },
   {
     key: 'occupation',
@@ -139,7 +138,6 @@ const STEPS = [
     type: 'text',
     placeholder: 'Graphic Designer',
     autoCapitalize: 'sentences',
-    skippable: true,
   },
   {
     key: 'languages',
@@ -164,13 +162,11 @@ const STEPS = [
   {
     key: 'religion',
     title: 'Any religious belief?',
-    subtitle: 'Optional - tap the symbol that fits you',
+    subtitle: 'Tap the symbol that fits you',
     type: 'grid',
     options: RELIGION_GRID,
     columns: 2,
     rowsGrid: true,
-    skippable: true,
-    preferNotLabel: 'Prefer not to say',
   },
   {
     key: 'interests',
@@ -240,6 +236,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
   const verifyOnly = Boolean(route.params?.verifyOnly);
   const faceOnly = Boolean(route.params?.faceOnly);
   const keyboardH = useKeyboardHeight();
+  const { cities } = useAssetCatalog();
   const [stage, setStage] = useState(
     faceOnly ? 'face' : verifyOnly ? 'emailCollect' : 'steps',
   );
@@ -401,7 +398,9 @@ const SignupWizardScreen = ({ navigation, route }) => {
         dialCode,
         password: nextDraft.password,
       });
-      const cityMeta = INDIA_CITIES.find((c) => c.id === nextDraft.city);
+      const cityMeta =
+        cities.find((c) => c.id === nextDraft.city) ||
+        INDIA_CITIES.find((c) => c.id === nextDraft.city);
       const saved = await updateMyProfile({
         name: nextDraft.name,
         birthday: nextDraft.birthday,
@@ -899,7 +898,9 @@ const SignupWizardScreen = ({ navigation, route }) => {
           });
         }}
         gridOptions={
-          step.type === 'grid' || step.type === 'grid-multi' || step.type === 'city'
+          step.type === 'city'
+            ? cities
+            : step.type === 'grid' || step.type === 'grid-multi'
             ? step.options
             : undefined
         }

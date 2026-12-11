@@ -32,6 +32,7 @@ const StackedMatchCarousel = ({
   onSwipeNext,
   onSwipePrev,
   showHeart = true,
+  blurred = false,
 }) => {
   const pan = useRef(new Animated.ValueXY()).current;
   // Latest callbacks in refs so the responder is created once and survives re-renders mid-gesture.
@@ -116,11 +117,17 @@ const StackedMatchCarousel = ({
         ]}
       >
         {backUri ? (
-          <Image source={{ uri: backUri }} style={styles.photo} resizeMode="cover" />
+          <Image
+            source={{ uri: backUri }}
+            style={styles.photo}
+            resizeMode="cover"
+            blurRadius={blurred ? 28 : 0}
+          />
         ) : (
           <View style={[styles.photo, styles.backFill]} />
         )}
-        <View style={styles.backTint} />
+          <View style={styles.backTint} />
+          {blurred ? <View style={styles.blurFrost} /> : null}
       </View>
 
       <Animated.View
@@ -136,12 +143,18 @@ const StackedMatchCarousel = ({
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onPress}>
           {frontUri ? (
-            <Image source={{ uri: frontUri }} style={styles.photo} resizeMode="cover" />
+            <Image
+              source={{ uri: frontUri }}
+              style={styles.photo}
+              resizeMode="cover"
+              blurRadius={blurred ? 32 : 0}
+            />
           ) : (
             <View style={[styles.photo, styles.empty]}>
               <View style={styles.emptyDot} />
             </View>
           )}
+          {blurred ? <View style={styles.blurFrost} pointerEvents="none" /> : null}
         </Pressable>
 
         {liking ? <View style={styles.likeFlash} pointerEvents="none" /> : null}
@@ -215,6 +228,10 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 10 },
   },
   photo: { width: '100%', height: '100%' },
+  blurFrost: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(255,255,255,0.28)',
+  },
   empty: {
     alignItems: 'center',
     justifyContent: 'center',

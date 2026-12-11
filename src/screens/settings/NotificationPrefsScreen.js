@@ -24,7 +24,7 @@ const ROWS = [
   { key: 'verification', label: 'Profile verification', hint: 'Face / profile status updates' },
   {
     key: 'subscription',
-    label: 'Membership & payments',
+    label: 'Elite & payments',
     hint: 'Renewals, expiry reminders, boosts',
   },
 ];

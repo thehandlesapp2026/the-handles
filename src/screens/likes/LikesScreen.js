@@ -120,7 +120,8 @@ const LikesScreen = ({ navigation }) => {
   const [boostNote, setBoostNote] = useState('');
   const [personIndex, setPersonIndex] = useState(0);
   const [celebration, setCelebration] = useState({ visible: false, name: '' });
-  const [needsUpgrade, setNeedsUpgrade] = useState(false);
+  const [likesLocked, setLikesLocked] = useState(false);
+  const [likedYouCount, setLikedYouCount] = useState(0);
   const [entitlement, setEntitlement] = useState(null);
 
   const showMatchCelebration = (name) => {
@@ -137,7 +138,7 @@ const LikesScreen = ({ navigation }) => {
   }, []);
 
   const goSubscription = useCallback(() => {
-    navigation.navigate('Profile', { screen: 'Subscription' });
+    navigation.getParent()?.navigate('Elite');
   }, [navigation]);
 
   const refreshEntitlement = useCallback(async () => {
@@ -179,7 +180,6 @@ const LikesScreen = ({ navigation }) => {
   const load = useCallback(async () => {
     setLoading(true);
     setErrorText('');
-    setNeedsUpgrade(false);
     try {
       const status = await refreshEntitlement();
       const seeLikes = Boolean(status?.features?.see_likes);
@@ -190,29 +190,28 @@ const LikesScreen = ({ navigation }) => {
       );
       setSentLikes(sentMapped);
 
-      if (seeLikes) {
-        try {
-          const rows = await listReceivedLikes();
-          const receivedMapped = dedupeLikes(
-            (Array.isArray(rows) ? rows : []).map(mapLikeToProfile),
-          );
-          setReceivedLikes(receivedMapped);
-          setNeedsUpgrade(false);
-        } catch (error) {
-          const code = error?.response?.data?.data?.code;
-          const httpStatus = error?.response?.status;
-          if (httpStatus === 402 || code === 'SUBSCRIPTION_REQUIRED') {
-            setNeedsUpgrade(true);
-            setReceivedLikes([]);
-          } else {
-            const message = error?.response?.data?.message || 'Could not load likes.';
-            if (!/email/i.test(String(message))) setErrorText(message);
-            setReceivedLikes([]);
-          }
+      try {
+        const payload = await listReceivedLikes();
+        const rows = Array.isArray(payload?.likes) ? payload.likes : [];
+        const receivedMapped = dedupeLikes(rows.map(mapLikeToProfile));
+        setReceivedLikes(receivedMapped);
+        setLikedYouCount(Number(payload?.count) || receivedMapped.length);
+        const locked = Boolean(payload?.blurred) || !seeLikes;
+        setLikesLocked(locked);
+      } catch (error) {
+        const code = error?.response?.data?.data?.code;
+        const httpStatus = error?.response?.status;
+        if (httpStatus === 402 || code === 'SUBSCRIPTION_REQUIRED') {
+          setLikesLocked(true);
+          setReceivedLikes([]);
+          setLikedYouCount(0);
+        } else {
+          const message = error?.response?.data?.message || 'Could not load likes.';
+          if (!/email/i.test(String(message))) setErrorText(message);
+          setReceivedLikes([]);
+          setLikedYouCount(0);
+          setLikesLocked(!seeLikes);
         }
-      } else {
-        setNeedsUpgrade(true);
-        setReceivedLikes([]);
       }
       setPersonIndex(0);
     } finally {
@@ -318,6 +317,8 @@ const LikesScreen = ({ navigation }) => {
     <View style={styles.segmentRow}>
       {SEGMENTS.map(({ key, label }) => {
         const active = segment === key;
+        const count = key === 'forYou' ? likedYouCount : 0;
+        const badge = count > 99 ? '99+' : String(count);
         return (
           <Pressable
             key={key}
@@ -332,15 +333,20 @@ const LikesScreen = ({ navigation }) => {
             <AppText style={[styles.segmentLabel, active && styles.segmentLabelActive]}>
               {label}
             </AppText>
+            {count > 0 ? (
+              <View style={styles.tabBadge}>
+                <AppText style={styles.tabBadgeText}>{badge}</AppText>
+              </View>
+            ) : null}
           </Pressable>
         );
       })}
     </View>
   );
 
-  const showForYouPaywall = !canSeeForYou && isForYou;
-  const showUpgrade = canSeeForYou && isForYou && needsUpgrade;
-  const showEmpty = !person && !showUpgrade && !showForYouPaywall;
+  const forYouLocked = isForYou && (likesLocked || !canSeeForYou);
+  const showForYouPaywall = forYouLocked && !person;
+  const showEmpty = !person && !showForYouPaywall;
 
   return (
     <InkScaffold
@@ -364,7 +370,7 @@ const LikesScreen = ({ navigation }) => {
                 code === 'SUBSCRIPTION_REQUIRED' ||
                 code === 'BOOST_CREDITS_REQUIRED'
               ) {
-                navigation.navigate('Profile', { screen: 'Subscription' });
+                navigation.getParent()?.navigate('Elite');
                 return;
               }
               setErrorText(error?.response?.data?.message || 'Could not start Boost.');
@@ -382,13 +388,13 @@ const LikesScreen = ({ navigation }) => {
 
       {loading ? (
         <AppLoader size="large" fullScreen />
-      ) : showForYouPaywall || showUpgrade ? (
+      ) : showForYouPaywall ? (
         <View style={styles.upgradeWrap}>
           <EmptyStateCard
             plain
             kind="likes"
-            title="See who likes you"
-            message="Upgrade your membership to unlock For you and match with people who already liked you."
+            title="No likes yet"
+            message="People who like you will show up here. Go Elite to see them when they do."
           />
           <Pressable
             style={({ pressed }) => [
@@ -397,7 +403,7 @@ const LikesScreen = ({ navigation }) => {
             ]}
             onPress={goSubscription}
           >
-            <AppText style={styles.viewBtnText}>View membership plans</AppText>
+            <AppText style={styles.viewBtnText}>Explore Elite</AppText>
           </Pressable>
         </View>
       ) : showEmpty ? (
@@ -412,6 +418,51 @@ const LikesScreen = ({ navigation }) => {
                 : 'Profiles you like in Discover will show up here.'
             }
           />
+        </View>
+      ) : forYouLocked ? (
+        <View style={styles.lockedWrap}>
+          <AppText style={styles.lockHeadline}>
+            {likedYouCount} {likedYouCount === 1 ? 'person liked' : 'people liked'} you
+          </AppText>
+          <AppText style={styles.lockSub}>Activate a plan to see who they are</AppText>
+          <View style={styles.lockedCardArea}>
+            <View style={[styles.carouselWrap, { width: PHOTO_W, height: PHOTO_H }]}>
+              <StackedMatchCarousel
+                frontUri={frontUri}
+                backUri={backUri}
+                width={PHOTO_W}
+                height={PHOTO_H}
+                blurred
+                showHeart={false}
+                canLike={false}
+                onPress={goSubscription}
+                onSwipeNext={goNextPerson}
+                onSwipePrev={goPrevPerson}
+              />
+            </View>
+            {likes.length > 1 ? (
+              <View style={styles.personDots}>
+                {likes.map((item, i) => (
+                  <Pressable
+                    key={item.id}
+                    hitSlop={8}
+                    onPress={() => setPersonIndex(i)}
+                    accessibilityLabel={`Show like ${i + 1} of ${likes.length}`}
+                    style={[styles.personDot, i === personIndex && styles.personDotActive]}
+                  />
+                ))}
+              </View>
+            ) : null}
+          </View>
+          <Pressable
+            style={({ pressed }) => [
+              styles.lockedCta,
+              pressed && styles.viewBtnPressed,
+            ]}
+            onPress={goSubscription}
+          >
+            <AppText style={styles.viewBtnText}>Explore Elite</AppText>
+          </Pressable>
         </View>
       ) : (
         <ScrollView
@@ -600,16 +651,38 @@ const styles = StyleSheet.create({
   segmentRow: {
     flexDirection: 'row',
     marginHorizontal: 24,
+    marginTop: 6,
     marginBottom: 12,
     padding: 4,
+    paddingTop: 8,
     borderRadius: 16,
     backgroundColor: 'rgba(0,0,0,0.05)',
+    overflow: 'visible',
   },
   segmentTab: {
     flex: 1,
     paddingVertical: 10,
     borderRadius: 12,
     alignItems: 'center',
+    overflow: 'visible',
+  },
+  tabBadge: {
+    position: 'absolute',
+    top: -6,
+    left: 6,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#E5484D',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    zIndex: 2,
+  },
+  tabBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '700',
   },
   segmentTabActive: {
     backgroundColor: '#FFFFFF',
@@ -642,6 +715,42 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingBottom: 40,
     paddingHorizontal: PAGE_PAD,
+  },
+  lockedWrap: {
+    flex: 1,
+    paddingHorizontal: PAGE_PAD,
+    paddingTop: 8,
+  },
+  lockHeadline: {
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: '700',
+    color: INK,
+    fontFamily: BrandFont.ui,
+    letterSpacing: -0.4,
+  },
+  lockSub: {
+    marginTop: 6,
+    marginBottom: 16,
+    fontSize: 15,
+    lineHeight: 22,
+    color: INK_MUTED,
+    fontFamily: BrandFont.ui,
+  },
+  lockedCardArea: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+  },
+  lockedCta: {
+    width: '100%',
+    height: 60,
+    borderRadius: 20,
+    backgroundColor: ACCENT,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+    marginBottom: 8,
   },
   emptyPlanBtn: {
     marginTop: 8,

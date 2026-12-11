@@ -1,11 +1,10 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Dimensions, Easing, StyleSheet, View } from 'react-native';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import SPLASH_MARK_XML from '../assets/branding/splashMarkXml';
 import SPLASH_MARK_TEAL_XML from '../assets/branding/splashMarkTealXml';
 
 const TEAL = '#00ABBB';
-const { width: SCREEN_W } = Dimensions.get('window');
 
 /**
  * Figma splash (~3.05s reference):
@@ -15,7 +14,7 @@ const { width: SCREEN_W } = Dimensions.get('window');
  * 4) Hold, then onFinished
  */
 const HandlesSplashMark = ({
-  size = Math.min(168, SCREEN_W * 0.42),
+  size = 110,
   onPhaseChange,
   onFinished,
 }) => {

@@ -12,6 +12,7 @@ import { SvgXml } from 'react-native-svg';
 import SPLASH_MARK_XML from '../assets/branding/splashMarkXml';
 import { HANDLES_H, BLOB_5, BLOB_6 } from '../assets/figma/svgs';
 import HandlesLockup from '../components/onboarding/HandlesLockup';
+import { LOADING_MARK_ASPECT, LOADING_MARK_SIZE } from '../components/AppLoader';
 import { resolveSessionRoute } from '../services/authService';
 import { getAccessToken } from '../services/apiClient';
 import {
@@ -25,11 +26,11 @@ const TEAL = '#00ABBB';
 const LIGHT = '#FFFFFF';
 const { height: SCREEN_H, width: SCREEN_W } = Dimensions.get('window');
 
-/** Match Figma frame-1 vector size so splash→Welcome has no size jump. */
-const MARK_BIG = 183;
-const MARK_ASPECT = 196.06 / 183.24;
+/** Same H size as in-app AppLoader (large). */
+const MARK_BIG = LOADING_MARK_SIZE;
+const MARK_ASPECT = LOADING_MARK_ASPECT;
 const MARK_H = MARK_BIG * MARK_ASPECT;
-const RING = 44;
+const RING = MARK_BIG * 0.28;
 
 /**
  * Because RN `scale` pivots from the view center, convert a desired

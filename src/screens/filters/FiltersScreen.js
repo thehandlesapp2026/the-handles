@@ -1,21 +1,27 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 import {
   DEFAULT_FILTERS,
-  loadDiscoverFilters,
+  loadFilterForm,
   saveDiscoverFilters,
 } from '../../services/discoverFilters';
+import { getMyProfile } from '../../services/profileService';
+import {
+  LANGUAGE_OPTIONS,
+  RELIGION_OPTIONS,
+  SEXUALITY_OPTIONS,
+} from '../../data/onboardingOptions';
 
-const DISTANCES = [10, 20, 25, 50, 100];
+const DISTANCES = [10, 25, 50, 100, 150, 200];
 const AGE_PRESETS = [
   { label: '18–25', min: 18, max: 25 },
   { label: '22–35', min: 22, max: 35 },
   { label: '25–40', min: 25, max: 40 },
   { label: '30–50', min: 30, max: 50 },
-  { label: '18–50', min: 18, max: 50 },
+  { label: '18–55', min: 18, max: 55 },
 ];
 const GENDERS = [
   { id: 'preferred', label: 'My preference' },
@@ -31,23 +37,83 @@ const INTENTIONS = [
   'Figuring it out',
   'New friends',
 ];
+const LIFESTYLE = ['Any', 'Yes', 'Sometimes', 'No', 'Prefer not to say'];
+const ANY = { id: 'Any', label: 'Any' };
+
+const ChipRow = ({ options, value, onChange, multi = false }) => (
+  <View style={styles.rowWrap}>
+    {options.map((item) => {
+      const id = typeof item === 'string' ? item : item.id;
+      const label = typeof item === 'string' ? item : item.label;
+      const active = multi
+        ? Array.isArray(value) && value.includes(id)
+        : value === id;
+      return (
+        <Pressable
+          key={id}
+          onPress={() => {
+            if (!multi) {
+              onChange(id);
+              return;
+            }
+            const set = new Set(Array.isArray(value) ? value : []);
+            if (set.has(id)) set.delete(id);
+            else set.add(id);
+            onChange([...set]);
+          }}
+          style={[styles.chip, active && styles.chipOn]}
+        >
+          <AppText style={[styles.chipText, active && styles.chipTextOn]}>{label}</AppText>
+        </Pressable>
+      );
+    })}
+  </View>
+);
 
 const FiltersScreen = ({ navigation, route }) => {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [saving, setSaving] = useState(false);
+  const [customKm, setCustomKm] = useState('');
 
   useEffect(() => {
-    loadDiscoverFilters().then(setFilters);
+    (async () => {
+      const profile = await getMyProfile().catch(() => null);
+      const next = await loadFilterForm(profile);
+      setFilters(next);
+      if (!DISTANCES.includes(next.distanceKm)) {
+        setCustomKm(String(next.distanceKm || ''));
+      }
+    })();
   }, []);
+
+  const patch = (key, value) => setFilters((prev) => ({ ...prev, [key]: value }));
 
   const ageLabel =
     AGE_PRESETS.find((row) => row.min === filters.ageMin && row.max === filters.ageMax)?.label ||
     `${filters.ageMin}–${filters.ageMax}`;
 
+  const commitCustomKm = () => {
+    const n = Math.round(Number(customKm));
+    if (!Number.isFinite(n)) return;
+    const km = Math.min(500, Math.max(1, n));
+    patch('distanceKm', km);
+    setCustomKm(String(km));
+  };
+
   const apply = async () => {
     setSaving(true);
     try {
-      const next = await saveDiscoverFilters(filters);
+      commitCustomKm();
+      const next = await saveDiscoverFilters({
+        ...filters,
+        distanceKm: (() => {
+          const n = Math.round(Number(customKm));
+          if (Number.isFinite(n) && customKm.trim()) {
+            return Math.min(500, Math.max(1, n));
+          }
+          return filters.distanceKm;
+        })(),
+      });
       route.params?.onApply?.(next);
       navigation.goBack();
     } finally {
@@ -62,28 +128,33 @@ const FiltersScreen = ({ navigation, route }) => {
           Your preferences
         </AppText>
         <AppText color={INK_MUTED} style={styles.copy}>
-          Tune who you see. Dealbreakers stay private. Apply to refresh Discover.
+          Match the same details people share when they register. Apply to refresh Discover.
         </AppText>
 
         <AppText variant="label" color={INK_MUTED}>
           Distance · {filters.distanceKm} km
         </AppText>
-        <View style={styles.rowWrap}>
-          {DISTANCES.map((value) => {
-            const active = filters.distanceKm === value;
-            return (
-              <Pressable
-                key={value}
-                onPress={() => setFilters((prev) => ({ ...prev, distanceKm: value }))}
-                style={[styles.chip, active && styles.chipOn]}
-              >
-                <AppText style={[styles.chipText, active && styles.chipTextOn]}>
-                  {value} km
-                </AppText>
-              </Pressable>
-            );
-          })}
-        </View>
+        <ChipRow
+          options={DISTANCES.map((km) => ({ id: km, label: `${km} km` }))}
+          value={filters.distanceKm}
+          onChange={(km) => {
+            patch('distanceKm', km);
+            setCustomKm('');
+          }}
+        />
+        <AppText color={INK_MUTED} style={styles.hint}>
+          Custom (1–500 km)
+        </AppText>
+        <TextInput
+          value={customKm}
+          onChangeText={setCustomKm}
+          onBlur={commitCustomKm}
+          onSubmitEditing={commitCustomKm}
+          keyboardType="number-pad"
+          placeholder="e.g. 80"
+          placeholderTextColor={INK_MUTED}
+          style={styles.input}
+        />
 
         <View style={styles.divider} />
 
@@ -95,9 +166,7 @@ const FiltersScreen = ({ navigation, route }) => {
           return (
             <Pressable
               key={row.label}
-              onPress={() =>
-                setFilters((prev) => ({ ...prev, ageMin: row.min, ageMax: row.max }))
-              }
+              onPress={() => setFilters((prev) => ({ ...prev, ageMin: row.min, ageMax: row.max }))}
               style={styles.listRow}
             >
               <AppText variant="subheading" color={active ? ACCENT : INK}>
@@ -111,14 +180,14 @@ const FiltersScreen = ({ navigation, route }) => {
         <View style={styles.divider} />
 
         <AppText variant="label" color={INK_MUTED}>
-          Gender · {GENDERS.find((row) => row.id === filters.gender)?.label || 'My preference'}
+          Gender
         </AppText>
         {GENDERS.map((row) => {
           const active = filters.gender === row.id;
           return (
             <Pressable
               key={row.id}
-              onPress={() => setFilters((prev) => ({ ...prev, gender: row.id }))}
+              onPress={() => patch('gender', row.id)}
               style={styles.listRow}
             >
               <AppText color={active ? ACCENT : INK}>{row.label}</AppText>
@@ -130,21 +199,88 @@ const FiltersScreen = ({ navigation, route }) => {
         <View style={styles.divider} />
 
         <AppText variant="label" color={INK_MUTED}>
-          Relationship intentions · {filters.intention || 'Any'}
+          Relationship intentions
         </AppText>
-        {INTENTIONS.map((value) => {
-          const active = filters.intention === value;
-          return (
-            <Pressable
-              key={value}
-              onPress={() => setFilters((prev) => ({ ...prev, intention: value }))}
-              style={styles.listRow}
-            >
-              <AppText color={active ? ACCENT : INK}>{value}</AppText>
-              <View style={[styles.dot, active && styles.dotOn]} />
-            </Pressable>
-          );
-        })}
+        <ChipRow options={INTENTIONS} value={filters.intention} onChange={(v) => patch('intention', v)} />
+
+        <View style={styles.divider} />
+
+        <AppText variant="label" color={INK_MUTED}>
+          Drinking
+        </AppText>
+        <ChipRow options={LIFESTYLE} value={filters.drinking} onChange={(v) => patch('drinking', v)} />
+
+        <AppText variant="label" color={INK_MUTED} style={styles.sectionGap}>
+          Smoking
+        </AppText>
+        <ChipRow options={LIFESTYLE} value={filters.smoking} onChange={(v) => patch('smoking', v)} />
+
+        <AppText variant="label" color={INK_MUTED} style={styles.sectionGap}>
+          Religion
+        </AppText>
+        <ChipRow
+          options={[ANY, ...RELIGION_OPTIONS]}
+          value={filters.religion}
+          onChange={(v) => patch('religion', v)}
+        />
+
+        <AppText variant="label" color={INK_MUTED} style={styles.sectionGap}>
+          Sexual orientation
+        </AppText>
+        <ChipRow
+          options={[ANY, ...SEXUALITY_OPTIONS]}
+          value={filters.sexuality}
+          onChange={(v) => patch('sexuality', v)}
+        />
+
+        <AppText variant="label" color={INK_MUTED} style={styles.sectionGap}>
+          Languages
+        </AppText>
+        <AppText color={INK_MUTED} style={styles.hint}>
+          Leave empty for any language.
+        </AppText>
+        <ChipRow
+          options={LANGUAGE_OPTIONS}
+          value={filters.languages}
+          onChange={(v) => patch('languages', v)}
+          multi
+        />
+
+        <View style={styles.divider} />
+
+        <AppText variant="label" color={INK_MUTED}>
+          City
+        </AppText>
+        <TextInput
+          value={filters.city}
+          onChangeText={(v) => patch('city', v)}
+          placeholder="Any city"
+          placeholderTextColor={INK_MUTED}
+          autoCapitalize="words"
+          style={styles.input}
+        />
+
+        <AppText variant="label" color={INK_MUTED} style={styles.sectionGap}>
+          Work
+        </AppText>
+        <TextInput
+          value={filters.occupation}
+          onChangeText={(v) => patch('occupation', v)}
+          placeholder="Any job"
+          placeholderTextColor={INK_MUTED}
+          style={styles.input}
+        />
+
+        <AppText variant="label" color={INK_MUTED} style={styles.sectionGap}>
+          College
+        </AppText>
+        <TextInput
+          value={filters.education}
+          onChangeText={(v) => patch('education', v)}
+          placeholder="Any college"
+          placeholderTextColor={INK_MUTED}
+          style={styles.input}
+        />
 
         <Pressable
           style={({ pressed }) => [styles.cta, { opacity: pressed || saving ? 0.85 : 1 }]}
@@ -164,6 +300,8 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 40 },
   headline: { letterSpacing: -0.8, marginBottom: 10 },
   copy: { marginBottom: 28, lineHeight: 22 },
+  hint: { marginTop: 8, marginBottom: 6, fontSize: 13 },
+  sectionGap: { marginTop: 18 },
   rowWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -182,6 +320,17 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: ACCENT, borderColor: ACCENT },
   chipText: { color: INK, fontSize: 14, fontWeight: '600' },
   chipTextOn: { color: '#FFFFFF' },
+  input: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: INK_LINE,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 16,
+    color: INK,
+    backgroundColor: CANVAS,
+  },
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: INK_LINE,

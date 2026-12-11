@@ -203,7 +203,9 @@ const DiscoverScreen = ({ navigation, route }) => {
     && entitlement.remaining <= 0;
 
   const goPlans = useCallback(() => {
-    navigation.navigate('Subscription');
+    const parent = navigation.getParent();
+    if (parent) parent.navigate('Elite');
+    else navigation.navigate('Subscription');
   }, [navigation]);
 
   const promptPlanIfNeeded = useCallback(
@@ -239,7 +241,9 @@ const DiscoverScreen = ({ navigation, route }) => {
     setLoading(true);
     setLoadError('');
     try {
-      const active = nextFilters || (await loadDiscoverFilters());
+      const active =
+        nextFilters ||
+        (await loadDiscoverFilters());
       setFilters(active);
       let rows = [];
       try {
@@ -454,9 +458,12 @@ const DiscoverScreen = ({ navigation, route }) => {
     setSending(true);
     setLikedFlash(true);
     try {
+      const likeReq = alreadyLiked
+        ? Promise.resolve(null)
+        : likeProfile(userId, { kind: 'like', photoIndex });
       await playBurst('like');
+      const result = await likeReq;
       if (!alreadyLiked) {
-        const result = await likeProfile(userId, { kind: 'like', photoIndex });
         likedIds.current.add(String(userId));
         const ent = result?.entitlement;
         if (ent) setEntitlement(ent);
@@ -470,6 +477,8 @@ const DiscoverScreen = ({ navigation, route }) => {
           });
         }
       }
+      await animateAway();
+      removeCurrent();
     } catch (error) {
       const code = error?.response?.data?.data?.code;
       if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
@@ -482,7 +491,7 @@ const DiscoverScreen = ({ navigation, route }) => {
       }
       setLoadError(error?.response?.data?.message || 'Like not sent. Try again.');
     } finally {
-      setLikedFlash(likedIds.current.has(String(userId)));
+      setLikedFlash(false);
       setSending(false);
     }
   };

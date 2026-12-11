@@ -108,8 +108,8 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   const unverified = Boolean(
     me?.user && (!me.user.emailVerified || !me.user.faceVerified),
   );
-  // Likes → Discover More still allows matching heart; match chats hide it.
-  const showPhotoLike = !fromMatch && !profile?.canChat;
+  // Hide the heart only on match-chat profiles. Keep it on Discover / Likes.
+  const showPhotoLike = !fromMatch;
 
   useFocusEffect(
     useCallback(() => {
@@ -217,9 +217,14 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         { label: 'Height', value: textValue(profile?.height) },
         { label: 'Age', value: age != null && age !== '' ? String(age) : '' },
         { label: 'Religion', value: textValue(profile?.religion) },
+        { label: 'Drinking', value: textValue(profile?.drinking) },
+        { label: 'Smoking', value: textValue(profile?.smoking) },
+        { label: 'Occupation', value: textValue(profile?.occupation) },
+        { label: 'Education', value: textValue(profile?.education) },
+        { label: 'Languages', value: languageList.join(', ') },
         { label: 'Location', value: locationLine },
       ].filter((row) => row.value),
-    [profile, age, locationLine],
+    [profile, age, locationLine, languageList],
   );
 
   const datingFacts = useMemo(
@@ -233,23 +238,8 @@ const ProfileDetailScreen = ({ navigation, route }) => {
 
   const pronounsLabel = textValue(profile?.pronouns);
 
-  const lifestyleFacts = useMemo(
-    () =>
-      [
-        { label: 'Drinking', value: textValue(profile?.drinking) },
-        { label: 'Smoking', value: textValue(profile?.smoking) },
-      ].filter((row) => row.value),
-    [profile],
-  );
-
-  const careerFacts = useMemo(
-    () =>
-      [
-        { label: 'Occupation', value: textValue(profile?.occupation) },
-        { label: 'Education', value: textValue(profile?.education) },
-      ].filter((row) => row.value),
-    [profile],
-  );
+  const lifestyleFacts = [];
+  const careerFacts = [];
 
   const writtenPrompts = useMemo(() => {
     const rows = Array.isArray(profile?.prompts) ? profile.prompts : [];
@@ -630,7 +620,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
                   onHeartsDone={() => setHeartsPhotoIndex(null)}
                   onPress={() => setViewerIndex(index)}
                   onLike={
-                    canLike && !busy
+                    showPhotoLike
                       ? () => sendLike({ type: 'photo', uri, index })
                       : undefined
                   }
@@ -823,11 +813,11 @@ const styles = StyleSheet.create({
   },
   name: {
     flexShrink: 1,
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: '700',
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '600',
     color: INK,
-    fontFamily: BrandFont.uiBold,
+    fontFamily: BrandFont.ui,
   },
   pronouns: {
     marginTop: 6,

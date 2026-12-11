@@ -116,7 +116,7 @@ const SettingsScreen = ({ navigation }) => {
       paused ? 'Resume profile?' : 'Pause profile?',
       paused
         ? 'You’ll appear in Discover again. Existing matches and chats stay as they are.'
-        : 'Your profile will stop appearing to new people in Discover. Matches, chats and membership stay intact.',
+        : 'Your profile will stop appearing to new people in Discover. Matches, chats and Elite stay intact.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -184,7 +184,7 @@ const SettingsScreen = ({ navigation }) => {
             }
           />
           <Row
-            title="Membership"
+            title="Elite"
             subtitle={
               membership.planName
                 ? `${membership.planName}${membership.expiresAt ? ` · until ${new Date(membership.expiresAt).toDateString()}` : ''}`
@@ -301,15 +301,15 @@ const SettingsScreen = ({ navigation }) => {
           />
         </Section>
 
-        <Section title="Subscription & purchases">
+        <Section title="Elite & purchases">
           <Row
-            title="Manage membership"
+            title="Manage Elite"
             subtitle="Plus, Premium, Ultra"
             onPress={() => navigation.navigate('Subscription')}
           />
           <Row
             title="Restore purchases"
-            subtitle="Refresh membership from this account"
+            subtitle="Refresh Elite from this account"
             onPress={() => navigation.navigate('Subscription')}
           />
         </Section>

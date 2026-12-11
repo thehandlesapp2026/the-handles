@@ -36,6 +36,7 @@ import { profilePhotoUri, setMyPhoto } from '../../services/myPhoto';
 import {
   GENDER_OPTIONS,
   LANGUAGE_OPTIONS,
+  MEET_OPTIONS,
   PRONOUN_OPTIONS,
   RELIGION_OPTIONS,
   SEXUALITY_OPTIONS,
@@ -84,6 +85,7 @@ const defaultDraft = () => ({
   religion: '',
   interests: [],
   languages: [],
+  interestedIn: [],
 });
 
 const SectionHeader = ({ title, onSave, saving, disabled }) => (
@@ -289,6 +291,7 @@ const MeScreen = ({ navigation }) => {
       religion: profile?.religion || '',
       interests: Array.isArray(profile?.interests) ? profile.interests : [],
       languages: Array.isArray(profile?.languages) ? profile.languages : [],
+      interestedIn: Array.isArray(profile?.interestedIn) ? profile.interestedIn : [],
     });
     setProfileMedia({
       videoUrl: profile?.profileVideoUrl || profile?.videoUrl || '',
@@ -411,16 +414,20 @@ const MeScreen = ({ navigation }) => {
         <AppText style={styles.offerTitle}>
           {membership?.eligible
             ? `${membership.planName || 'Premium'} is active`
-            : 'Make meaningful connections with Handles Premium'}
+            : membership?.status === 'cancelled'
+              ? `${membership.planName || 'Elite'} is cancelled`
+              : 'Make meaningful connections with Handles Premium'}
         </AppText>
         <AppText style={styles.offerBody}>
           {membership?.eligible
             ? 'Manage your plan, Boosts, and renewals anytime.'
-            : 'See who likes you, send more likes, and stand out in Discover.'}
+            : membership?.status === 'cancelled'
+              ? 'Your Elite plan is cancelled. Renew to see who likes you and unlock Elite features.'
+              : 'See who likes you, send more likes, and stand out in Discover.'}
         </AppText>
         <View style={styles.offerBtn}>
           <AppText style={styles.offerBtnText}>
-            {membership?.eligible ? 'Manage plan' : 'View offer'}
+            {membership?.eligible ? 'Manage plan' : 'View Elite plans'}
           </AppText>
         </View>
       </Pressable>
@@ -611,6 +618,7 @@ const MeScreen = ({ navigation }) => {
             intention: draft.intention,
             occupation: draft.occupation,
             education: draft.education,
+            interestedIn: draft.interestedIn,
           })
         }
         saving={section('basics').loading}
@@ -665,6 +673,15 @@ const MeScreen = ({ navigation }) => {
         placeholder="Your city"
       />
       <AppText variant="caption" color={INK_MUTED} style={styles.subLabel}>
+        Who you want to meet
+      </AppText>
+      <ChoiceChips
+        choices={MEET_OPTIONS}
+        value={draft.interestedIn}
+        onChange={(v) => patchDraft('interestedIn', v)}
+        multi
+      />
+      <AppText variant="caption" color={INK_MUTED} style={styles.subLabel}>
         Intention
       </AppText>
       <ChoiceChips
@@ -686,7 +703,7 @@ const MeScreen = ({ navigation }) => {
       />
 
       <SectionHeader
-        title="Lifestyle"
+        title="Drinking, smoking & religion"
         onSave={() =>
           runSave('preferences', {
             drinking: draft.drinking,

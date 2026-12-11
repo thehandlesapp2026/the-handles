@@ -1,5 +1,5 @@
 import React from 'react';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Mask, Path, Rect } from 'react-native-svg';
 
 const SvgIcon = ({ children, size = 22, ...rest }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...rest}>
@@ -71,16 +71,36 @@ export const IconStar = ({ color = '#F9FEFF', size = 22, filled = false }) => (
   </SvgIcon>
 );
 
-export const IconChat = ({ color = '#F9FEFF', size = 22, filled = false }) => (
-  <SvgIcon size={size}>
-    <Path
-      d="M5 5.5h14a2 2 0 012 2V14a2 2 0 01-2 2H10l-4.5 3.2V16H5a2 2 0 01-2-2V7.5a2 2 0 012-2z"
-      fill={filled ? color : 'none'}
-      stroke={color}
-      strokeWidth={filled ? 0 : 1.7}
-      strokeLinejoin="round"
-    />
-  </SvgIcon>
+const CHAT_BUBBLE =
+  'M14 4C7.37188 4 2 8.36406 2 13.75C2 16.075 3.00313 18.2031 4.67188 19.8766C4.08594 22.2391 2.12656 24.3438 2.10313 24.3672C2 24.475 1.97188 24.6344 2.03281 24.775C2.09375 24.9156 2.225 25 2.375 25C5.48281 25 7.8125 23.5094 8.96563 22.5906C10.4984 23.1672 12.2 23.5 14 23.5C20.6281 23.5 26 19.1359 26 13.75C26 8.36406 20.6281 4 14 4Z';
+
+/** Figma chat tab SVG — oval bubble, inner 2px stroke, three dots. */
+export const IconChat = ({ color = '#979797', size = 28 }) => {
+  const h = Math.round((size * 30) / 28);
+  return (
+    <Svg width={size} height={h} viewBox="0 0 28 30" fill="none">
+      <Mask id="chatTabStroke" fill="white">
+        <Path d={CHAT_BUBBLE} fill="white" />
+      </Mask>
+      <Path
+        d={CHAT_BUBBLE}
+        fill="none"
+        stroke={color}
+        strokeWidth={4}
+        mask="url(#chatTabStroke)"
+      />
+      <Circle cx="8" cy="14" r="2" fill={color} />
+      <Circle cx="14" cy="14" r="2" fill={color} />
+      <Circle cx="20" cy="14" r="2" fill={color} />
+    </Svg>
+  );
+};
+
+/** Elite tab — same boost thunder as Boost. */
+export const IconElite = ({ color = '#979797', size = 26 }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M13.2 1.6 4.4 13.2h5.4l-1.5 9.2 9.4-13.4h-5.6L13.2 1.6z" fill={color} />
+  </Svg>
 );
 
 /** Greeting / note card — paired with greeting prompts on Likes and Discover. */

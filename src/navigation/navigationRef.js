@@ -97,20 +97,14 @@ export const openFromPushData = (data = {}) => {
   ) {
     // Free users tapping like notifications → membership when identity is hidden.
     if (actionId === 'OPEN_SUBSCRIPTION' || actionId === 'SEE_WHO' || actionId === 'EXPLORE_PREMIUM') {
-      navigationRef.navigate('MainTabs', {
-        screen: 'Profile',
-        params: { screen: 'Subscription' },
-      });
+      navigationRef.navigate('MainTabs', { screen: 'Elite' });
       return;
     }
   }
 
   if (actionId === 'VIEW_LIKES' || route === 'Likes' || type === 'liked_you') {
     if (actionId === 'OPEN_SUBSCRIPTION') {
-      navigationRef.navigate('MainTabs', {
-        screen: 'Profile',
-        params: { screen: 'Subscription' },
-      });
+      navigationRef.navigate('MainTabs', { screen: 'Elite' });
       return;
     }
     navigationRef.navigate('MainTabs', { screen: 'Likes' });
@@ -142,10 +136,7 @@ export const openFromPushData = (data = {}) => {
   }
 
   if (route === 'Subscription' || type === 'plan_active' || type === 'payment_success') {
-    navigationRef.navigate('MainTabs', {
-      screen: 'Profile',
-      params: { screen: 'Subscription' },
-    });
+    navigationRef.navigate('MainTabs', { screen: 'Elite' });
     return;
   }
 

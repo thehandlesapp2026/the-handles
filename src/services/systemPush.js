@@ -52,7 +52,7 @@ const androidActionsFor = (type, actions) => {
   if (t === 'liked_you' || t === 'new_like') {
     return [
       { title: 'View Likes', pressAction: { id: 'VIEW_LIKES' } },
-      { title: 'Membership', pressAction: { id: 'OPEN_SUBSCRIPTION' } },
+      { title: 'Elite', pressAction: { id: 'OPEN_SUBSCRIPTION' } },
     ];
   }
   if (t === 'new_match' || t === 'match') {

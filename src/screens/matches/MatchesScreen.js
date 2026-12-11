@@ -12,8 +12,14 @@ import InkScaffold from '../../components/layout/InkScaffold';
 import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
 import { EmptyStateCard } from '../../components/EmptyStateArt';
-import { listConversations } from '../../services/chatService';
+import {
+  listConversations,
+  notifyUnreadChatCount,
+  unreadFromConversations,
+} from '../../services/chatService';
 import { connectSocket } from '../../services/socketService';
+import { SvgXml } from 'react-native-svg';
+import { HANDLES_H } from '../../assets/figma/svgs';
 import { BrandFont } from '../../theme/fonts';
 import { ACCENT, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 
@@ -40,6 +46,7 @@ const MatchesScreen = ({ navigation }) => {
         return true;
       });
       setConversations(unique);
+      notifyUnreadChatCount(unreadFromConversations(unique));
     } catch (error) {
       setConversations([]);
     } finally {
@@ -55,7 +62,7 @@ const MatchesScreen = ({ navigation }) => {
   );
 
   return (
-    <InkScaffold title="Matches">
+    <InkScaffold title="Chats">
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.list}
@@ -107,7 +114,11 @@ const MatchesScreen = ({ navigation }) => {
               style={styles.row}
             >
               <View>
-                {thread.avatar ? (
+                {thread.isBot ? (
+                  <View style={[styles.avatar, styles.botAvatar]}>
+                    <SvgXml xml={HANDLES_H} width={34} height={36} />
+                  </View>
+                ) : thread.avatar ? (
                   <Image source={{ uri: thread.avatar }} style={styles.avatar} />
                 ) : (
                   <View style={[styles.avatar, styles.avatarFallback]}>
@@ -177,6 +188,11 @@ const styles = StyleSheet.create({
   avatar: { width: 56, height: 56, borderRadius: 28 },
   avatarFallback: {
     backgroundColor: 'rgba(0,171,187,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  botAvatar: {
+    backgroundColor: 'rgba(0,171,187,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },

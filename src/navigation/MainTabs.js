@@ -1,34 +1,44 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { AppState, Image, Text, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DiscoverStack from './DiscoverStack';
 import LikesStack from './LikesStack';
+import EliteStack from './EliteStack';
 import MatchesStack from './MatchesStack';
 import ProfileStack from './ProfileStack';
 import {
   IconChat,
   IconDiscoverMark,
+  IconElite,
   IconHeart,
   IconProfile,
 } from '../components/icons/SvgIcon';
 import { ACCENT } from '../theme/brand';
+import { BrandFont } from '../theme/fonts';
 import { fetchMe, markHomeReached } from '../services/authService';
+import {
+  refreshUnreadChatCount,
+  subscribeUnreadChatCount,
+} from '../services/chatService';
+import { connectSocket, getSocket } from '../services/socketService';
 import { getMyProfile, syncLocalProfilePhotos } from '../services/profileService';
 import { getMyPhoto, profilePhotoUri, setMyPhoto, subscribeMyPhoto } from '../services/myPhoto';
 
 const Tab = createBottomTabNavigator();
 const INACTIVE = 'rgba(30,33,45,0.4)';
 
-const CountBadge = ({ count, color, textColor }) => {
-  if (!count) return null;
+const CountBadge = ({ count, color = '#E5484D', textColor = '#FFFFFF' }) => {
+  const n = Number(count) || 0;
+  if (n <= 0) return null;
+  const label = n > 99 ? '99+' : String(n);
   return (
     <View
       style={{
         position: 'absolute',
-        top: -4,
-        right: -9,
+        top: -6,
+        right: -10,
         minWidth: 16,
         height: 16,
         borderRadius: 8,
@@ -36,15 +46,16 @@ const CountBadge = ({ count, color, textColor }) => {
         alignItems: 'center',
         justifyContent: 'center',
         paddingHorizontal: 4,
+        zIndex: 2,
       }}
     >
-      <Text style={{ color: textColor, fontSize: 10, fontWeight: '700' }}>{count}</Text>
+      <Text style={{ color: textColor, fontSize: 10, fontWeight: '700' }}>{label}</Text>
     </View>
   );
 };
 
 const Slot = ({ children }) => (
-  <View style={{ width: 48, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+  <View style={{ width: 52, height: 32, alignItems: 'center', justifyContent: 'center' }}>
     {children}
   </View>
 );
@@ -62,8 +73,33 @@ const applyTabPhoto = (profile, setPhoto) => {
 const MainTabs = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const [myPhoto, setPhoto] = useState(() => getMyPhoto() || '');
+  const [unreadChat, setUnreadChat] = useState(0);
 
   useEffect(() => subscribeMyPhoto(setPhoto), []);
+  useEffect(() => subscribeUnreadChatCount(setUnreadChat), []);
+
+  useEffect(() => {
+    let socket;
+    const onMessage = () => {
+      refreshUnreadChatCount();
+    };
+    refreshUnreadChatCount();
+    const timer = setInterval(refreshUnreadChatCount, 25000);
+    connectSocket()
+      .then((s) => {
+        socket = s;
+        socket?.on('chat:message', onMessage);
+      })
+      .catch(() => {});
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshUnreadChatCount();
+    });
+    return () => {
+      clearInterval(timer);
+      (socket || getSocket())?.off('chat:message', onMessage);
+      appSub.remove();
+    };
+  }, []);
 
   const loadTabPhoto = useCallback(() => {
     return syncLocalProfilePhotos()
@@ -136,11 +172,18 @@ const MainTabs = ({ navigation }) => {
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
-        tabBarShowLabel: false,
+        tabBarShowLabel: true,
+        tabBarLabelStyle: {
+          fontSize: 10,
+          lineHeight: 12,
+          fontFamily: BrandFont.uiRegular,
+          fontWeight: '500',
+          marginTop: 2,
+        },
         tabBarStyle: {
-          height: 68 + insets.bottom,
-          paddingTop: 12,
-          paddingBottom: Math.max(insets.bottom, 10),
+          height: 72 + insets.bottom,
+          paddingTop: 8,
+          paddingBottom: Math.max(insets.bottom, 8),
           backgroundColor: '#FFFFFF',
           borderTopWidth: 0,
           borderTopLeftRadius: 20,
@@ -159,6 +202,7 @@ const MainTabs = ({ navigation }) => {
         name="Discover"
         component={DiscoverStack}
         options={{
+          tabBarLabel: 'Home',
           tabBarIcon: ({ focused }) => (
             <Slot>
               <IconDiscoverMark color={focused ? ACCENT : INACTIVE} size={TAB_ICON} />
@@ -170,6 +214,7 @@ const MainTabs = ({ navigation }) => {
         name="Likes"
         component={LikesStack}
         options={{
+          tabBarLabel: 'Like',
           tabBarIcon: ({ color, focused }) => (
             <Slot>
               <View>
@@ -181,14 +226,27 @@ const MainTabs = ({ navigation }) => {
         }}
       />
       <Tab.Screen
+        name="Elite"
+        component={EliteStack}
+        options={{
+          tabBarLabel: 'Elite',
+          tabBarIcon: ({ color }) => (
+            <Slot>
+              <IconElite color={color} size={TAB_ICON} />
+            </Slot>
+          ),
+        }}
+      />
+      <Tab.Screen
         name="Matches"
         component={MatchesStack}
         options={{
-          tabBarIcon: ({ color, focused }) => (
+          tabBarLabel: 'Chat',
+          tabBarIcon: ({ focused }) => (
             <Slot>
               <View>
-                <IconChat color={color} size={TAB_ICON} filled={focused} />
-                <CountBadge count={null} />
+                <IconChat color={focused ? ACCENT : '#979797'} size={28} />
+                <CountBadge count={unreadChat} />
               </View>
             </Slot>
           ),
@@ -210,6 +268,7 @@ const MainTabs = ({ navigation }) => {
           },
         })}
         options={{
+          tabBarLabel: 'Profile',
           tabBarIcon: ({ color, focused }) => (
             <Slot>
               {myPhoto ? (

@@ -1,16 +1,26 @@
 import apiClient from './apiClient';
 
 export const listDiscoverProfiles = async (filters = {}) => {
+  const applied = Boolean(filters.applied);
   const { data } = await apiClient.get('/discover', {
-    params: {
-      ageMin: filters.ageMin,
-      ageMax: filters.ageMax,
-      ageDealbreaker: filters.ageDealbreaker,
-      gender: filters.gender,
-      intention: filters.intention,
-      city: filters.city || undefined,
-      distanceKm: filters.distanceKm,
-    },
+    params: applied
+      ? {
+          ageMin: filters.ageMin,
+          ageMax: filters.ageMax,
+          ageDealbreaker: filters.ageDealbreaker,
+          gender: filters.gender,
+          intention: filters.intention,
+          city: filters.city || undefined,
+          distanceKm: filters.distanceKm,
+          drinking: filters.drinking,
+          smoking: filters.smoking,
+          religion: filters.religion,
+          sexuality: filters.sexuality,
+          education: filters.education || undefined,
+          occupation: filters.occupation || undefined,
+          languages: Array.isArray(filters.languages) ? filters.languages.join(',') : undefined,
+        }
+      : {},
   });
   return data?.data?.profiles || [];
 };
@@ -27,7 +37,12 @@ export const likeStatus = async () => {
 
 export const listReceivedLikes = async () => {
   const { data } = await apiClient.get('/likes/received');
-  return data?.data?.likes || [];
+  const likes = data?.data?.likes || [];
+  return {
+    likes,
+    blurred: Boolean(data?.data?.blurred),
+    count: Number(data?.data?.count ?? likes.length) || 0,
+  };
 };
 
 export const listSentLikes = async () => {
