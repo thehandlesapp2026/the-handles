@@ -526,6 +526,12 @@ const SubscriptionScreen = ({ navigation, route }) => {
   const [boostInfo, setBoostInfo] = useState({ active: false, credits: 0 });
   const [errorText, setErrorText] = useState('');
   const [catalogError, setCatalogError] = useState('');
+  const [pageCopy, setPageCopy] = useState({
+    eyebrow: 'Handles Premium',
+    title: 'Connect with more meaningful matches',
+    subtitle:
+      'Choose Plus, Premium, or Ultra — then pick weekly, monthly, or yearly billing. Prices and benefits come from your live catalog.',
+  });
   const [success, setSuccess] = useState({ visible: false, title: '', message: '' });
   const purchaseLock = useRef(false);
 
@@ -589,6 +595,15 @@ const SubscriptionScreen = ({ navigation, route }) => {
       }
     } else {
       setTiers([]);
+    }
+    if (catalog?.page) {
+      setPageCopy({
+        eyebrow: catalog.page.eyebrow || 'Handles Premium',
+        title: catalog.page.title || 'Connect with more meaningful matches',
+        subtitle:
+          catalog.page.subtitle ||
+          'Choose Plus, Premium, or Ultra — then pick weekly, monthly, or yearly billing.',
+      });
     }
     setBoosts(nextBoosts);
     if (nextBoosts.length) {
@@ -824,14 +839,9 @@ const SubscriptionScreen = ({ navigation, route }) => {
         contentContainerStyle={styles.content}
       >
         <View style={styles.hero}>
-          <AppText style={styles.heroEyebrow}>Handles Premium</AppText>
-          <AppText style={styles.heroTitle}>
-            Connect with more{'\n'}meaningful matches
-          </AppText>
-          <AppText style={styles.heroSub}>
-            Choose Plus, Premium, or Ultra — then pick weekly, monthly, or yearly
-            billing. Prices and benefits come from your live catalog.
-          </AppText>
+          <AppText style={styles.heroEyebrow}>{pageCopy.eyebrow}</AppText>
+          <AppText style={styles.heroTitle}>{pageCopy.title}</AppText>
+          <AppText style={styles.heroSub}>{pageCopy.subtitle}</AppText>
         </View>
 
         {activePlan?.eligible || activePlan?.status === 'cancelled' ? (
