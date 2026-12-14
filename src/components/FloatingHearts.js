@@ -34,6 +34,8 @@ const FloatingHearts = ({
   );
   const doneRef = useRef(false);
   const loopsRef = useRef([]);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
 
   useEffect(() => {
     loopsRef.current.forEach((l) => l.stop());
@@ -92,12 +94,12 @@ const FloatingHearts = ({
     Animated.parallel(runners).start(({ finished }) => {
       if (finished && !doneRef.current) {
         doneRef.current = true;
-        onDone?.();
+        onDoneRef.current?.();
       }
     });
 
     return undefined;
-  }, [active, anims, onDone, continuous]);
+  }, [active, anims, continuous]);
 
   if (!active) return null;
 
@@ -166,6 +168,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'transparent',
     zIndex: 40,
+    elevation: 20,
   },
   hostBottom: {
     justifyContent: 'flex-end',

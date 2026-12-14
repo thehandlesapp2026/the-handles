@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import BoostBadge from '../../components/dating/BoostBadge';
 import {
@@ -101,6 +101,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   const [errorText, setErrorText] = useState('');
   const [success, setSuccess] = useState({ visible: false, title: '', message: '' });
   const [heartsPhotoIndex, setHeartsPhotoIndex] = useState(null);
+  const heartsTimer = useRef(null);
   const [me, setMe] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [viewerIndex, setViewerIndex] = useState(null);
@@ -293,17 +294,34 @@ const ProfileDetailScreen = ({ navigation, route }) => {
 
   const canLike = showPhotoLike && !profile?.likedByMe && Boolean(userId);
 
-  /** One-tap like — hearts only, no comment sheet. */
+  const playPhotoHearts = useCallback((photoIndex) => {
+    if (heartsTimer.current) clearTimeout(heartsTimer.current);
+    setHeartsPhotoIndex(photoIndex);
+    heartsTimer.current = setTimeout(() => {
+      setHeartsPhotoIndex(null);
+      heartsTimer.current = null;
+    }, 1100);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (heartsTimer.current) clearTimeout(heartsTimer.current);
+    },
+    [],
+  );
+
+  /** One-tap like — same rising-heart burst as Home. */
   const sendLike = useCallback(
     async (item = {}) => {
-      if (!canLike || !userId || busy || profile?.likedByMe) return;
+      if (!showPhotoLike || !userId) return;
       if (unverified) {
         goVerification();
         return;
       }
       const photoIndex = Number.isFinite(item?.index) ? item.index : 0;
+      playPhotoHearts(photoIndex);
+      if (busy || profile?.likedByMe) return;
       setBusy(true);
-      setHeartsPhotoIndex(photoIndex);
       setProfile((prev) => (prev ? { ...prev, likedByMe: true } : prev));
       try {
         const result = await likeProfile(userId, {
@@ -330,7 +348,6 @@ const ProfileDetailScreen = ({ navigation, route }) => {
           }, 900);
         }
       } catch (error) {
-        setHeartsPhotoIndex(null);
         setProfile((prev) => (prev ? { ...prev, likedByMe: false } : prev));
         const code = error?.response?.data?.data?.code;
         if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
@@ -348,10 +365,11 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     },
     [
       busy,
-      canLike,
       goVerification,
       navigation,
+      playPhotoHearts,
       profile?.likedByMe,
+      showPhotoLike,
       unverified,
       userId,
     ],
@@ -617,7 +635,6 @@ const ProfileDetailScreen = ({ navigation, route }) => {
                   height={PHOTO_H}
                   liked={Boolean(profile?.likedByMe)}
                   heartsActive={heartsPhotoIndex === index}
-                  onHeartsDone={() => setHeartsPhotoIndex(null)}
                   onPress={() => setViewerIndex(index)}
                   onLike={
                     showPhotoLike

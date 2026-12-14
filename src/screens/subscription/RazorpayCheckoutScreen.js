@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import InkScaffold from '../../components/layout/InkScaffold';
 import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
+import SuccessMoment from '../../components/SuccessMoment';
 import { verifyRazorpayPayment } from '../../services/accountService';
 import { CANVAS, INK_MUTED } from '../../theme/brand';
 
@@ -98,10 +99,30 @@ const RazorpayCheckoutScreen = ({ navigation, route }) => {
   const order = route.params?.order || {};
   const planId = route.params?.planId || order.planId;
   const [busy, setBusy] = useState(false);
+  const [paidOk, setPaidOk] = useState(false);
   const [error, setError] = useState('');
   const [overlay, setOverlay] = useState(true);
   const handled = useRef(false);
   const webRef = useRef(null);
+
+  const goAfterPaid = useCallback(() => {
+    const names = navigation.getState?.()?.routeNames || [];
+    try {
+      if (names.includes('EliteHome')) {
+        navigation.replace('EliteHome');
+        return;
+      }
+      if (names.includes('Subscription')) {
+        navigation.replace('Subscription');
+        return;
+      }
+      if (navigation.canGoBack()) {
+        navigation.goBack();
+      }
+    } catch (_) {
+      if (navigation.canGoBack()) navigation.goBack();
+    }
+  }, [navigation]);
 
   const logoUrl = resolveCheckoutLogoUrl(order);
   const orderValid = Boolean(order.keyId && order.orderId && Number(order.amount) >= 100);
@@ -177,7 +198,8 @@ const RazorpayCheckoutScreen = ({ navigation, route }) => {
         planId,
         ...payload.response,
       });
-      navigation.replace('Subscription', { paid: true });
+      setBusy(false);
+      setPaidOk(true);
     } catch (err) {
       setError(err?.response?.data?.message || 'Payment verification failed');
       setBusy(false);
@@ -235,6 +257,12 @@ const RazorpayCheckoutScreen = ({ navigation, route }) => {
           {error}
         </AppText>
       ) : null}
+      <SuccessMoment
+        visible={paidOk}
+        title="Payment successful"
+        message="Your purchase is ready."
+        onDone={goAfterPaid}
+      />
     </InkScaffold>
   );
 };

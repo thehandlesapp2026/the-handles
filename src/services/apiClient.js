@@ -3,16 +3,18 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 /**
- * Debug: Android/iOS use 127.0.0.1 + `adb reverse tcp:4000 tcp:4000`
- * (wireless devices). Re-run reverse if you see Network Error.
+ * Debug builds on device talk to the live API.
+ * Set USE_LIVE_API to false to hit local `adb reverse tcp:4000` instead.
  */
+const USE_LIVE_API = true;
+const LIVE_API_ORIGIN = 'https://handlesapi.vercel.app';
 const LAN_API_HOST = '192.168.53.187';
 const DEV_API_HOST = Platform.OS === 'android' || Platform.OS === 'ios' ? '127.0.0.1' : LAN_API_HOST;
 
 export const API_ORIGIN =
-  typeof __DEV__ !== 'undefined' && __DEV__
-    ? `http://${DEV_API_HOST}:4000`
-    : 'https://handlesapi.vercel.app';
+  USE_LIVE_API || !(typeof __DEV__ !== 'undefined' && __DEV__)
+    ? LIVE_API_ORIGIN
+    : `http://${DEV_API_HOST}:4000`;
 export const API_BASE_URL = `${API_ORIGIN}/api/v1`;
 
 const TOKEN_KEY = 'hingeapp.accessToken';

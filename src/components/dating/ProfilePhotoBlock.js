@@ -64,19 +64,23 @@ const ProfilePhotoBlock = ({
         </View>
       ) : null}
 
-      <FloatingHearts active={heartsActive} onDone={onHeartsDone} />
+      <FloatingHearts
+        active={heartsActive}
+        onDone={onHeartsDone}
+        riseFromBottom
+      />
 
       {onLike ? (
         <CircleControl
           onPress={onLike}
           size={48}
           style={styles.like}
-          background={liked ? ACCENT : undefined}
+          background={liked || heartsActive ? ACCENT : undefined}
         >
           <IconHeart
             size={22}
-            color={liked ? '#FFFFFF' : theme.colors.textPrimary}
-            filled={liked}
+            color={liked || heartsActive ? '#FFFFFF' : theme.colors.textPrimary}
+            filled={liked || heartsActive}
           />
         </CircleControl>
       ) : null}
