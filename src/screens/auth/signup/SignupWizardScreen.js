@@ -7,6 +7,7 @@ import CinematicStep from '../../../components/onboarding/CinematicStep';
 import AppToast from '../../../components/AppToast';
 import {
   checkPhoneAvailable,
+  fetchMe,
   markHomeReached,
   register,
   resendVerification,
@@ -238,7 +239,13 @@ const SignupWizardScreen = ({ navigation, route }) => {
   const keyboardH = useKeyboardHeight();
   const { cities } = useAssetCatalog();
   const [stage, setStage] = useState(
-    faceOnly ? 'face' : verifyOnly ? 'emailCollect' : 'steps',
+    faceOnly
+      ? 'face'
+      : verifyOnly
+        ? String(initialDraft.email || route.params?.draft?.email || '').trim()
+          ? 'email'
+          : 'emailCollect'
+        : 'steps',
   );
   const [code, setCode] = useState('');
   const [emailDraft, setEmailDraft] = useState(
@@ -262,6 +269,33 @@ const SignupWizardScreen = ({ navigation, route }) => {
     setToast((prev) => ({ ...prev, visible: false }));
     after?.();
   };
+
+  const leaveVerified = useCallback(() => {
+    markEmailJustVerified();
+    const parent = navigation.getParent();
+    if (parent?.canGoBack()) {
+      parent.goBack();
+      return;
+    }
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+      return;
+    }
+    parent?.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
+  }, [navigation]);
+
+  useEffect(() => {
+    if (!verifyOnly) return undefined;
+    let alive = true;
+    fetchMe()
+      .then((data) => {
+        if (alive && data?.user?.emailVerified) leaveVerified();
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [leaveVerified, verifyOnly]);
 
   const showError = (next) => {
     toastAfterClose.current = null;
@@ -665,6 +699,14 @@ const SignupWizardScreen = ({ navigation, route }) => {
       const payload = await updateEmail(email);
       setDraft((prev) => ({ ...prev, email }));
       setEmailDraft(email);
+      if (payload?.emailVerified) {
+        leaveVerified();
+        showSuccessMoment({
+          title: 'Email verified',
+          message: 'Your email is confirmed. You’re all set.',
+        });
+        return;
+      }
       if (payload?.devCode) setCode(String(payload.devCode));
       showSuccess(
         {
@@ -692,15 +734,9 @@ const SignupWizardScreen = ({ navigation, route }) => {
     setLoading(true);
     try {
       await verifyEmail(code.trim());
+      markEmailJustVerified();
       if (verifyOnly) {
-        // Return straight away — the prompt underneath closes itself on focus.
-        const parent = navigation.getParent();
-        if (parent?.canGoBack()) {
-          markEmailJustVerified();
-          parent.goBack();
-        } else {
-          parent?.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
-        }
+        leaveVerified();
         showSuccessMoment({
           title: 'Email verified',
           message: 'Your email is confirmed. You’re all set.',

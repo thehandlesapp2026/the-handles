@@ -20,7 +20,6 @@ const InkScaffold = ({
   onBack,
   right,
   animate = true,
-  edges = true,
 }) => {
   const insets = useSafeAreaInsets();
   const enter = useRef(new Animated.Value(animate ? 0 : 1)).current;
@@ -40,7 +39,7 @@ const InkScaffold = ({
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <StatusBar barStyle="dark-content" backgroundColor={CANVAS} />
 
-      <View style={[styles.body, edges && { paddingBottom: insets.bottom }]}>
+      <View style={styles.body}>
         {(title || onBack || right) && (
           <View style={styles.header}>
             <AppText

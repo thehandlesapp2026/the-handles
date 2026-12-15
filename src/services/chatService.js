@@ -1,10 +1,35 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import apiClient from './apiClient';
+
+const HIDDEN_CHATS_KEY = 'hingeapp.hiddenConversations';
+
+const readHiddenIds = async () => {
+  try {
+    const raw = await AsyncStorage.getItem(HIDDEN_CHATS_KEY);
+    const parsed = JSON.parse(raw || '[]');
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeHiddenIds = async (ids) => {
+  await AsyncStorage.setItem(HIDDEN_CHATS_KEY, JSON.stringify([...new Set(ids.map(String))]));
+};
+
+export const hideConversationLocal = async (conversationId) => {
+  const ids = await readHiddenIds();
+  ids.push(String(conversationId));
+  await writeHiddenIds(ids);
+};
 
 const unreadListeners = new Set();
 
 export const listConversations = async () => {
   const { data } = await apiClient.get('/chat/conversations');
-  return data?.data?.conversations || [];
+  const rows = data?.data?.conversations || [];
+  const hidden = new Set(await readHiddenIds());
+  return rows.filter((thread) => !hidden.has(String(thread.id)));
 };
 
 export const unreadFromConversations = (rows) =>
@@ -64,5 +89,28 @@ export const startConversation = async (userId) => {
 
 export const unmatchConversation = async (conversationId) => {
   const { data } = await apiClient.post(`/chat/conversations/${conversationId}/unmatch`);
+  await hideConversationLocal(conversationId);
+  return data?.data;
+};
+
+export const hideConversation = async (conversationId) => {
+  await hideConversationLocal(conversationId);
+  try {
+    const { data } = await apiClient.post(`/chat/conversations/${conversationId}/hide`);
+    return data?.data;
+  } catch {
+    return { conversationId };
+  }
+};
+
+export const clearConversation = async (conversationId) => {
+  const { data } = await apiClient.post(`/chat/conversations/${conversationId}/clear`);
+  return data?.data;
+};
+
+export const deleteMessages = async (conversationId, messageIds) => {
+  const { data } = await apiClient.post(`/chat/conversations/${conversationId}/messages/delete`, {
+    messageIds,
+  });
   return data?.data;
 };

@@ -22,6 +22,7 @@ import ProfileSectionCard, {
   ProfileChipRow,
   ProfileFactRow,
 } from '../../components/dating/ProfileSectionCard';
+import { ProfileBasicsSection } from '../../components/dating/ProfileBasicsCard';
 import AppLoader from '../../components/AppLoader';
 import CircleControl from '../../components/dating/CircleControl';
 import {
@@ -31,7 +32,16 @@ import {
   IconMore,
   IconVerified,
 } from '../../components/icons/SvgIcon';
-import { getDiscoverProfile, likeProfile } from '../../services/accountService';
+import { getDiscoverProfile, likeProfile, likeStatus } from '../../services/accountService';
+import LikesPaywall from '../../components/subscription/LikesPaywall';
+import { EmptyStateCard } from '../../components/EmptyStateArt';
+import {
+  isFreeLikesExhausted,
+  isPremiumLikes,
+  likeLimitOf,
+  mergeLikeEntitlement,
+  resetCopy,
+} from '../../services/likeQuota';
 import { fetchMe } from '../../services/authService';
 import { blockUser } from '../../services/profileService';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
@@ -105,6 +115,9 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   const [me, setMe] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [viewerIndex, setViewerIndex] = useState(null);
+  const [entitlement, setEntitlement] = useState(null);
+  const [paywallOpen, setPaywallOpen] = useState(false);
+  const [likesCapHit, setLikesCapHit] = useState(false);
 
   const unverified = Boolean(
     me?.user && (!me.user.emailVerified || !me.user.faceVerified),
@@ -117,8 +130,41 @@ const ProfileDetailScreen = ({ navigation, route }) => {
       fetchMe()
         .then((data) => setMe(data))
         .catch(() => {});
+      likeStatus()
+        .then((status) => {
+          setEntitlement(status || null);
+          if (isPremiumLikes(status)) {
+            setPaywallOpen(false);
+            setLikesCapHit(false);
+          } else if (isFreeLikesExhausted(status)) {
+            setLikesCapHit(true);
+          }
+        })
+        .catch(() => {});
     }, []),
   );
+
+  const goPlans = useCallback(() => {
+    const parent = navigation.getParent();
+    if (parent) parent.navigate('Elite');
+    else navigation.navigate('Subscription');
+  }, [navigation]);
+
+  const goDiscoverCap = useCallback(() => {
+    setLikesCapHit(true);
+    const names = navigation.getState()?.routeNames || [];
+    if (names.includes('DiscoverHome')) {
+      navigation.navigate('DiscoverHome', {
+        likesExhausted: true,
+        passedUserId: userId,
+      });
+      return;
+    }
+    navigation.getParent()?.navigate('Discover', {
+      screen: 'DiscoverHome',
+      params: { likesExhausted: true, passedUserId: userId },
+    });
+  }, [navigation, userId]);
 
   const goVerification = useCallback(() => {
     if (!me?.user?.emailVerified) {
@@ -209,23 +255,36 @@ const ProfileDetailScreen = ({ navigation, route }) => {
       ? `${profile.distanceKm ?? profile.distance} km away`
       : '';
 
-  const basicFacts = useMemo(
+  const basicsHighlight = useMemo(
     () =>
       [
-        { label: 'Gender', value: textValue(profile?.gender) },
-        { label: 'Pronouns', value: textValue(profile?.pronouns) },
-        { label: 'Sexual orientation', value: textValue(profile?.sexuality) },
-        { label: 'Height', value: textValue(profile?.height) },
-        { label: 'Age', value: age != null && age !== '' ? String(age) : '' },
-        { label: 'Religion', value: textValue(profile?.religion) },
-        { label: 'Drinking', value: textValue(profile?.drinking) },
-        { label: 'Smoking', value: textValue(profile?.smoking) },
-        { label: 'Occupation', value: textValue(profile?.occupation) },
-        { label: 'Education', value: textValue(profile?.education) },
-        { label: 'Languages', value: languageList.join(', ') },
-        { label: 'Location', value: locationLine },
+        { icon: 'gender', value: textValue(profile?.gender) },
+        { icon: 'age', value: age != null && age !== '' ? String(age) : '' },
+        { icon: 'orientation', value: textValue(profile?.sexuality) },
       ].filter((row) => row.value),
-    [profile, age, locationLine, languageList],
+    [profile, age],
+  );
+
+  const basicsRest = useMemo(
+    () =>
+      [
+        textValue(profile?.pronouns) && { icon: 'pronouns', label: textValue(profile?.pronouns) },
+        textValue(profile?.height) && { icon: 'height', label: textValue(profile?.height) },
+        textValue(profile?.religion) && { icon: 'religion', label: textValue(profile?.religion) },
+        textValue(profile?.drinking) && { icon: 'drinking', label: textValue(profile?.drinking) },
+        textValue(profile?.smoking) && { icon: 'smoking', label: textValue(profile?.smoking) },
+        textValue(profile?.occupation) && {
+          icon: 'occupation',
+          label: textValue(profile?.occupation),
+        },
+        textValue(profile?.education) && {
+          icon: 'education',
+          label: textValue(profile?.education),
+        },
+        languageList.length ? { icon: 'languages', label: languageList.join(', ') } : null,
+        locationLine ? { icon: 'location', label: locationLine } : null,
+      ].filter(Boolean),
+    [profile, locationLine, languageList],
   );
 
   const datingFacts = useMemo(
@@ -319,15 +378,20 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         return;
       }
       const photoIndex = Number.isFinite(item?.index) ? item.index : 0;
-      playPhotoHearts(photoIndex);
       if (busy || profile?.likedByMe) return;
+      if (!isPremiumLikes(entitlement) && (likesCapHit || isFreeLikesExhausted(entitlement))) {
+        goDiscoverCap();
+        return;
+      }
       setBusy(true);
-      setProfile((prev) => (prev ? { ...prev, likedByMe: true } : prev));
       try {
         const result = await likeProfile(userId, {
           kind: 'like',
           photoIndex,
         });
+        playPhotoHearts(photoIndex);
+        const merged = mergeLikeEntitlement(entitlement, result?.entitlement);
+        setEntitlement(merged);
         setProfile((prev) =>
           prev
             ? {
@@ -347,15 +411,21 @@ const ProfileDetailScreen = ({ navigation, route }) => {
             });
           }, 900);
         }
+        if (isFreeLikesExhausted(merged)) {
+          setTimeout(() => goDiscoverCap(), 1100);
+        }
       } catch (error) {
-        setProfile((prev) => (prev ? { ...prev, likedByMe: false } : prev));
         const code = error?.response?.data?.data?.code;
         if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
           goVerification();
           return;
         }
-        if (code === 'LIKES_EXHAUSTED') {
-          navigation.navigate('Subscription');
+        if (
+          code === 'LIKES_EXHAUSTED' ||
+          code === 'GREETINGS_EXHAUSTED' ||
+          code === 'SUBSCRIPTION_REQUIRED'
+        ) {
+          goDiscoverCap();
           return;
         }
         setErrorText(error?.response?.data?.message || 'Like not sent. Try again.');
@@ -365,8 +435,10 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     },
     [
       busy,
+      entitlement,
+      goDiscoverCap,
       goVerification,
-      navigation,
+      likesCapHit,
       playPhotoHearts,
       profile?.likedByMe,
       showPhotoLike,
@@ -482,7 +554,9 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     <ProfileSectionCard title="About me">{aboutText}</ProfileSectionCard>
   ) : null;
 
-  const basicsBlock = <FactSection title="Basics" rows={basicFacts} />;
+  const basicsBlock = (
+    <ProfileBasicsSection highlight={basicsHighlight} items={basicsRest} />
+  );
   const datingBlock = datingFacts.length ? (
     <ProfileSectionCard title="Dating preferences">
       {datingFacts.map((row) => (
@@ -617,7 +691,18 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         </Pressable>
       </View>
 
-      {loading && !profile ? (
+      {likesCapHit && !fromMatch ? (
+        <View style={styles.loaderWrap}>
+          <EmptyStateCard
+            kind="likes"
+            plain
+            title={`You've used all ${likeLimitOf(entitlement)} free likes`}
+            message={resetCopy(entitlement)}
+            ctaLabel="Buy plan"
+            onCta={goPlans}
+          />
+        </View>
+      ) : loading && !profile ? (
         <View style={styles.loaderWrap}>
           <AppLoader size="large" />
         </View>
@@ -693,6 +778,14 @@ const ProfileDetailScreen = ({ navigation, route }) => {
           ) : null} */}
         </ScrollView>
       )}
+
+      <LikesPaywall
+        visible={paywallOpen}
+        onClose={() => setPaywallOpen(false)}
+        navigation={navigation}
+        entitlement={entitlement}
+        onViewPlans={goPlans}
+      />
 
       <SuccessMoment
         visible={success.visible}

@@ -256,6 +256,8 @@ const mapPackageToTier = (pkg) => {
       price: duration.price,
       period: duration.period,
       discountPercent: duration.discountPercent || 0,
+      likeLimit: duration.likeLimit,
+      greetingLimit: duration.greetingLimit,
     };
   });
   return {
@@ -267,6 +269,7 @@ const mapPackageToTier = (pkg) => {
     positioning: pkg.subtitle || pkg.description || '',
     badge: pkg.badge || '',
     terms: pkg.terms || '',
+    displayOrder: Number(pkg.displayOrder) || 0,
     features: pkg.features || [],
     weight: pkg.weight || 'accessible',
     ...theme,
@@ -435,12 +438,27 @@ const MembershipChip = ({ tier, selected, onPress }) => {
   );
 };
 
+const quotaCopy = (slot) => {
+  if (!slot) return '';
+  const likes = Number(slot.likeLimit);
+  const greets = Number(slot.greetingLimit);
+  const likePart = !Number.isFinite(likes) || likes < 0 ? 'Unlimited likes' : `${likes} likes`;
+  const greetPart =
+    !Number.isFinite(greets) || greets < 0
+      ? 'Unlimited greetings'
+      : greets === 0
+        ? 'No greetings'
+        : `${greets} greetings`;
+  return `${likePart} · ${greetPart}`;
+};
+
 const DurationOption = ({ meta, slot, savings, selected, bestValue, onPress }) => {
   if (!slot) return null;
   const monthly =
     meta.id !== 'month'
       ? formatInr(Math.round(monthlyEquivalent(slot.price, meta.id)))
       : null;
+  const quotas = quotaCopy(slot);
 
   return (
     <Pressable
@@ -475,6 +493,11 @@ const DurationOption = ({ meta, slot, savings, selected, bestValue, onPress }) =
       ) : (
         <AppText style={styles.durationEquiv}>Full monthly access</AppText>
       )}
+      {quotas ? (
+        <AppText style={[styles.durationEquiv, selected && { color: ACCENT }]}>
+          {quotas}
+        </AppText>
+      ) : null}
     </Pressable>
   );
 };
@@ -557,6 +580,38 @@ const SubscriptionScreen = ({ navigation, route }) => {
   }, [availablePeriods, period, selectedTier]);
 
   const selectedBoost = boosts[boostIndex] || boosts[0];
+
+  const currentTierIndex = useMemo(() => {
+    if (
+      !activePlan?.eligible ||
+      !activePlan.planId ||
+      activePlan.planId === 'trial'
+    ) {
+      return -1;
+    }
+    return tiers.findIndex((tier) =>
+      Object.values(tier.periods || {}).some((slot) => slot.id === activePlan.planId),
+    );
+  }, [activePlan, tiers]);
+
+  const membershipGate = useMemo(() => {
+    if (currentTierIndex < 0 || !selectedTier) {
+      return { canBuy: true, label: null };
+    }
+    if (tierIndex < currentTierIndex) {
+      return {
+        canBuy: false,
+        label: 'Already on a higher plan',
+      };
+    }
+    if (tierIndex === currentTierIndex) {
+      return {
+        canBuy: false,
+        label: 'Current package',
+      };
+    }
+    return { canBuy: true, label: null };
+  }, [currentTierIndex, selectedTier, tierIndex]);
   const comparison = useMemo(() => buildComparison(tiers), [tiers]);
 
   const durationSavings = useMemo(() => {
@@ -680,11 +735,19 @@ const SubscriptionScreen = ({ navigation, route }) => {
 
   const buy = async (plan, kind) => {
     if (!plan || purchaseLock.current || loading) return;
+    const isBoost = plan.kind === 'boost' || kind === 'boost';
+    if (!isBoost && !membershipGate.canBuy) {
+      setErrorText(
+        membershipGate.label === 'Current package'
+          ? 'You already have this package. Choose a higher Elite plan to upgrade.'
+          : 'You already have a higher plan. Upgrade only.',
+      );
+      return;
+    }
     purchaseLock.current = true;
     setLoading(true);
     setBuyingKind(kind);
     setErrorText('');
-    const isBoost = plan.kind === 'boost' || kind === 'boost';
     try {
       if (razorpayConfigured) {
         const order = await createRazorpayOrder(plan.id);
@@ -805,6 +868,10 @@ const SubscriptionScreen = ({ navigation, route }) => {
   const ctaLabel = () => {
     if (loading && buyingKind === 'subscription') return 'Please wait…';
     if (!selectedSub) return 'Select an Elite plan';
+    if (!membershipGate.canBuy) return membershipGate.label;
+    if (currentTierIndex >= 0 && tierIndex > currentTierIndex) {
+      return `Upgrade to ${selectedTier.displayName} · ${formatInr(selectedSub.price)}`;
+    }
     return `${selectedSub.ctaVerb} · ${formatInr(selectedSub.price)}`;
   };
 
@@ -969,6 +1036,17 @@ const SubscriptionScreen = ({ navigation, route }) => {
               >
                 {selectedTier.positioning}
               </AppText>
+              {selectedTier.periods?.[period] ? (
+                <AppText
+                  style={[
+                    styles.positionCopy,
+                    { marginTop: 8, fontWeight: '600' },
+                    selectedTier.lightOnDark && { color: '#FFFFFF' },
+                  ]}
+                >
+                  {quotaCopy(selectedTier.periods[period])}
+                </AppText>
+              ) : null}
             </View>
 
             <AppText style={[styles.sectionLabel, { marginTop: 28 }]}>Billing</AppText>
@@ -999,11 +1077,15 @@ const SubscriptionScreen = ({ navigation, route }) => {
                 selectedTier.lightOnDark && styles.ctaUltra,
                 {
                   opacity:
-                    pressed || (loading && buyingKind === 'subscription') ? 0.88 : 1,
+                    !membershipGate.canBuy ||
+                    pressed ||
+                    (loading && buyingKind === 'subscription')
+                      ? 0.5
+                      : 1,
                 },
               ]}
               onPress={() => buy(selectedSub, 'subscription')}
-              disabled={loading || !selectedSub}
+              disabled={loading || !selectedSub || !membershipGate.canBuy}
             >
               <AppText style={styles.ctaText}>{ctaLabel()}</AppText>
             </Pressable>

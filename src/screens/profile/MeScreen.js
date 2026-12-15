@@ -1,6 +1,7 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Image,
+  PanResponder,
   Pressable,
   ScrollView,
   Share,
@@ -243,6 +244,24 @@ const FeatureRow = ({ icon, title, subtitle, badge, onPress }) => (
 
 const MeScreen = ({ navigation }) => {
   const [tab, setTab] = useState('getmore');
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const swipeTabs = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gesture) =>
+        Math.abs(gesture.dx) > 18 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+      onPanResponderRelease: (_, gesture) => {
+        const index = TABS.findIndex((row) => row.id === tabRef.current);
+        if (index < 0) return;
+        if (gesture.dx < -48 && index < TABS.length - 1) {
+          setTab(TABS[index + 1].id);
+        } else if (gesture.dx > 48 && index > 0) {
+          setTab(TABS[index - 1].id);
+        }
+      },
+      onPanResponderTerminationRequest: () => true,
+    }),
+  ).current;
   const [profileMode, setProfileMode] = useState('Edit');
   const [faceVerified, setFaceVerified] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
@@ -842,7 +861,11 @@ const MeScreen = ({ navigation }) => {
 
   return (
     <InkScaffold title="">
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+        {...swipeTabs.panHandlers}
+      >
         <View style={styles.topBar}>
           <HandlesLockup size="header" />
           <View style={styles.topActions}>

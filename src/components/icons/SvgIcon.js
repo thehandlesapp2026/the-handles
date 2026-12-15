@@ -129,6 +129,15 @@ export const IconMore = ({ color = '#1A1C24', size = 22 }) => (
   </SvgIcon>
 );
 
+/** WhatsApp-style vertical overflow. */
+export const IconMoreVertical = ({ color = '#1A1C24', size = 22 }) => (
+  <SvgIcon size={size}>
+    <Circle cx="12" cy="5" r="1.6" fill={color} />
+    <Circle cx="12" cy="12" r="1.6" fill={color} />
+    <Circle cx="12" cy="19" r="1.6" fill={color} />
+  </SvgIcon>
+);
+
 export const IconFlag = ({ color = '#1A1C24', size = 20 }) => (
   <SvgIcon size={size}>
     <Path
@@ -368,6 +377,89 @@ export const IconEyeOff = ({ color = '#1A1C24', size = 22 }) => (
       strokeWidth={1.7}
       strokeLinecap="round"
       strokeLinejoin="round"
+    />
+  </SvgIcon>
+);
+
+/** Sexual orientation — two overlapping hearts. */
+export const IconOrientation = ({ color = '#6B7280', size = 18 }) => (
+  <SvgIcon size={size}>
+    <Path
+      d="M8.2 16.4l-3.4-3.5C3.2 11.3 3.3 8.7 4.9 7.3c1.3-1.1 3.2-1 4.4.3l.7.7"
+      stroke={color}
+      strokeWidth={1.6}
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M12 18.6c-.2 0-.4-.08-.55-.22L6.2 13.1C4.4 11.2 4.5 8.2 6.4 6.5c1.5-1.3 3.6-1.1 5 .3l.6.7.6-.7c1.4-1.4 3.5-1.6 5-.3 1.9 1.7 2 4.7.2 6.6l-5.25 5.28c-.15.14-.35.22-.55.22z"
+      stroke={color}
+      strokeWidth={1.6}
+      strokeLinejoin="round"
+    />
+  </SvgIcon>
+);
+
+export const IconWine = ({ color = '#6B7280', size = 18 }) => (
+  <SvgIcon size={size}>
+    <Path
+      d="M7.5 4h9l-1.5 8.5c-.4 2.2-2.2 3.8-4.5 3.8s-4.1-1.6-4.5-3.8L7.5 4z"
+      stroke={color}
+      strokeWidth={1.6}
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M12 16.5V21M9.5 21h5M8.2 9.5h7.6"
+      stroke={color}
+      strokeWidth={1.6}
+      strokeLinecap="round"
+    />
+  </SvgIcon>
+);
+
+export const IconSmoke = ({ color = '#6B7280', size = 18 }) => (
+  <SvgIcon size={size}>
+    <Path
+      d="M3 16.5h12.5a1.5 1.5 0 001.5-1.5v-1a1.5 1.5 0 00-1.5-1.5H3v4z"
+      stroke={color}
+      strokeWidth={1.6}
+      strokeLinejoin="round"
+    />
+    <Path d="M17 13.5h2.5" stroke={color} strokeWidth={1.6} strokeLinecap="round" />
+    <Path
+      d="M19 9.2c.8-.6.8-1.6 0-2.2M21 7.6c.9-.7.9-1.9 0-2.6"
+      stroke={color}
+      strokeWidth={1.5}
+      strokeLinecap="round"
+    />
+  </SvgIcon>
+);
+
+export const IconFaith = ({ color = '#6B7280', size = 18 }) => (
+  <SvgIcon size={size}>
+    <Path
+      d="M12 3.5l7 6.2V20H5V9.7L12 3.5z"
+      stroke={color}
+      strokeWidth={1.6}
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M12 3.5V8M9.5 20v-5h5v5"
+      stroke={color}
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </SvgIcon>
+);
+
+export const IconLanguage = ({ color = '#6B7280', size = 18 }) => (
+  <SvgIcon size={size}>
+    <Circle cx="12" cy="12" r="8.2" stroke={color} strokeWidth={1.6} />
+    <Path
+      d="M4.5 12h15M12 3.8c2.2 2.4 3.3 5.2 3.3 8.2S14.2 17.8 12 20.2M12 3.8C9.8 6.2 8.7 9 8.7 12s1.1 5.8 3.3 8.2"
+      stroke={color}
+      strokeWidth={1.5}
+      strokeLinecap="round"
     />
   </SvgIcon>
 );

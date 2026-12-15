@@ -5,15 +5,23 @@ import {
   Image,
   Keyboard,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native';
+import {
+  Ban,
+  Eraser,
+  Flag,
+  Trash2,
+  UserMinus,
+  X,
+} from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
@@ -25,14 +33,17 @@ import {
   IconBack,
   IconClose,
   IconMic,
-  IconMore,
+  IconMoreVertical,
   IconPlay,
   IconSend,
   IconTrash,
   IconVerified,
 } from '../../components/icons/SvgIcon';
 import {
+  clearConversation,
+  deleteMessages as apiDeleteMessages,
   getMessages,
+  hideConversation,
   refreshUnreadChatCount,
   sendMessage as apiSendMessage,
   sendVoiceMessage as apiSendVoice,
@@ -129,6 +140,7 @@ const normalizeMessage = (m) => ({
   audioFormat: m.audioFormat || '',
   read: Boolean(m.read),
   failed: Boolean(m.failed),
+  pending: Boolean(m.pending),
 });
 
 const ChatScreen = ({ navigation, route }) => {
@@ -162,19 +174,26 @@ const ChatScreen = ({ navigation, route }) => {
   const [previewMs, setPreviewMs] = useState(0);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [emojiCat, setEmojiCat] = useState(EMOJI_CATEGORIES[0].id);
-  const [keyboardPad, setKeyboardPad] = useState(0);
-
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [kbPad, setKbPad] = useState(0);
+  const selecting = selectedIds.size > 0;
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const show = Keyboard.addListener(showEvent, (event) => {
-      const screenH = Dimensions.get('window').height;
+      const winH = Dimensions.get('window').height;
       const top = event?.endCoordinates?.screenY;
-      const overlap = top == null ? 0 : Math.max(0, screenH - top);
-      setKeyboardPad(Platform.OS === 'android' ? overlap : 0);
+      const overlap =
+        top == null
+          ? Number(event?.endCoordinates?.height) || 0
+          : Math.max(0, winH - top);
+      setKbPad(overlap);
       requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
     });
-    const hide = Keyboard.addListener(hideEvent, () => setKeyboardPad(0));
+    const hide = Keyboard.addListener(hideEvent, () => {
+      setKbPad(0);
+      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: false }));
+    });
     return () => {
       show.remove();
       hide.remove();
@@ -225,7 +244,20 @@ const ChatScreen = ({ navigation, route }) => {
         const socket = getSocket();
         onMessage = (body) => {
           if (String(body?.conversationId) !== String(conversationId)) return;
-          appendMessage(normalizeMessage(body.message || {}));
+          const incoming = normalizeMessage(body.message || {});
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === incoming.id)) return prev;
+            if (incoming.mine && incoming.text) {
+              const pending = prev.find(
+                (m) => m.pending && m.mine && m.text === incoming.text,
+              );
+              if (pending) {
+                return prev.map((m) => (m.id === pending.id ? incoming : m));
+              }
+            }
+            return [...prev, incoming];
+          });
+          requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
         };
         onTyping = (body) => {
           if (String(body?.conversationId) === String(conversationId)) {
@@ -289,33 +321,44 @@ const ChatScreen = ({ navigation, route }) => {
     return rows;
   }, [messages]);
 
-  const send = async () => {
+  const send = () => {
     const value = text.trim();
-    if (!value || sending || !conversationId) return;
+    if (!value || !conversationId) return;
+    const tempId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setText('');
-    setSending(true);
-    try {
-      const message = await apiSendMessage(conversationId, value);
-      appendMessage(normalizeMessage({ ...message, mine: true }));
-    } catch (error) {
-      const code = error?.response?.data?.data?.code;
-      if (error?.response?.status === 402 || code === 'SUBSCRIPTION_REQUIRED') {
-        navigation.navigate('Subscription');
-        return;
-      }
-      appendMessage(
-        normalizeMessage({
-          id: `fail-${Date.now()}`,
-          text: value,
-          mine: true,
-          createdAt: new Date().toISOString(),
-          failed: true,
-          type: 'text',
-        }),
-      );
-    } finally {
-      setSending(false);
-    }
+    appendMessage(
+      normalizeMessage({
+        id: tempId,
+        text: value,
+        mine: true,
+        createdAt: new Date().toISOString(),
+        type: 'text',
+        pending: true,
+      }),
+    );
+    apiSendMessage(conversationId, value)
+      .then((message) => {
+        const saved = normalizeMessage({ ...message, mine: true });
+        setMessages((prev) => {
+          if (prev.some((row) => row.id === saved.id)) {
+            return prev.filter((row) => row.id !== tempId);
+          }
+          return prev.map((row) => (row.id === tempId ? saved : row));
+        });
+      })
+      .catch((error) => {
+        const code = error?.response?.data?.data?.code;
+        if (error?.response?.status === 402 || code === 'SUBSCRIPTION_REQUIRED') {
+          setMessages((prev) => prev.filter((row) => row.id !== tempId));
+          navigation.navigate('Subscription');
+          return;
+        }
+        setMessages((prev) =>
+          prev.map((row) =>
+            row.id === tempId ? { ...row, failed: true, pending: false } : row,
+          ),
+        );
+      });
   };
 
   const resetVoice = async () => {
@@ -387,6 +430,98 @@ const ChatScreen = ({ navigation, route }) => {
     } finally {
       setSending(false);
     }
+  };
+
+  const toggleSelect = (messageId) => {
+    if (!messageId) return;
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(messageId)) next.delete(messageId);
+      else next.add(messageId);
+      return next;
+    });
+  };
+
+  const clearSelection = () => setSelectedIds(new Set());
+
+  const onDeleteChat = () => {
+    setMenuOpen(false);
+    showAppAlert(
+      'Delete this chat?',
+      'It will be removed from your inbox. The other person still has the conversation.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await hideConversation(conversationId);
+              navigation.goBack();
+            } catch (error) {
+              showAppAlert(
+                'Could not delete chat',
+                error?.response?.data?.message || 'Try again.',
+              );
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const onClearChat = () => {
+    setMenuOpen(false);
+    showAppAlert(
+      'Clear this chat?',
+      'All messages will be removed from your view.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await clearConversation(conversationId);
+            } catch {
+              /* live API may not have this yet */
+            }
+            setMessages([]);
+            clearSelection();
+          },
+        },
+      ],
+    );
+  };
+
+  const onDeleteSelected = () => {
+    const ids = [...selectedIds];
+    if (!ids.length) {
+      setMenuOpen(false);
+      showAppAlert('Select messages', 'Long-press a message to select it, then delete.');
+      return;
+    }
+    setMenuOpen(false);
+    showAppAlert(
+      `Delete ${ids.length} message${ids.length === 1 ? '' : 's'}?`,
+      'Selected messages will be removed from your chat.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await apiDeleteMessages(conversationId, ids);
+            } catch {
+              /* local fallback */
+            }
+            setMessages((prev) => prev.filter((item) => !ids.includes(item.id)));
+            clearSelection();
+          },
+        },
+      ],
+    );
   };
 
   const onUnmatch = () => {
@@ -472,37 +607,62 @@ const ChatScreen = ({ navigation, route }) => {
   const likedPhoto = matchContext?.myLike?.photoUrl;
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: keyboardPad }]}>
+    <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Pressable onPress={() => navigation.goBack()} hitSlop={10} style={styles.side}>
+        <Pressable
+          onPress={() => (selecting ? clearSelection() : navigation.goBack())}
+          hitSlop={10}
+          style={styles.side}
+          accessibilityLabel={selecting ? 'Cancel selection' : 'Back'}
+        >
           <IconBack color={INK} />
         </Pressable>
-        <View style={styles.headerCenter}>
-          {isBot ? (
-            <View style={styles.botMark}>
-              <HandlesLockup size="chat" hideWord />
+        {selecting ? (
+          <AppText style={[styles.headerName, { flex: 1 }]} numberOfLines={1}>
+            {selectedIds.size} selected
+          </AppText>
+        ) : (
+          <View style={styles.headerIdentity} pointerEvents="box-none">
+            {isBot ? (
+              <View style={styles.botMark}>
+                <HandlesLockup size="chat" hideWord />
+              </View>
+            ) : otherAvatar || avatar ? (
+              <Image
+                source={{ uri: otherAvatar || avatar }}
+                style={styles.headerAvatar}
+              />
+            ) : (
+              <View style={[styles.headerAvatar, styles.headerAvatarFallback]} />
+            )}
+            <View style={styles.nameRow}>
+              <AppText style={styles.headerName} numberOfLines={1}>
+                {title}
+              </AppText>
+              {faceVerified ? <IconVerified color={ACCENT} size={16} /> : null}
             </View>
-          ) : otherAvatar || avatar ? (
-            <Image
-              source={{ uri: otherAvatar || avatar }}
-              style={styles.headerAvatar}
-            />
-          ) : (
-            <View style={[styles.headerAvatar, styles.headerAvatarFallback]} />
-          )}
-          <View style={styles.nameRow}>
-            <AppText style={styles.headerName} numberOfLines={1}>
-              {title}
-            </AppText>
-            {faceVerified ? <IconVerified color={ACCENT} size={16} /> : null}
           </View>
-        </View>
-        {!isBot ? (
-          <Pressable hitSlop={10} style={styles.side} onPress={() => setMenuOpen(true)}>
-            <IconMore color={INK} />
+        )}
+        {selecting ? (
+          <Pressable
+            hitSlop={12}
+            style={styles.side}
+            onPress={onDeleteSelected}
+            accessibilityLabel="Delete selected messages"
+          >
+            <IconTrash color="#C0392B" size={20} />
           </Pressable>
         ) : (
-          <View style={styles.side} />
+          <TouchableOpacity
+            hitSlop={12}
+            style={styles.side}
+            activeOpacity={0.6}
+            onPress={() => setMenuOpen((open) => !open)}
+            accessibilityRole="button"
+            accessibilityLabel="Chat options"
+          >
+            <IconMoreVertical color={INK} size={22} />
+          </TouchableOpacity>
         )}
       </View>
 
@@ -552,7 +712,7 @@ const ChatScreen = ({ navigation, route }) => {
           </ScrollView>
         )
       ) : (
-        <>
+        <View style={[styles.chatPane, { paddingBottom: kbPad }]}>
           {loading ? (
             <View style={styles.loadingBody}>
               <AppLoader size="large" />
@@ -610,11 +770,18 @@ const ChatScreen = ({ navigation, route }) => {
                 }
                 const mine = item.mine || item.from === 'me';
                 const isVoice = item.type === 'voice';
+                const selected = selectedIds.has(item.id);
                 return (
-                  <View
+                  <Pressable
+                    onLongPress={() => toggleSelect(item.id)}
+                    onPress={() => {
+                      if (selecting) toggleSelect(item.id);
+                    }}
+                    delayLongPress={280}
                     style={[
                       styles.row,
                       { justifyContent: mine ? 'flex-end' : 'flex-start' },
+                      selected && styles.rowSelected,
                     ]}
                   >
                     <View
@@ -646,10 +813,11 @@ const ChatScreen = ({ navigation, route }) => {
                       >
                         {formatMessageTime(item.createdAt)}
                         {mine && item.read ? ' · Read' : ''}
+                        {item.pending ? ' · Sending' : ''}
                         {item.failed ? ' · Failed' : ''}
                       </AppText>
                     </View>
-                  </View>
+                  </Pressable>
                 );
               }}
             />
@@ -660,7 +828,7 @@ const ChatScreen = ({ navigation, route }) => {
           ) : null}
 
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' && kbPad <= 0 ? 'padding' : undefined}
             keyboardVerticalOffset={insets.top}
           >
             {voiceMode === 'recording' ? (
@@ -668,7 +836,7 @@ const ChatScreen = ({ navigation, route }) => {
                 style={[
                   styles.composer,
                   styles.voiceBar,
-                  { paddingBottom: Math.max(insets.bottom, 10) },
+                  { paddingBottom: kbPad > 0 ? 10 : Math.max(insets.bottom, 10) },
                 ]}
               >
                 <Pressable
@@ -703,7 +871,7 @@ const ChatScreen = ({ navigation, route }) => {
                 style={[
                   styles.composer,
                   styles.voiceBar,
-                  { paddingBottom: Math.max(insets.bottom, 10) },
+                  { paddingBottom: kbPad > 0 ? 10 : Math.max(insets.bottom, 10) },
                 ]}
               >
                 <Pressable
@@ -782,7 +950,7 @@ const ChatScreen = ({ navigation, route }) => {
               <View
                 style={[
                   styles.composer,
-                  { paddingBottom: keyboardPad > 0 ? 10 : Math.max(insets.bottom, 10) },
+                  { paddingBottom: kbPad > 0 ? 10 : Math.max(insets.bottom, 10) },
                 ]}
               >
                 <Pressable
@@ -811,8 +979,7 @@ const ChatScreen = ({ navigation, route }) => {
                 {text.trim() ? (
                   <Pressable
                     onPress={send}
-                    style={[styles.send, { opacity: sending ? 0.5 : 1 }]}
-                    disabled={sending}
+                    style={styles.send}
                   >
                     <IconSend color={CANVAS} size={18} />
                   </Pressable>
@@ -830,74 +997,99 @@ const ChatScreen = ({ navigation, route }) => {
               </View>
             )}
           </KeyboardAvoidingView>
-        </>
+        </View>
       )}
 
-      <Modal
-        visible={menuOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setMenuOpen(false)}
-      >
-        <Pressable style={styles.menuBackdrop} onPress={() => setMenuOpen(false)}>
-          <View style={[styles.menuCard, { marginTop: insets.top + 52 }]}>
-            <Pressable style={styles.menuItem} onPress={onUnmatch}>
-              <AppText style={styles.menuDanger}>Unmatch</AppText>
+      {menuOpen ? (
+        <View
+          pointerEvents="box-none"
+          style={[styles.menuAnchor, { top: insets.top + 46 }]}
+        >
+          <View style={styles.menuCard}>
+            {selecting ? (
+              <Pressable style={styles.menuItem} onPress={onDeleteSelected}>
+                <Trash2 color="#C0392B" size={18} strokeWidth={1.9} />
+                <AppText style={styles.menuDanger}>
+                  Delete selected ({selectedIds.size})
+                </AppText>
+              </Pressable>
+            ) : null}
+            <Pressable style={styles.menuItem} onPress={onClearChat}>
+              <Eraser color={INK} size={18} strokeWidth={1.9} />
+              <AppText style={styles.menuText}>Clear chat</AppText>
             </Pressable>
-            <Pressable style={styles.menuItem} onPress={onBlock}>
-              <AppText style={styles.menuDanger}>Block</AppText>
+            <Pressable style={styles.menuItem} onPress={onDeleteChat}>
+              <Trash2 color="#C0392B" size={18} strokeWidth={1.9} />
+              <AppText style={styles.menuDanger}>Delete chat</AppText>
             </Pressable>
-            <Pressable style={styles.menuItem} onPress={onReport}>
-              <AppText style={styles.menuDanger}>Report</AppText>
-            </Pressable>
-            <Pressable
-              style={styles.menuItem}
-              onPress={() => {
-                setMenuOpen(false);
-                showAppAlert(
-                  'Notifications',
-                  'Manage chat alerts from Profile → Settings → Notifications.',
-                );
-              }}
-            >
-              <AppText style={styles.menuText}>Notification settings</AppText>
-            </Pressable>
+            {!isBot ? (
+              <>
+                <Pressable style={styles.menuItem} onPress={onUnmatch}>
+                  <UserMinus color="#C0392B" size={18} strokeWidth={1.9} />
+                  <AppText style={styles.menuDanger}>Unmatch</AppText>
+                </Pressable>
+                <Pressable style={styles.menuItem} onPress={onBlock}>
+                  <Ban color="#C0392B" size={18} strokeWidth={1.9} />
+                  <AppText style={styles.menuDanger}>Block</AppText>
+                </Pressable>
+                <Pressable style={styles.menuItem} onPress={onReport}>
+                  <Flag color="#C0392B" size={18} strokeWidth={1.9} />
+                  <AppText style={styles.menuDanger}>Report</AppText>
+                </Pressable>
+              </>
+            ) : null}
             <Pressable style={styles.menuItem} onPress={() => setMenuOpen(false)}>
+              <X color={INK} size={18} strokeWidth={1.9} />
               <AppText style={styles.menuText}>Cancel</AppText>
             </Pressable>
           </View>
-        </Pressable>
-      </Modal>
+        </View>
+      ) : null}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: CANVAS },
+  chatPane: { flex: 1 },
   header: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     paddingBottom: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  side: { width: 40, alignItems: 'center' },
-  headerCenter: {
-    flex: 1,
-    alignItems: 'center',
     gap: 6,
   },
+  side: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2,
+  },
+  headerIdentity: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minWidth: 0,
+  },
   headerAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: '#D7E2E4',
   },
   botMark: {
-    width: 48,
-    height: 48,
+    width: 28,
+    height: 28,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  rowSelected: {
+    backgroundColor: 'rgba(0,171,187,0.10)',
+    marginHorizontal: -16,
+    paddingHorizontal: 16,
+    borderRadius: 0,
   },
   headerAvatarFallback: { backgroundColor: '#D7E2E4' },
   nameRow: {
@@ -948,7 +1140,7 @@ const styles = StyleSheet.create({
     minHeight: 320,
   },
   listFlex: { flex: 1 },
-  list: { padding: 16, paddingBottom: 24, flexGrow: 1 },
+  list: { padding: 16, paddingBottom: 16, flexGrow: 1 },
   likeContext: {
     alignItems: 'center',
     marginBottom: 18,
@@ -1179,14 +1371,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(0,171,187,0.12)',
   },
-  menuBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.25)',
-    alignItems: 'flex-end',
-    paddingHorizontal: 16,
+  menuAnchor: {
+    position: 'absolute',
+    right: 8,
+    zIndex: 999,
+    elevation: 24,
   },
   menuCard: {
-    width: 220,
+    width: 232,
     borderRadius: 14,
     backgroundColor: '#FFFFFF',
     overflow: 'hidden',
@@ -1194,10 +1386,13 @@ const styles = StyleSheet.create({
     borderColor: INK_LINE,
   },
   menuItem: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: INK_LINE,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   menuDanger: {
     color: '#C0392B',

@@ -27,6 +27,7 @@ import {
   IconVerified,
 } from '../../components/icons/SvgIcon';
 import { likeProfile, likeStatus, listDiscoverProfiles } from '../../services/accountService';
+import LikesPaywall from '../../components/subscription/LikesPaywall';
 import { loadDiscoverFilters } from '../../services/discoverFilters';
 import { fetchMe } from '../../services/authService';
 import { ACCENT, CANVAS, INK, INK_MUTED } from '../../theme/brand';
@@ -50,6 +51,8 @@ const AdvancedMatchesScreen = ({ navigation }) => {
   const [index, setIndex] = useState(0);
   const [sending, setSending] = useState(false);
   const [, setLikesLeft] = useState(null);
+  const [entitlement, setEntitlement] = useState(null);
+  const [paywallOpen, setPaywallOpen] = useState(false);
   const [likedIds, setLikedIds] = useState(() => new Set());
   const [success, setSuccess] = useState({ visible: false, title: '', message: '' });
   const [floatHearts, setFloatHearts] = useState(false);
@@ -119,8 +122,14 @@ const AdvancedMatchesScreen = ({ navigation }) => {
 
   const refreshLikes = useCallback(async () => {
     try {
-      setLikesLeft((await likeStatus())?.remaining);
+      const status = await likeStatus();
+      setEntitlement(status || null);
+      setLikesLeft(status?.remaining);
+      if (status?.subscription?.eligible || status?.unlimitedLikes) {
+        setPaywallOpen(false);
+      }
     } catch {
+      setEntitlement(null);
       setLikesLeft(null);
     }
   }, []);
@@ -129,7 +138,8 @@ const AdvancedMatchesScreen = ({ navigation }) => {
     setLoading(true);
     setLoadError('');
     try {
-      const filters = await loadDiscoverFilters();
+      const meData = await fetchMe().catch(() => null);
+      const filters = await loadDiscoverFilters(meData?.user?.id || meData?.user?._id);
       const rows = await listDiscoverProfiles(filters);
       const list = Array.isArray(rows) ? rows : [];
       // Prefer higher match scores for Advanced Matches ordering.
@@ -198,10 +208,16 @@ const AdvancedMatchesScreen = ({ navigation }) => {
     const now = Date.now();
     if (now - lastLikeAt.current < 480) return;
     lastLikeAt.current = now;
+    const premium = Boolean(entitlement?.subscription?.eligible || entitlement?.unlimitedLikes);
+    if (!premium && typeof entitlement?.remaining === 'number' && entitlement.remaining <= 0) {
+      setPaywallOpen(true);
+      return;
+    }
     setSending(true);
-    setFloatHearts(true);
     try {
       const result = await likeProfile(userId, { kind: 'like', photoIndex: 0 });
+      setFloatHearts(true);
+      if (result?.entitlement) setEntitlement(result.entitlement);
       setLikesLeft(result?.entitlement?.remaining ?? null);
       setLikedIds((prev) => new Set(prev).add(String(userId)));
       if (result?.matched) {
@@ -217,8 +233,8 @@ const AdvancedMatchesScreen = ({ navigation }) => {
         openVerify();
         return;
       }
-      if (code === 'LIKES_EXHAUSTED') {
-        navigation.navigate('Subscription');
+      if (code === 'LIKES_EXHAUSTED' || code === 'SUBSCRIPTION_REQUIRED') {
+        setPaywallOpen(true);
         return;
       }
       setLoadError(error?.response?.data?.message || 'Like not sent. Try again.');
@@ -390,6 +406,18 @@ const AdvancedMatchesScreen = ({ navigation }) => {
       </InkScaffold>
 
       <FloatingHearts active={floatHearts} onDone={() => setFloatHearts(false)} />
+
+      <LikesPaywall
+        visible={paywallOpen}
+        onClose={() => setPaywallOpen(false)}
+        navigation={navigation}
+        entitlement={entitlement}
+        onViewPlans={() => {
+          const parent = navigation.getParent();
+          if (parent) parent.navigate('Elite');
+          else navigation.navigate('Subscription');
+        }}
+      />
 
       <SuccessMoment
         visible={success.visible}

@@ -65,14 +65,59 @@ export const login = async ({ email, password, phone }) => {
   return payload;
 };
 
+let sessionMe = null;
+const meListeners = new Set();
+
+export const getSessionMe = () => sessionMe;
+
+export const subscribeSessionMe = (listener) => {
+  meListeners.add(listener);
+  return () => meListeners.delete(listener);
+};
+
+const emitSessionMe = (data) => {
+  sessionMe = data || null;
+  meListeners.forEach((fn) => {
+    try {
+      fn(sessionMe);
+    } catch {
+      /* ignore */
+    }
+  });
+};
+
+const applyEmailVerifiedLocally = () => {
+  if (!sessionMe?.user) {
+    emitSessionMe({ user: { emailVerified: true } });
+    return;
+  }
+  emitSessionMe({
+    ...sessionMe,
+    user: { ...sessionMe.user, emailVerified: true },
+  });
+};
+
 export const fetchMe = async () => {
   const response = await apiClient.get('/auth/me');
-  return response.data?.data;
+  const data = response.data?.data;
+  emitSessionMe(data);
+  return data;
 };
 
 export const verifyEmail = async (code) => {
   const response = await apiClient.post('/auth/verify-email', { code });
-  return response.data?.data;
+  const data = response.data?.data;
+  if (data?.user) {
+    emitSessionMe({ ...(sessionMe || {}), user: { ...(sessionMe?.user || {}), ...data.user } });
+  } else {
+    applyEmailVerifiedLocally();
+  }
+  try {
+    await fetchMe();
+  } catch {
+    applyEmailVerifiedLocally();
+  }
+  return data;
 };
 
 export const resendVerification = async () => {
@@ -90,6 +135,7 @@ export const logout = async () => {
   await signOutFirebase();
   await setAccessToken(null);
   setMyPhoto('');
+  emitSessionMe(null);
 };
 
 /**

@@ -1,4 +1,5 @@
 import { createNavigationContainerRef } from '@react-navigation/native';
+import { getSessionMe } from '../services/authService';
 
 export const navigationRef = createNavigationContainerRef();
 
@@ -10,13 +11,16 @@ export const markEmailJustVerified = () => {
   emailVerifiedAt = Date.now();
 };
 export const consumeEmailJustVerified = () => {
-  const fresh = Date.now() - emailVerifiedAt < 3000;
+  const fresh = Date.now() - emailVerifiedAt < 15000;
   emailVerifiedAt = 0;
   return fresh;
 };
 
-export const isEmailUnverifiedError = (error) =>
-  error?.response?.data?.data?.code === 'EMAIL_UNVERIFIED';
+export const isEmailUnverifiedError = (error) => {
+  if (error?.response?.data?.data?.code !== 'EMAIL_UNVERIFIED') return false;
+  if (getSessionMe()?.user?.emailVerified) return false;
+  return true;
+};
 
 /** Opens the full-screen verify prompt over whatever screen is showing. */
 export const openVerifyEmail = (email) => {

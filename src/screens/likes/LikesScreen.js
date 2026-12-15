@@ -15,15 +15,12 @@ import AppText from '../../components/AppText';
 import MatchCelebration from '../../components/dating/MatchCelebration';
 import StackedMatchCarousel from '../../components/dating/StackedMatchCarousel';
 import FloatingHearts from '../../components/FloatingHearts';
-import ProfileBasicsCard from '../../components/dating/ProfileBasicsCard';
+import { ProfileBasicsSection } from '../../components/dating/ProfileBasicsCard';
 import BoostBadge from '../../components/dating/BoostBadge';
 import { isEmailUnverifiedError, openVerifyEmail } from '../../navigation/navigationRef';
 import { EmptyStateCard } from '../../components/EmptyStateArt';
 import {
   IconBolt,
-  IconCake,
-  IconPeople,
-  IconPin,
   IconVerified,
 } from '../../components/icons/SvgIcon';
 import {
@@ -33,7 +30,7 @@ import {
   listReceivedLikes,
   listSentLikes,
 } from '../../services/accountService';
-import { showAppAlert } from '../../components/AppAlertHost';
+import LikesPaywall from '../../components/subscription/LikesPaywall';
 import { BrandFont } from '../../theme/fonts';
 import { ACCENT, CANVAS, INK, INK_MUTED } from '../../theme/brand';
 
@@ -66,18 +63,37 @@ const dedupeLikes = (mapped) => {
   });
 };
 
+const pickSexuality = (like) =>
+  String(
+    like?.sexuality ||
+      like?.orientation ||
+      like?.sexualOrientation ||
+      '',
+  ).trim();
+
 const mapLikeToProfile = (like) => ({
+  ...like,
   id: like.id,
   userId: like.userId,
   name: like.name,
   age: like.age,
   city: like.city || like.location,
+  state: like.state || '',
   gender: like.gender,
+  sexuality: pickSexuality(like),
+  orientation: pickSexuality(like),
   height: like.height,
   occupation: like.occupation,
   education: like.education,
   intention: like.intention,
   religion: like.religion,
+  drinking: like.drinking,
+  smoking: like.smoking,
+  languages: Array.isArray(like.languages)
+    ? like.languages.filter(Boolean)
+    : like.languages
+      ? [like.languages]
+      : [],
   bio: like.bio || '',
   greetingNote:
     (like.isGreeting || like.kind === 'greeting')
@@ -89,7 +105,6 @@ const mapLikeToProfile = (like) => ({
   prompt: like.prompt || like.likedPrompt,
   prompts: like.prompts,
   interests: like.interests,
-  languages: like.languages,
   faceVerified: like.faceVerified,
   isBoosted: like.isBoosted,
   matched: Boolean(like.matched),
@@ -123,6 +138,7 @@ const LikesScreen = ({ navigation }) => {
   const [likesLocked, setLikesLocked] = useState(false);
   const [likedYouCount, setLikedYouCount] = useState(0);
   const [entitlement, setEntitlement] = useState(null);
+  const [paywallOpen, setPaywallOpen] = useState(false);
 
   const showMatchCelebration = (name) => {
     setCelebration({ visible: true, name: name || '' });
@@ -145,6 +161,9 @@ const LikesScreen = ({ navigation }) => {
     try {
       const status = await likeStatus();
       setEntitlement(status || null);
+      if (status?.subscription?.eligible || status?.unlimitedLikes) {
+        setPaywallOpen(false);
+      }
       return status;
     } catch {
       setEntitlement(null);
@@ -162,14 +181,7 @@ const LikesScreen = ({ navigation }) => {
   const promptPlanIfNeeded = useCallback(
     () => {
       if (outOfFreeLikes) {
-        showAppAlert(
-          'Free likes used',
-          'You’ve used your free likes. Upgrade to keep liking and matching.',
-          [
-            { text: 'Not now', style: 'cancel' },
-            { text: 'View plans', onPress: goSubscription },
-          ],
-        );
+        setPaywallOpen(true);
         return true;
       }
       return false;
@@ -228,20 +240,44 @@ const LikesScreen = ({ navigation }) => {
   const likes = segment === 'forYou' ? receivedLikes : sentLikes;
   const isForYou = segment === 'forYou';
 
-  const person = likes[personIndex] || null;
+  const listed = likes[personIndex] || null;
+  const person = listed;
   const nextPerson = likes.length > 1 ? likes[(personIndex + 1) % likes.length] : null;
   const frontUri = firstPhoto(person);
   const backUri = firstPhoto(nextPerson) || firstPhoto(person);
   const matchPct =
     person?.matchPercent != null ? Math.round(Number(person.matchPercent)) : null;
 
-  const restBasics = useMemo(() => {
+  const basicsHighlight = useMemo(() => {
     if (!person) return [];
     return [
+      { icon: 'gender', value: person.gender || '' },
+      {
+        icon: 'age',
+        value: person.age != null && person.age !== '' ? String(person.age) : '',
+      },
+      {
+        icon: 'orientation',
+        value: person.sexuality || person.orientation || '',
+      },
+    ].filter((row) => row.value || row.always);
+  }, [person]);
+
+  const restBasics = useMemo(() => {
+    if (!person) return [];
+    const location = [person.city, person.state].filter(Boolean).join(', ');
+    const languages = Array.isArray(person.languages)
+      ? person.languages.filter(Boolean).join(', ')
+      : '';
+    return [
       person.height ? { icon: 'height', label: person.height } : null,
-      person.occupation ? { icon: 'job', label: person.occupation } : null,
-      person.education ? { icon: 'education', label: person.education } : null,
       person.religion ? { icon: 'religion', label: person.religion } : null,
+      person.drinking ? { icon: 'drinking', label: person.drinking } : null,
+      person.smoking ? { icon: 'smoking', label: person.smoking } : null,
+      person.occupation ? { icon: 'occupation', label: person.occupation } : null,
+      person.education ? { icon: 'education', label: person.education } : null,
+      languages ? { icon: 'languages', label: languages } : null,
+      location ? { icon: 'location', label: location } : null,
       person.intention ? { icon: 'intention', label: person.intention } : null,
     ].filter(Boolean);
   }, [person]);
@@ -296,7 +332,7 @@ const LikesScreen = ({ navigation }) => {
     } catch (error) {
       const code = error?.response?.data?.data?.code;
       if (code === 'LIKES_EXHAUSTED' || code === 'SUBSCRIPTION_REQUIRED') {
-        goSubscription();
+        setPaywallOpen(true);
         return;
       }
       if (code === 'EMAIL_UNVERIFIED') {
@@ -570,30 +606,9 @@ const LikesScreen = ({ navigation }) => {
             </View>
           ) : null}
 
-          <View style={styles.topRow}>
-            <View style={styles.topCol}>
-              <IconCake color={INK_MUTED} size={18} />
-              <AppText style={styles.topValue} numberOfLines={1}>
-                {person.age != null ? String(person.age) : '—'}
-              </AppText>
-            </View>
-            <View style={styles.topDivider} />
-            <View style={styles.topCol}>
-              <IconPin color={INK_MUTED} size={18} />
-              <AppText style={styles.topValue} numberOfLines={1}>
-                {person.city || '—'}
-              </AppText>
-            </View>
-            <View style={styles.topDivider} />
-            <View style={styles.topCol}>
-              <IconPeople color={INK_MUTED} size={18} />
-              <AppText style={styles.topValue} numberOfLines={1}>
-                {person.gender || '—'}
-              </AppText>
-            </View>
+          <View style={styles.basicsWrap}>
+            <ProfileBasicsSection highlight={basicsHighlight} items={restBasics} title="" />
           </View>
-
-          {restBasics.length ? <ProfileBasicsCard items={restBasics} /> : null}
 
           {person.matched ? (
             <Pressable
@@ -623,6 +638,14 @@ const LikesScreen = ({ navigation }) => {
           ) : null}
         </ScrollView>
       )}
+
+      <LikesPaywall
+        visible={paywallOpen}
+        onClose={() => setPaywallOpen(false)}
+        navigation={navigation}
+        entitlement={entitlement}
+        onViewPlans={goSubscription}
+      />
 
       <MatchCelebration
         visible={celebration.visible}
@@ -848,34 +871,9 @@ const styles = StyleSheet.create({
     backgroundColor: ACCENT,
     width: 18,
   },
-  topRow: {
+  basicsWrap: {
     marginTop: 18,
-    marginBottom: 14,
     width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.08)',
-    backgroundColor: CANVAS,
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-  },
-  topCol: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 6,
-  },
-  topDivider: {
-    width: StyleSheet.hairlineWidth,
-    alignSelf: 'stretch',
-    backgroundColor: 'rgba(0,0,0,0.12)',
-  },
-  topValue: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: INK,
-    fontFamily: BrandFont.ui,
   },
   viewBtn: {
     marginTop: 22,

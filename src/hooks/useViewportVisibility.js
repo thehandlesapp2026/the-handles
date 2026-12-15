@@ -8,9 +8,8 @@ const DEFAULT_THRESHOLD = 0.45;
  */
 export const useViewportVisibility = (threshold = DEFAULT_THRESHOLD, enabled = true) => {
   const ref = useRef(null);
-  /** Assume on-screen until measured so autoplay video is not stuck paused (black frame). */
-  const [visible, setVisible] = useState(() => enabled);
-  const visibleRef = useRef(enabled);
+  const [visible, setVisible] = useState(false);
+  const visibleRef = useRef(false);
 
   const measure = useCallback(() => {
     if (!enabled || !ref.current) return;

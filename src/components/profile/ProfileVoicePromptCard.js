@@ -9,7 +9,11 @@ import {
   resolvePlayableUri,
   stopPlayback,
 } from '../../services/chatAudioSession';
-import { pauseProfileVideo } from '../../services/profileMediaPlayback';
+import {
+  pauseProfileVideo,
+  setProfileVoicePauseHandler,
+  setProfileVoicePlaying,
+} from '../../services/profileMediaPlayback';
 import { IconMic, IconPlay } from '../icons/SvgIcon';
 import { ACCENT, CANVAS, INK_LINE, INK_MUTED } from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
@@ -46,13 +50,26 @@ const ProfileVoicePromptCard = ({
   const url = resolvePlayableUri(audioUrl);
   const avatar = resolvePlayableUri(avatarUrl);
 
-  useEffect(() => () => {
-    stopPlayback().catch(() => {});
-  }, []);
-
   const tellWeb = (cmd) => {
     webRef.current?.injectJavaScript(`window.__ctrl && window.__ctrl('${cmd}'); true;`);
   };
+
+  const halt = () => {
+    tellWeb('pause');
+    pendingPlay.current = false;
+    stopPlayback().catch(() => {});
+    setPlaying(false);
+    setProfileVoicePlaying(false);
+  };
+
+  useEffect(() => {
+    setProfileVoicePauseHandler(halt);
+    return () => {
+      setProfileVoicePauseHandler(null);
+      halt();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const playInWeb = async () => {
     setUseWeb(true);
@@ -64,11 +81,10 @@ const ProfileVoicePromptCard = ({
   const toggle = async () => {
     if (!url) return;
     if (playing) {
-      if (useWeb) tellWeb('pause');
-      else await stopPlayback();
-      setPlaying(false);
+      halt();
       return;
     }
+    setProfileVoicePlaying(true);
     pauseProfileVideo();
     setPlaying(true);
     if (useWeb || url.startsWith('data:')) {
@@ -77,7 +93,10 @@ const ProfileVoicePromptCard = ({
     }
     try {
       await playUri('profile-voice-prompt', url, {
-        onEnd: () => setPlaying(false),
+        onEnd: () => {
+          setPlaying(false);
+          setProfileVoicePlaying(false);
+        },
       });
     } catch {
       await playInWeb();
@@ -117,7 +136,10 @@ const ProfileVoicePromptCard = ({
           onMessage={(event) => {
             try {
               const payload = JSON.parse(event.nativeEvent.data);
-              if (payload.error || payload.ended) setPlaying(false);
+              if (payload.error || payload.ended) {
+                setPlaying(false);
+                setProfileVoicePlaying(false);
+              }
             } catch {
               /* ignore */
             }

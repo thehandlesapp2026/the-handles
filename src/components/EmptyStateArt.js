@@ -92,6 +92,8 @@ export const EmptyStateCard = ({
   message,
   ctaLabel,
   onCta,
+  secondaryLabel,
+  onSecondary,
   plain = false,
 }) => {
   const Art =
@@ -115,6 +117,14 @@ export const EmptyStateCard = ({
           style={({ pressed }) => [styles.ctaBtn, pressed && { opacity: 0.85 }]}
         >
           <AppText style={styles.cta}>{ctaLabel}</AppText>
+        </Pressable>
+      ) : null}
+      {secondaryLabel && onSecondary ? (
+        <Pressable
+          onPress={onSecondary}
+          style={({ pressed }) => [styles.secondaryBtn, pressed && { opacity: 0.75 }]}
+        >
+          <AppText style={styles.secondary}>{secondaryLabel}</AppText>
         </Pressable>
       ) : null}
     </View>
@@ -169,6 +179,17 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: '#FFFFFF',
+    fontFamily: BrandFont.ui,
+  },
+  secondaryBtn: {
+    marginTop: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+  },
+  secondary: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: TEAL,
     fontFamily: BrandFont.ui,
   },
 });

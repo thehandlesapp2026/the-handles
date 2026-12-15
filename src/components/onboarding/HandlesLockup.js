@@ -16,7 +16,7 @@ const HandlesLockup = ({ size = 'header', hideWord = false }) => {
       : size === 'signup'
         ? { xml: HANDLES_H, markW: 34, markH: 36, word: styles.wordSignup }
         : size === 'chat'
-          ? { xml: HANDLES_H, markW: 42, markH: 45, word: styles.wordHeader }
+          ? { xml: HANDLES_H_HEADER, markW: 22, markH: 24, word: styles.wordChat }
           : { xml: HANDLES_H_HEADER, markW: 26, markH: 28, word: styles.wordHeader };
   return (
     <View style={styles.row} accessibilityRole="header">
@@ -57,6 +57,11 @@ const styles = StyleSheet.create({
     fontSize: 22,
     letterSpacing: -0.06 * 22,
     lineHeight: 28,
+  },
+  wordChat: {
+    fontSize: 16,
+    letterSpacing: -0.06 * 16,
+    lineHeight: 20,
   },
 });
 

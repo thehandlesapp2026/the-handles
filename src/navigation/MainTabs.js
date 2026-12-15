@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, Image, Text, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { useFocusEffect } from '@react-navigation/native';
+import { getFocusedRouteNameFromRoute, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DiscoverStack from './DiscoverStack';
 import LikesStack from './LikesStack';
@@ -75,6 +75,21 @@ const MainTabs = ({ navigation }) => {
   const [myPhoto, setPhoto] = useState(() => getMyPhoto() || '');
   const [unreadChat, setUnreadChat] = useState(0);
 
+  const tabBarStyle = {
+    height: 72 + insets.bottom,
+    paddingTop: 8,
+    paddingBottom: Math.max(insets.bottom, 8),
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 0,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    elevation: 12,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: -4 },
+  };
+
   useEffect(() => subscribeMyPhoto(setPhoto), []);
   useEffect(() => subscribeUnreadChatCount(setUnreadChat), []);
 
@@ -121,7 +136,7 @@ const MainTabs = ({ navigation }) => {
         if (!mounted) return;
         const user = data?.user;
         const hasEmail = Boolean(String(user?.email || '').trim());
-        if (hasEmail && !user?.emailVerified) {
+        if (hasEmail && user?.emailVerified === false) {
           navigation.getParent()?.reset({
             index: 0,
             routes: [
@@ -180,20 +195,7 @@ const MainTabs = ({ navigation }) => {
           fontWeight: '500',
           marginTop: 2,
         },
-        tabBarStyle: {
-          height: 72 + insets.bottom,
-          paddingTop: 8,
-          paddingBottom: Math.max(insets.bottom, 8),
-          backgroundColor: '#FFFFFF',
-          borderTopWidth: 0,
-          borderTopLeftRadius: 20,
-          borderTopRightRadius: 20,
-          elevation: 12,
-          shadowColor: '#000',
-          shadowOpacity: 0.08,
-          shadowRadius: 16,
-          shadowOffset: { width: 0, height: -4 },
-        },
+        tabBarStyle,
         tabBarActiveTintColor: ACCENT,
         tabBarInactiveTintColor: INACTIVE,
       }}
@@ -240,16 +242,21 @@ const MainTabs = ({ navigation }) => {
       <Tab.Screen
         name="Matches"
         component={MatchesStack}
-        options={{
-          tabBarLabel: 'Chat',
-          tabBarIcon: ({ focused }) => (
-            <Slot>
-              <View>
-                <IconChat color={focused ? ACCENT : '#979797'} size={28} />
-                <CountBadge count={unreadChat} />
-              </View>
-            </Slot>
-          ),
+        options={({ route }) => {
+          const nested = getFocusedRouteNameFromRoute(route) ?? 'MatchesHome';
+          const hideTabs = nested === 'Chat';
+          return {
+            tabBarLabel: 'Chat',
+            tabBarStyle: hideTabs ? { display: 'none', height: 0 } : tabBarStyle,
+            tabBarIcon: ({ focused }) => (
+              <Slot>
+                <View>
+                  <IconChat color={focused ? ACCENT : '#979797'} size={28} />
+                  <CountBadge count={unreadChat} />
+                </View>
+              </Slot>
+            ),
+          };
         }}
       />
       <Tab.Screen

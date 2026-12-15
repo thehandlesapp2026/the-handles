@@ -29,9 +29,18 @@ import {
 } from '../../assets/figma/svgs';
 import { likeProfile, likeStatus, listDiscoverProfiles } from '../../services/accountService';
 import { loadDiscoverFilters } from '../../services/discoverFilters';
-import { fetchMe } from '../../services/authService';
+import { fetchMe, subscribeSessionMe } from '../../services/authService';
 import { ACCENT, INK } from '../../theme/brand';
 import { showAppAlert } from '../../components/AppAlertHost';
+import { EmptyStateCard } from '../../components/EmptyStateArt';
+import LikesPaywall from '../../components/subscription/LikesPaywall';
+import {
+  isFreeLikesExhausted,
+  isPremiumLikes,
+  likeLimitOf,
+  mergeLikeEntitlement,
+  resetCopy,
+} from '../../services/likeQuota';
 
 const HEART_RED = '#FF2D55';
 /** Figma card width baseline; height fills ~90% of the Discover stage. */
@@ -136,6 +145,12 @@ const DiscoverScreen = ({ navigation, route }) => {
   const [canUndo, setCanUndo] = useState(false);
   const [me, setMe] = useState(null);
   const [greetingOpen, setGreetingOpen] = useState(false);
+  const [paywallOpen, setPaywallOpen] = useState(false);
+  const [likesCapHit, setLikesCapHit] = useState(false);
+
+  useEffect(() => subscribeSessionMe((data) => {
+    if (data?.user) setMe(data);
+  }), []);
 
   const historyRef = useRef([]);
   const hasLoadedRef = useRef(false);
@@ -150,6 +165,8 @@ const DiscoverScreen = ({ navigation, route }) => {
   const lastTap = useRef(0);
   const lastLikeAt = useRef(0);
   const likedIds = useRef(new Set());
+  const heartsDoneRef = useRef(null);
+  const likesUsedRef = useRef(0);
 
   useEffect(() => {
     if (!fromSplash) return undefined;
@@ -189,18 +206,22 @@ const DiscoverScreen = ({ navigation, route }) => {
       const status = await likeStatus();
       setEntitlement(status || null);
       setLikesLeft(status?.remaining ?? null);
+      likesUsedRef.current = Number(status?.used) || 0;
+      if (isPremiumLikes(status)) {
+        setLikesCapHit(false);
+        setPaywallOpen(false);
+      } else if (isFreeLikesExhausted(status) || likesUsedRef.current >= likeLimitOf(status)) {
+        setLikesCapHit(true);
+      }
     } catch {
       setEntitlement(null);
       setLikesLeft(null);
     }
   }, []);
 
-  const premiumActive = Boolean(entitlement?.subscription?.eligible);
+  const premiumActive = isPremiumLikes(entitlement);
   const canGreet = Boolean(entitlement?.canGreet);
-  const outOfFreeLikes =
-    !premiumActive
-    && typeof entitlement?.remaining === 'number'
-    && entitlement.remaining <= 0;
+  const outOfFreeLikes = likesCapHit || isFreeLikesExhausted(entitlement);
 
   const goPlans = useCallback(() => {
     const parent = navigation.getParent();
@@ -222,14 +243,7 @@ const DiscoverScreen = ({ navigation, route }) => {
         return true;
       }
       if (outOfFreeLikes) {
-        showAppAlert(
-          'Free likes used',
-          'You’ve used your 10 free likes. Upgrade to keep liking profiles.',
-          [
-            { text: 'Not now', style: 'cancel' },
-            { text: 'View plans', onPress: goPlans },
-          ],
-        );
+        setPaywallOpen(true);
         return true;
       }
       return false;
@@ -241,9 +255,11 @@ const DiscoverScreen = ({ navigation, route }) => {
     setLoading(true);
     setLoadError('');
     try {
+      const meData = await fetchMe().catch(() => null);
+      const uid = meData?.user?.id || meData?.user?._id;
       const active =
         nextFilters ||
-        (await loadDiscoverFilters());
+        (await loadDiscoverFilters(uid));
       setFilters(active);
       let rows = [];
       try {
@@ -303,6 +319,10 @@ const DiscoverScreen = ({ navigation, route }) => {
           });
         })
         .catch(() => setMe(null));
+      if (route?.params?.likesExhausted) {
+        setLikesCapHit(true);
+        navigation.setParams?.({ likesExhausted: undefined });
+      }
       const passed = route?.params?.passedUserId;
       if (passed) {
         setProfiles((rows) => {
@@ -323,7 +343,13 @@ const DiscoverScreen = ({ navigation, route }) => {
       }
       refreshLikes();
       return undefined;
-    }, [loadDiscover, navigation, refreshLikes, route?.params?.passedUserId]),
+    }, [
+      loadDiscover,
+      navigation,
+      refreshLikes,
+      route?.params?.likesExhausted,
+      route?.params?.passedUserId,
+    ]),
   );
 
   const needsEmailVerify = Boolean(me?.user && !me.user.emailVerified);
@@ -361,19 +387,23 @@ const DiscoverScreen = ({ navigation, route }) => {
     return () => loop.stop();
   }, [scrollHint]);
 
-  const removeCurrent = useCallback(() => {
-    const current = profiles[index];
-    if (current) {
-      historyRef.current.push({ profile: current, photoIndex });
-      setCanUndo(true);
-    }
+  const removeCurrent = useCallback((id) => {
+    const sid = String(id || profile?.userId || profile?.id || '');
     setProfiles((rows) => {
-      const next = rows.filter((_, i) => i !== index);
-      setIndex((idx) => (idx >= next.length ? Math.max(0, next.length - 1) : idx));
+      const current =
+        rows.find((p) => String(p.userId || p.id) === sid) || rows[index] || null;
+      if (current) {
+        historyRef.current.push({ profile: current, photoIndex });
+        setCanUndo(true);
+      }
+      const next = sid
+        ? rows.filter((p) => String(p.userId || p.id) !== sid)
+        : rows.filter((_, i) => i !== index);
+      setIndex(0);
       setPhotoIndex(0);
       return next;
     });
-  }, [index, photoIndex, profiles]);
+  }, [index, photoIndex, profile?.id, profile?.userId]);
 
   const undoLast = useCallback(() => {
     const last = historyRef.current.pop();
@@ -393,15 +423,21 @@ const DiscoverScreen = ({ navigation, route }) => {
 
   const playBurst = (type) =>
     new Promise((resolve) => {
-      setBurst(type);
       if (type === 'like') {
-        // Floating hearts run via FloatingHearts; hold long enough for rise.
-        setTimeout(() => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          heartsDoneRef.current = null;
           setBurst(null);
           resolve();
-        }, 1100);
+        };
+        heartsDoneRef.current = finish;
+        setBurst('like');
+        setTimeout(finish, 1600);
         return;
       }
+      setBurst(type);
       burstScale.setValue(0.2);
       burstOpacity.setValue(0);
       Animated.sequence([
@@ -455,41 +491,53 @@ const DiscoverScreen = ({ navigation, route }) => {
     if (now - lastLikeAt.current < 480) return;
     lastLikeAt.current = now;
     const alreadyLiked = likedIds.current.has(String(userId));
+    if (!alreadyLiked) likesUsedRef.current += 1;
+    const hitCap = !isPremiumLikes(entitlement) && likesUsedRef.current >= likeLimitOf(entitlement);
     setSending(true);
     setLikedFlash(true);
+    const heartsDone = playBurst('like');
+    if (!alreadyLiked) {
+      likeProfile(userId, { kind: 'like', photoIndex })
+        .then((result) => {
+          likedIds.current.add(String(userId));
+          const merged = mergeLikeEntitlement(entitlement, result?.entitlement);
+          setEntitlement(merged);
+          setLikesLeft(merged?.remaining ?? null);
+          if (isFreeLikesExhausted(merged)) setLikesCapHit(true);
+          if (result?.matched) {
+            setSuccess({
+              visible: true,
+              title: 'It’s a match',
+              message: 'You can chat now in Matches.',
+              goMatches: false,
+            });
+          }
+        })
+        .catch((error) => {
+          const code = error?.response?.data?.data?.code;
+          if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
+            openVerify();
+            return;
+          }
+          if (
+            code === 'LIKES_EXHAUSTED' ||
+            code === 'GREETINGS_EXHAUSTED' ||
+            code === 'SUBSCRIPTION_REQUIRED'
+          ) {
+            setLikesCapHit(true);
+            return;
+          }
+          setLoadError(error?.response?.data?.message || 'Like not sent. Try again.');
+        });
+    }
     try {
-      const likeReq = alreadyLiked
-        ? Promise.resolve(null)
-        : likeProfile(userId, { kind: 'like', photoIndex });
-      await playBurst('like');
-      const result = await likeReq;
-      if (!alreadyLiked) {
-        likedIds.current.add(String(userId));
-        const ent = result?.entitlement;
-        if (ent) setEntitlement(ent);
-        setLikesLeft(ent?.remaining ?? null);
-        if (result?.matched) {
-          setSuccess({
-            visible: true,
-            title: 'It’s a match',
-            message: 'You can chat now in Matches.',
-            goMatches: false,
-          });
-        }
-      }
+      await heartsDone;
       await animateAway();
-      removeCurrent();
+      if (hitCap) setLikesCapHit(true);
+      else removeCurrent(userId);
     } catch (error) {
-      const code = error?.response?.data?.data?.code;
-      if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
-        openVerify();
-        return;
-      }
-      if (code === 'LIKES_EXHAUSTED' || code === 'SUBSCRIPTION_REQUIRED') {
-        goPlans();
-        return;
-      }
-      setLoadError(error?.response?.data?.message || 'Like not sent. Try again.');
+      heartsDoneRef.current = null;
+      setBurst(null);
     } finally {
       setLikedFlash(false);
       setSending(false);
@@ -534,16 +582,18 @@ const DiscoverScreen = ({ navigation, route }) => {
     lastLikeAt.current = now;
     setSending(true);
     try {
-      await playBurst('like');
       const result = await likeProfile(userId, {
         kind: 'greeting',
         photoIndex,
         comment: comment || undefined,
       });
+      await playBurst('like');
       setGreetingOpen(false);
-      const ent = result?.entitlement;
-      if (ent) setEntitlement(ent);
-      setLikesLeft(ent?.remaining ?? null);
+      const merged = mergeLikeEntitlement(entitlement, result?.entitlement);
+      setEntitlement(merged);
+      setLikesLeft(merged?.remaining ?? null);
+      const exhausted = isFreeLikesExhausted(merged);
+      if (exhausted) setLikesCapHit(true);
       const matched = Boolean(result?.matched);
       setSuccess({
         visible: true,
@@ -553,15 +603,21 @@ const DiscoverScreen = ({ navigation, route }) => {
           : 'They’ll see your hello in Likes.',
         goMatches: matched,
       });
-      if (!matched) {
+      if (exhausted) {
+        setGreetingOpen(false);
+      } else if (!matched) {
         await animateAway();
-        removeCurrent();
+        removeCurrent(userId);
       }
     } catch (error) {
       const code = error?.response?.data?.data?.code;
-      if (code === 'LIKES_EXHAUSTED' || code === 'SUBSCRIPTION_REQUIRED') {
+      if (
+        code === 'LIKES_EXHAUSTED' ||
+        code === 'GREETINGS_EXHAUSTED' ||
+        code === 'SUBSCRIPTION_REQUIRED'
+      ) {
         setGreetingOpen(false);
-        goPlans();
+        setLikesCapHit(true);
         return;
       }
       if (code === 'EMAIL_UNVERIFIED' || code === 'FACE_REQUIRED') {
@@ -693,13 +749,33 @@ const DiscoverScreen = ({ navigation, route }) => {
           <AppLoader size="large" />
           <AppText style={styles.stateCopy}>Loading people for your filters…</AppText>
         </View>
+      ) : outOfFreeLikes && !sending && burst !== 'like' ? (
+        <View style={styles.centerState}>
+          <EmptyStateCard
+            kind="likes"
+            plain
+            title={`You've used all ${likeLimitOf(entitlement)} free likes`}
+            message={resetCopy(entitlement)}
+            ctaLabel="Buy plan"
+            onCta={goPlans}
+          />
+        </View>
       ) : !profile ? (
         <View style={styles.centerState}>
-          <AppText style={styles.emptyTitle}>No profiles to show</AppText>
-          <AppText style={styles.stateCopy}>{loadError}</AppText>
-          <Pressable style={styles.retryBtn} onPress={() => loadDiscover()}>
-            <AppText style={styles.retryText}>Refresh</AppText>
-          </Pressable>
+          <EmptyStateCard
+            kind="likes"
+            plain
+            title="No profiles to show right now"
+            message="Try expanding your preferences to discover more people."
+            ctaLabel="Change filters"
+            onCta={() =>
+              navigation.navigate('Filters', {
+                onApply: (next) => loadDiscover(next),
+              })
+            }
+            secondaryLabel="Refresh"
+            onSecondary={() => loadDiscover()}
+          />
         </View>
       ) : (
         <View
@@ -734,7 +810,10 @@ const DiscoverScreen = ({ navigation, route }) => {
                     </View>
                   )}
                   {activePhoto ? <PhotoShade /> : null}
-                  <FloatingHearts active={burst === 'like'} />
+                  <FloatingHearts
+                    active={burst === 'like'}
+                    onDone={() => heartsDoneRef.current?.()}
+                  />
 
                   {burst === 'reject' ? (
                     <Animated.View
@@ -872,6 +951,14 @@ const DiscoverScreen = ({ navigation, route }) => {
           </Animated.View>
         </View>
       )}
+
+      <LikesPaywall
+        visible={paywallOpen}
+        onClose={() => setPaywallOpen(false)}
+        navigation={navigation}
+        entitlement={entitlement}
+        onViewPlans={goPlans}
+      />
 
       <GreetingNoteSheet
         visible={greetingOpen}

@@ -3,6 +3,7 @@ import { Dimensions, StyleSheet, View } from 'react-native';
 import AppText from '../AppText';
 import ProfilePhotoBlock from './ProfilePhotoBlock';
 import ProfileSectionCard, { ProfileChipRow, ProfileFactRow } from './ProfileSectionCard';
+import { ProfileBasicsSection } from './ProfileBasicsCard';
 import ProfileVoicePromptCard from '../profile/ProfileVoicePromptCard';
 import ProfileVideoCard from '../profile/ProfileVideoCard';
 import { IconVerified } from '../icons/SvgIcon';
@@ -85,23 +86,36 @@ const ProfileShowcase = ({
   const interestedInList = listValue(profile?.interestedIn);
   const pronounsLabel = textValue(profile?.pronouns);
 
-  const basicFacts = useMemo(
+  const basicsHighlight = useMemo(
     () =>
       [
-        { label: 'Gender', value: textValue(profile?.gender) },
-        { label: 'Pronouns', value: textValue(profile?.pronouns) },
-        { label: 'Sexual orientation', value: textValue(profile?.sexuality) },
-        { label: 'Height', value: textValue(profile?.height) },
-        { label: 'Age', value: age != null && age !== '' ? String(age) : '' },
-        { label: 'Religion', value: textValue(profile?.religion) },
-        { label: 'Drinking', value: textValue(profile?.drinking) },
-        { label: 'Smoking', value: textValue(profile?.smoking) },
-        { label: 'Occupation', value: textValue(profile?.occupation) },
-        { label: 'Education', value: textValue(profile?.education) },
-        { label: 'Languages', value: languageList.join(', ') },
-        { label: 'Location', value: locationLine },
+        { icon: 'gender', value: textValue(profile?.gender) },
+        { icon: 'age', value: age != null && age !== '' ? String(age) : '' },
+        { icon: 'orientation', value: textValue(profile?.sexuality) },
       ].filter((row) => row.value),
-    [profile, age, locationLine, languageList],
+    [profile, age],
+  );
+
+  const basicsRest = useMemo(
+    () =>
+      [
+        textValue(profile?.pronouns) && { icon: 'pronouns', label: textValue(profile?.pronouns) },
+        textValue(profile?.height) && { icon: 'height', label: textValue(profile?.height) },
+        textValue(profile?.religion) && { icon: 'religion', label: textValue(profile?.religion) },
+        textValue(profile?.drinking) && { icon: 'drinking', label: textValue(profile?.drinking) },
+        textValue(profile?.smoking) && { icon: 'smoking', label: textValue(profile?.smoking) },
+        textValue(profile?.occupation) && {
+          icon: 'occupation',
+          label: textValue(profile?.occupation),
+        },
+        textValue(profile?.education) && {
+          icon: 'education',
+          label: textValue(profile?.education),
+        },
+        languageList.length ? { icon: 'languages', label: languageList.join(', ') } : null,
+        locationLine ? { icon: 'location', label: locationLine } : null,
+      ].filter(Boolean),
+    [profile, locationLine, languageList],
   );
 
   const datingFacts = useMemo(
@@ -229,7 +243,9 @@ const ProfileShowcase = ({
   const aboutBlock = aboutText ? (
     <ProfileSectionCard title="About me">{aboutText}</ProfileSectionCard>
   ) : null;
-  const basicsBlock = <FactSection title="Basics" rows={basicFacts} />;
+  const basicsBlock = (
+    <ProfileBasicsSection highlight={basicsHighlight} items={basicsRest} />
+  );
   const datingBlock = datingFacts.length ? (
     <ProfileSectionCard title="Dating preferences">
       {datingFacts.map((row) => (

@@ -2,6 +2,9 @@ import apiClient from './apiClient';
 
 export const listDiscoverProfiles = async (filters = {}) => {
   const applied = Boolean(filters.applied);
+  const hoping = Array.isArray(filters.hopingToMeet)
+    ? filters.hopingToMeet.filter(Boolean).join(',')
+    : '';
   const { data } = await apiClient.get('/discover', {
     params: applied
       ? {
@@ -9,6 +12,7 @@ export const listDiscoverProfiles = async (filters = {}) => {
           ageMax: filters.ageMax,
           ageDealbreaker: filters.ageDealbreaker,
           gender: filters.gender,
+          hopingToMeet: hoping || undefined,
           intention: filters.intention,
           city: filters.city || undefined,
           distanceKm: filters.distanceKm,
