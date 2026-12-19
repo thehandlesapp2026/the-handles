@@ -49,6 +49,21 @@ export const updateEmail = async (email) => {
   return response.data?.data;
 };
 
+export const sendPhoneOtp = async ({ phone, dialCode = '+91' }) => {
+  const response = await apiClient.post('/auth/phone/send-otp', { phone, dialCode });
+  return response.data?.data;
+};
+
+export const verifyPhoneOtp = async ({ phone, dialCode = '+91', code }) => {
+  const response = await apiClient.post('/auth/phone/verify-otp', { phone, dialCode, code });
+  const payload = response.data?.data;
+  if (payload?.token) {
+    await setAccessToken(payload.token);
+    await afterAuth({ email: payload?.user?.email });
+  }
+  return payload;
+};
+
 export const login = async ({ email, password, phone }) => {
   const body = { password };
   if (email) body.email = email;

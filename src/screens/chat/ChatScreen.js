@@ -188,11 +188,9 @@ const ChatScreen = ({ navigation, route }) => {
           ? Number(event?.endCoordinates?.height) || 0
           : Math.max(0, winH - top);
       setKbPad(overlap);
-      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
     });
     const hide = Keyboard.addListener(hideEvent, () => {
       setKbPad(0);
-      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: false }));
     });
     return () => {
       show.remove();
@@ -205,7 +203,6 @@ const ChatScreen = ({ navigation, route }) => {
       if (prev.some((m) => m.id === msg.id)) return prev;
       return [...prev, msg];
     });
-    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
   }, []);
 
   useEffect(() => {
@@ -257,7 +254,6 @@ const ChatScreen = ({ navigation, route }) => {
             }
             return [...prev, incoming];
           });
-          requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
         };
         onTyping = (body) => {
           if (String(body?.conversationId) === String(conversationId)) {
@@ -318,6 +314,7 @@ const ChatScreen = ({ navigation, route }) => {
       }
       rows.push({ ...item, kind: 'message' });
     });
+    rows.reverse();
     return rows;
   }, [messages]);
 
@@ -712,7 +709,7 @@ const ChatScreen = ({ navigation, route }) => {
           </ScrollView>
         )
       ) : (
-        <View style={[styles.chatPane, { paddingBottom: kbPad }]}>
+        <View style={styles.chatPane}>
           {loading ? (
             <View style={styles.loadingBody}>
               <AppLoader size="large" />
@@ -724,17 +721,18 @@ const ChatScreen = ({ navigation, route }) => {
               </AppText>
             </View>
           ) : (
+            <View style={styles.listClip}>
             <FlatList
               ref={listRef}
+              inverted
               style={styles.listFlex}
               data={listData}
               keyExtractor={(item) => item.id}
               contentContainerStyle={styles.list}
               keyboardShouldPersistTaps="handled"
-              onContentSizeChange={() =>
-                listRef.current?.scrollToEnd({ animated: false })
-              }
-              ListHeaderComponent={
+              keyboardDismissMode="interactive"
+              ListHeaderComponent={<View style={styles.listEndSpacer} />}
+              ListFooterComponent={
                 !isBot && likedPhoto ? (
                   <View style={styles.likeContext}>
                     <Image source={{ uri: likedPhoto }} style={styles.likePhoto} />
@@ -821,6 +819,7 @@ const ChatScreen = ({ navigation, route }) => {
                 );
               }}
             />
+            </View>
           )}
 
           {typing ? (
@@ -828,8 +827,14 @@ const ChatScreen = ({ navigation, route }) => {
           ) : null}
 
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' && kbPad <= 0 ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             keyboardVerticalOffset={insets.top}
+            style={[
+              styles.composerDock,
+              Platform.OS === 'android'
+                ? { paddingBottom: kbPad > 0 ? kbPad : Math.max(insets.bottom, 10) }
+                : null,
+            ]}
           >
             {voiceMode === 'recording' ? (
               <View
@@ -1052,6 +1057,9 @@ const ChatScreen = ({ navigation, route }) => {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: CANVAS },
   chatPane: { flex: 1 },
+  listClip: { flex: 1, overflow: 'hidden' },
+  listEndSpacer: { height: 8 },
+  composerDock: { backgroundColor: CANVAS },
   header: {
     paddingHorizontal: 8,
     paddingBottom: 8,
@@ -1140,7 +1148,12 @@ const styles = StyleSheet.create({
     minHeight: 320,
   },
   listFlex: { flex: 1 },
-  list: { padding: 16, paddingBottom: 16, flexGrow: 1 },
+  list: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 16,
+    flexGrow: 1,
+  },
   likeContext: {
     alignItems: 'center',
     marginBottom: 18,

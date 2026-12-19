@@ -38,8 +38,9 @@ const CountryCodeScreen = ({ navigation, route }) => {
   }, [query]);
 
   const pick = (item) => {
+    const returnTo = route.params?.returnTo || 'SignupWizard';
     navigation.navigate({
-      name: 'SignupWizard',
+      name: returnTo,
       params: { selectedDialCode: item.dial, selectedCountryCode: item.code },
       merge: true,
     });

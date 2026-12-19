@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
+  Linking,
   PermissionsAndroid,
   Platform,
   Pressable,
@@ -9,7 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { WebView } from 'react-native-webview';
+import { useFocusEffect } from '@react-navigation/native';
 import Geolocation from '@react-native-community/geolocation';
 import {
   CalendarDays,
@@ -30,6 +32,7 @@ import {
   saveDiscoverFilters,
 } from '../../services/discoverFilters';
 import { getMyProfile } from '../../services/profileService';
+import { API_ORIGIN } from '../../services/apiClient';
 import {
   INDIA_CITIES,
   LANGUAGE_OPTIONS,
@@ -39,9 +42,18 @@ import {
 } from '../../data/onboardingOptions';
 import { BrandFont } from '../../theme/fonts';
 import { ACCENT } from '../../theme/brand';
+import FilterLocationMap from '../../components/filters/FilterLocationMap';
 
 const TEAL = ACCENT;
 const BORDER = '#EAEAEA';
+const MUMBAI = { lat: 19.076, lng: 72.8777, city: 'Mumbai', zoom: 12 };
+const LOCATION_RATIONALE = {
+  title: 'Allow location',
+  message:
+    'Handles needs your location to center the map and show people near you. You can still browse Mumbai if you decline.',
+  buttonPositive: 'Allow',
+  buttonNegative: 'Not now',
+};
 const TEXT = '#242424';
 const MUTED = '#858585';
 const ICON = 20;
@@ -127,43 +139,6 @@ const SectionLabel = ({ icon: Icon, children }) => (
   </View>
 );
 
-const MAP_HTML = `<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-<style>html,body,#map{height:100%;margin:0;padding:0;background:#f4fbfc} .leaflet-control-attribution{font-size:9px}</style>
-</head>
-<body>
-<div id="map"></div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>
-var map = L.map('map',{zoomControl:true}).setView([20.5937,78.9629],5);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OSM'}).addTo(map);
-var marker;
-function pin(lat,lng,zoom){
-  if(!lat||!lng) return;
-  if(marker) marker.setLatLng([lat,lng]);
-  else marker = L.marker([lat,lng]).addTo(map);
-  map.setView([lat,lng], zoom||12);
-}
-function handle(ev){
-  try{
-    var d = JSON.parse(ev.data);
-    if(d && d.lat && d.lng) pin(d.lat,d.lng,d.zoom||12);
-  }catch(e){}
-}
-map.on('click', function(e){
-  pin(e.latlng.lat,e.latlng.lng,13);
-  if(window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify({lat:e.latlng.lat,lng:e.latlng.lng}));
-});
-document.addEventListener('message', handle);
-window.addEventListener('message', handle);
-</script>
-</body>
-</html>`;
-
 const cityMatchesQuery = (city, query) => {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return true;
@@ -191,6 +166,18 @@ const matchCityName = (hint) => {
   );
 };
 
+const resolvePhotoUrl = (raw) => {
+  if (raw && typeof raw === 'object') {
+    raw = raw.url || raw.uri || raw.path || '';
+  }
+  const url = String(raw || '').trim();
+  if (!url) return '';
+  if (/^(https?:|data:|file:|content:)/i.test(url)) return url;
+  if (url.startsWith('//')) return `https:${url}`;
+  if (url.startsWith('/')) return `${String(API_ORIGIN || '').replace(/\/$/, '')}${url}`;
+  return url;
+};
+
 const cityFromNominatim = (address = {}) =>
   address.city ||
   address.town ||
@@ -210,13 +197,24 @@ const FiltersScreen = ({ navigation, route }) => {
   const [locating, setLocating] = useState(false);
   const [locNote, setLocNote] = useState('');
   const snapshotRef = useRef(fingerprint(DEFAULT_FILTERS));
-  const mapRef = useRef(null);
   const userIdRef = useRef('');
+  const askedThisFocusRef = useRef(false);
+  const gpsOkRef = useRef(false);
+  const selectFromGpsRef = useRef(async () => {});
+  const [mePhoto, setMePhoto] = useState('');
+  const [mapCoord, setMapCoord] = useState({ lat: MUMBAI.lat, lng: MUMBAI.lng });
+  const [mapZoom, setMapZoom] = useState(MUMBAI.zoom);
 
   useEffect(() => {
     (async () => {
       const profile = await getMyProfile().catch(() => null);
       userIdRef.current = String(profile?.userId || profile?.id || '');
+      const photo =
+        (Array.isArray(profile?.photos) && profile.photos.find(Boolean)) ||
+        profile?.photo ||
+        profile?.avatar ||
+        '';
+      setMePhoto(resolvePhotoUrl(photo));
       const next = await loadFilterForm(profile);
       setFilters(next);
       setCityQuery(next.city || '');
@@ -236,14 +234,34 @@ const FiltersScreen = ({ navigation, route }) => {
     patch('city', next);
   };
 
-  const pushPinToMap = (lat, lng) => {
-    mapRef.current?.injectJavaScript(
-      `pin(${Number(lat)},${Number(lng)},12); true;`,
+  const pushPinToMap = (lat, lng, zoom = 12) => {
+    setMapCoord({ lat: Number(lat), lng: Number(lng) });
+    if (zoom) setMapZoom(Number(zoom) || 12);
+  };
+
+  const showMumbaiDefault = (note) => {
+    pushPinToMap(MUMBAI.lat, MUMBAI.lng, MUMBAI.zoom);
+    setFilters((prev) => {
+      if (String(prev.city || '').trim()) return prev;
+      setCityQuery(MUMBAI.city);
+      return { ...prev, city: MUMBAI.city };
+    });
+    if (note) setLocNote(note);
+  };
+
+  const promptEnableInSettings = () => {
+    Alert.alert(
+      'Turn on location',
+      'Location is off for Handles. Enable it in Settings to use your current place, or keep Mumbai as the default.',
+      [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Open Settings', onPress: () => Linking.openSettings() },
+      ],
     );
   };
 
-  const applyCoords = async (lat, lng, { note } = {}) => {
-    pushPinToMap(lat, lng);
+  const applyCoords = async (lat, lng, { note, zoom = 14 } = {}) => {
+    pushPinToMap(lat, lng, zoom);
     try {
       const response = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
@@ -266,34 +284,59 @@ const FiltersScreen = ({ navigation, route }) => {
 
   const ensureLocationPermission = async () => {
     if (Platform.OS === 'ios') {
-      Geolocation.requestAuthorization?.('whenInUse');
-      return true;
+      try {
+        const status = await Geolocation.requestAuthorization?.('whenInUse');
+        const ok =
+          status == null ||
+          status === 'granted' ||
+          status === 'authorized' ||
+          status === 'authorizedWhenInUse' ||
+          status === 'authorizedAlways';
+        return { granted: Boolean(ok), blocked: status === 'denied' || status === 'restricted' };
+      } catch (_) {
+        return { granted: true, blocked: false };
+      }
     }
-    if (Platform.OS !== 'android') return true;
+    if (Platform.OS !== 'android') return { granted: true, blocked: false };
     const fine = PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION;
     const coarse = PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION;
     const alreadyFine = await PermissionsAndroid.check(fine);
     const alreadyCoarse = await PermissionsAndroid.check(coarse);
-    if (alreadyFine || alreadyCoarse) return true;
-    const granted = await PermissionsAndroid.requestMultiple([fine, coarse]);
-    return (
-      granted[fine] === PermissionsAndroid.RESULTS.GRANTED ||
-      granted[coarse] === PermissionsAndroid.RESULTS.GRANTED
-    );
+    if (alreadyFine || alreadyCoarse) return { granted: true, blocked: false };
+
+    const fineResult = await PermissionsAndroid.request(fine, LOCATION_RATIONALE);
+    if (fineResult === PermissionsAndroid.RESULTS.GRANTED) {
+      return { granted: true, blocked: false };
+    }
+    const coarseResult = await PermissionsAndroid.request(coarse, LOCATION_RATIONALE);
+    if (coarseResult === PermissionsAndroid.RESULTS.GRANTED) {
+      return { granted: true, blocked: false };
+    }
+    const blocked =
+      fineResult === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN ||
+      coarseResult === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN;
+    return { granted: false, blocked };
   };
 
-  const selectFromGps = async () => {
+  const selectFromGps = async ({ openSettingsIfBlocked = true } = {}) => {
+    showMumbaiDefault();
     setLocating(true);
-    setLocNote('Requesting location…');
+    setLocNote('Allow location to use where you are…');
     try {
       Geolocation.setRNConfiguration({
         skipPermissionRequests: false,
         authorizationLevel: 'whenInUse',
         locationProvider: 'auto',
       });
-      const ok = await ensureLocationPermission();
-      if (!ok) {
-        setLocNote('Location permission denied. Pick a city below.');
+      const { granted, blocked } = await ensureLocationPermission();
+      if (!granted) {
+        gpsOkRef.current = false;
+        showMumbaiDefault(
+          blocked
+            ? 'Location is off. Showing Mumbai. Enable it in Settings to use your place.'
+            : 'Location not allowed. Showing Mumbai until you allow it.',
+        );
+        if (blocked && openSettingsIfBlocked) promptEnableInSettings();
         return;
       }
       const position = await new Promise((resolve, reject) => {
@@ -303,15 +346,31 @@ const FiltersScreen = ({ navigation, route }) => {
           maximumAge: 60000,
         });
       });
+      gpsOkRef.current = true;
       await applyCoords(position.coords.latitude, position.coords.longitude, {
-        note: 'Using your current location',
+        note: 'Using your live location on the map',
+        zoom: 15,
       });
     } catch (_) {
-      setLocNote('GPS unavailable. Pick a city or tap the map.');
+      gpsOkRef.current = false;
+      showMumbaiDefault('Could not read GPS. Showing Mumbai. You can tap the map or pick a city.');
     } finally {
       setLocating(false);
     }
   };
+  selectFromGpsRef.current = selectFromGps;
+
+  useFocusEffect(
+    useCallback(() => {
+      askedThisFocusRef.current = false;
+      const kick = () => {
+        if (askedThisFocusRef.current) return;
+        askedThisFocusRef.current = true;
+        selectFromGpsRef.current({ openSettingsIfBlocked: true });
+      };
+      kick();
+    }, []),
+  );
 
   const filteredCities = useMemo(() => {
     const q = cityQuery.trim();
@@ -457,25 +516,15 @@ const FiltersScreen = ({ navigation, route }) => {
             {kmError ? <AppText style={styles.error}>{kmError}</AppText> : null}
 
             <AppText style={[styles.sectionLabel, styles.sectionGap]}>Location</AppText>
-            <AppText style={styles.hint}>Tap the map or pick a city the same way as signup.</AppText>
-            <View style={styles.mapShell}>
-              <WebView
-                ref={mapRef}
-                originWhitelist={['*']}
-                source={{ html: MAP_HTML }}
-                style={styles.map}
-                javaScriptEnabled
-                scrollEnabled={false}
-                onMessage={(event) => {
-                  try {
-                    const data = JSON.parse(event.nativeEvent.data || '{}');
-                    if (data.lat && data.lng) applyCoords(data.lat, data.lng);
-                  } catch (_) {
-                    /* ignore */
-                  }
-                }}
-              />
-            </View>
+            <AppText style={styles.hint}>
+              Your current location is shown on the map. Use the button below to refresh it, or pick a city.
+            </AppText>
+            <FilterLocationMap
+              lat={mapCoord.lat}
+              lng={mapCoord.lng}
+              zoom={mapZoom}
+              photo={mePhoto}
+            />
 
             <View style={styles.fieldShell}>
               <View style={styles.fieldBox}>
@@ -508,7 +557,7 @@ const FiltersScreen = ({ navigation, route }) => {
               {locating ? (
                 <AppLoader size="small" style={{ padding: 0 }} />
               ) : (
-                <AppText style={styles.locateText}>Select your location</AppText>
+                <AppText style={styles.locateText}>Use Current Location</AppText>
               )}
             </Pressable>
             {locNote ? <AppText style={styles.locNote}>{locNote}</AppText> : null}

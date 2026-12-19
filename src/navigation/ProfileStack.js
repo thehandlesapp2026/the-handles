@@ -3,6 +3,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import MeScreen from '../screens/profile/MeScreen';
 import ProfileSetupScreen from '../screens/onboarding/ProfileSetupScreen';
 import SettingsScreen from '../screens/settings/SettingsScreen';
+import DeleteAccountScreen from '../screens/settings/DeleteAccountScreen';
 import FiltersScreen from '../screens/filters/FiltersScreen';
 import SubscriptionScreen from '../screens/subscription/SubscriptionScreen';
 import RazorpayCheckoutScreen from '../screens/subscription/RazorpayCheckoutScreen';
@@ -23,6 +24,7 @@ const ProfileStack = () => (
     <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
     <Stack.Screen name="PhotoUpload" component={PhotoUploadScreen} />
     <Stack.Screen name="Settings" component={SettingsScreen} />
+    <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
     <Stack.Screen name="Filters" component={FiltersScreen} />
     <Stack.Screen name="Subscription" component={SubscriptionScreen} />
     <Stack.Screen name="RazorpayCheckout" component={RazorpayCheckoutScreen} />

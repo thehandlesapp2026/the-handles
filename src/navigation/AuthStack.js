@@ -2,6 +2,8 @@ import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import LoginScreen from '../screens/auth/LoginScreen';
 import LoginSuccessScreen from '../screens/auth/LoginSuccessScreen';
+import PhoneLoginScreen from '../screens/auth/PhoneLoginScreen';
+import PhoneOtpScreen from '../screens/auth/PhoneOtpScreen';
 import PhoneVerifyScreen from '../screens/auth/PhoneVerifyScreen';
 import ProfileSetupScreen from '../screens/onboarding/ProfileSetupScreen';
 import SignupWizardScreen from '../screens/auth/signup/SignupWizardScreen';
@@ -37,6 +39,8 @@ const AuthStack = () => (
       options={{ animation: 'slide_from_right' }}
     />
     <Stack.Screen name="Login" component={LoginScreen} />
+    <Stack.Screen name="PhoneLogin" component={PhoneLoginScreen} />
+    <Stack.Screen name="PhoneOtp" component={PhoneOtpScreen} />
     <Stack.Screen
       name="LoginSuccess"
       component={LoginSuccessScreen}

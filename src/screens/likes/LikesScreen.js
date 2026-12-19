@@ -260,7 +260,7 @@ const LikesScreen = ({ navigation }) => {
         icon: 'orientation',
         value: person.sexuality || person.orientation || '',
       },
-    ].filter((row) => row.value || row.always);
+    ];
   }, [person]);
 
   const restBasics = useMemo(() => {

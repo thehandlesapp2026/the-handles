@@ -183,9 +183,9 @@ export const patchPauseProfile = async (paused) => {
   return response.data?.data;
 };
 
-export const deleteAccount = async () => {
+export const deleteAccount = async ({ reason, note } = {}) => {
   const response = await apiClient.delete('/settings/account', {
-    data: { confirm: 'DELETE' },
+    data: { confirm: 'DELETE', reason, note: note || '' },
   });
   return response.data?.data;
 };

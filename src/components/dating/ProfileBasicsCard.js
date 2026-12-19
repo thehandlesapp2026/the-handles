@@ -59,13 +59,25 @@ const FactIcon = ({ name, size = ROW_ICON }) => {
 /**
  * Gender / age / orientation in one bordered row with vertical rules.
  */
+const SLOT_ICONS = ['gender', 'age', 'orientation'];
+
+const displayFact = (value) => {
+  const text = value == null ? '' : String(value).trim();
+  return text || '-';
+};
+
 export const ProfileBasicsTopRow = ({ items = [] }) => {
-  const list = (items || []).filter((item) => item?.value || item?.always);
-  if (!list.length) return null;
+  const slots = SLOT_ICONS.map((icon, index) => {
+    const item = items[index];
+    return {
+      icon: item?.icon || icon,
+      value: displayFact(item?.value),
+    };
+  });
   return (
     <View style={styles.topRow}>
-      {list.map((item, index) => (
-        <React.Fragment key={`${item.icon}-${item.value}`}>
+      {slots.map((item, index) => (
+        <React.Fragment key={`${item.icon}-${index}`}>
           {index > 0 ? <View style={styles.topDivider} /> : null}
           <View style={styles.topCol}>
             <FactIcon name={item.icon} size={TOP_ICON} />
@@ -77,7 +89,7 @@ export const ProfileBasicsTopRow = ({ items = [] }) => {
   );
 };
 
-export const ProfileBasicsSection = ({ title = 'Basics', highlight = [], items = [] }) => {
+export const ProfileBasicsSection = ({ title = '', highlight = [], items = [] }) => {
   if (!highlight.length && !items.length) return null;
   return (
     <View style={styles.section}>

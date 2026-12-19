@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Animated,
   Easing,
-  Image,
+  ImageBackground,
   PanResponder,
   Pressable,
   StatusBar,
@@ -34,6 +34,8 @@ import { ACCENT, INK } from '../../theme/brand';
 import { showAppAlert } from '../../components/AppAlertHost';
 import { EmptyStateCard } from '../../components/EmptyStateArt';
 import LikesPaywall from '../../components/subscription/LikesPaywall';
+import BoostBadge from '../../components/dating/BoostBadge';
+import BoostThunderIntro from '../../components/dating/BoostThunderIntro';
 import {
   isFreeLikesExhausted,
   isPremiumLikes,
@@ -803,31 +805,50 @@ const DiscoverScreen = ({ navigation, route }) => {
               <View style={[styles.card, { width: cardW, height: cardH }]}>
                 <Pressable style={styles.photoTap} onPress={onCardPress}>
                   {activePhoto ? (
-                    <Image source={{ uri: activePhoto }} style={styles.photo} resizeMode="cover" />
+                    <ImageBackground
+                      source={{ uri: activePhoto }}
+                      style={styles.photo}
+                      imageStyle={styles.photoImage}
+                      resizeMode="cover"
+                    >
+                      <PhotoShade />
+                      <FloatingHearts
+                        active={burst === 'like'}
+                        onDone={() => heartsDoneRef.current?.()}
+                      />
+                      {burst === 'reject' ? (
+                        <Animated.View
+                          pointerEvents="none"
+                          style={[
+                            styles.burst,
+                            { opacity: burstOpacity, transform: [{ scale: burstScale }] },
+                          ]}
+                        >
+                          <View style={styles.rejectBurst}>
+                            <AppText style={styles.rejectX}>✕</AppText>
+                          </View>
+                        </Animated.View>
+                      ) : null}
+                      <BoostThunderIntro
+                        key={String(profileId || `card-${index}`)}
+                        playKey={String(profileId || `card-${index}`)}
+                        profile={profile}
+                        cardWidth={cardW}
+                        cardHeight={cardH}
+                      />
+                    </ImageBackground>
                   ) : (
                     <View style={[styles.photo, styles.photoEmpty]}>
                       <AppText style={styles.photoEmptyText}>No photo yet</AppText>
+                      <BoostThunderIntro
+                        key={String(profileId || `card-${index}`)}
+                        playKey={String(profileId || `card-${index}`)}
+                        profile={profile}
+                        cardWidth={cardW}
+                        cardHeight={cardH}
+                      />
                     </View>
                   )}
-                  {activePhoto ? <PhotoShade /> : null}
-                  <FloatingHearts
-                    active={burst === 'like'}
-                    onDone={() => heartsDoneRef.current?.()}
-                  />
-
-                  {burst === 'reject' ? (
-                    <Animated.View
-                      pointerEvents="none"
-                      style={[
-                        styles.burst,
-                        { opacity: burstOpacity, transform: [{ scale: burstScale }] },
-                      ]}
-                    >
-                      <View style={styles.rejectBurst}>
-                        <AppText style={styles.rejectX}>✕</AppText>
-                      </View>
-                    </Animated.View>
-                  ) : null}
                 </Pressable>
 
                 <View style={[styles.actions, { bottom: fabBottom }]} pointerEvents="box-none">
@@ -911,6 +932,7 @@ const DiscoverScreen = ({ navigation, route }) => {
                       {profile?.name || 'Member'}
                       {profileAge != null ? `, ${profileAge}` : ''}
                     </AppText>
+                    <BoostBadge profile={profile} size={22} />
                   </View>
                   <View style={styles.metaPipeCol} accessible={false}>
                     <View style={styles.metaPipe} />
@@ -1140,16 +1162,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#D9D9D9',
     borderWidth: 4,
     borderColor: '#FFFFFF',
-    elevation: 8,
     shadowColor: '#000',
     shadowOpacity: 0.15,
     shadowRadius: 24,
     shadowOffset: { width: 4, height: 4 },
   },
   photo: { width: '100%', height: '100%' },
+  photoImage: { width: '100%', height: '100%' },
   photoTap: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 1,
+    overflow: 'hidden',
   },
   photoEmpty: { backgroundColor: '#D9D9D9', alignItems: 'center', justifyContent: 'center' },
   photoEmptyText: { color: '#666', fontWeight: '600' },
@@ -1175,7 +1198,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    zIndex: 5,
+    zIndex: 12,
+    elevation: 12,
   },
   fabDisabled: { opacity: 0.7 },
   likeFab: {
@@ -1243,7 +1267,10 @@ const styles = StyleSheet.create({
     minWidth: 0,
     maxWidth: '52%',
     height: '100%',
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    gap: 6,
   },
   name: {
     color: '#FFFFFF',

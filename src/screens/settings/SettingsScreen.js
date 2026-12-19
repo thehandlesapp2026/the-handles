@@ -15,7 +15,6 @@ import { navigationRef } from '../../navigation/navigationRef';
 import { ACCENT, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 import { fetchMe, logout } from '../../services/authService';
 import {
-  deleteAccount,
   getSettings,
   listBlockedUsers,
   patchPauseProfile,
@@ -135,28 +134,7 @@ const SettingsScreen = ({ navigation }) => {
   };
 
   const confirmDelete = () => {
-    showAppAlert(
-      'Delete account?',
-      'This closes your account. Matches and chats become unavailable. Payment records are retained as required by law. Type confirmation will be sent as DELETE.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteAccount();
-              await logout();
-              if (navigationRef.isReady()) {
-                navigationRef.reset({ index: 0, routes: [{ name: 'Splash' }] });
-              }
-            } catch (error) {
-              showAppAlert('Could not delete', error?.response?.data?.message || 'Try again');
-            }
-          },
-        },
-      ],
-    );
+    navigation.navigate('DeleteAccount');
   };
 
   return (

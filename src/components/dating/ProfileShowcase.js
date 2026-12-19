@@ -30,9 +30,6 @@ const textValue = (value) => {
 const listValue = (value) =>
   (Array.isArray(value) ? value : []).map((item) => textValue(item)).filter(Boolean);
 
-const isAboutPromptQuestion = (question) =>
-  textValue(question).toLowerCase().includes('about');
-
 /**
  * Same profile body layout as ProfileDetailScreen (photos interleaved with sections).
  * Used by Chat → Profile tab and Me → View.
@@ -87,12 +84,14 @@ const ProfileShowcase = ({
   const pronounsLabel = textValue(profile?.pronouns);
 
   const basicsHighlight = useMemo(
-    () =>
-      [
-        { icon: 'gender', value: textValue(profile?.gender) },
-        { icon: 'age', value: age != null && age !== '' ? String(age) : '' },
-        { icon: 'orientation', value: textValue(profile?.sexuality) },
-      ].filter((row) => row.value),
+    () => [
+      { icon: 'gender', value: textValue(profile?.gender) },
+      { icon: 'age', value: age != null && age !== '' ? String(age) : '' },
+      {
+        icon: 'orientation',
+        value: textValue(profile?.sexuality || profile?.orientation),
+      },
+    ],
     [profile, age],
   );
 
@@ -136,34 +135,6 @@ const ProfileShowcase = ({
       : profile?.matchPercent != null
         ? Math.round(Number(profile.matchPercent))
         : null;
-
-  const writtenPrompts = useMemo(() => {
-    const rows = Array.isArray(profile?.prompts) ? profile.prompts : [];
-    return rows
-      .map((row, index) => ({
-        question: textValue(row?.question || row?.prompt),
-        answer: textValue(row?.answer),
-        order: row?.order != null ? row.order : index,
-      }))
-      .filter((row) => {
-        if (!row.question || !row.answer) return false;
-        if (!aboutText) return true;
-        if (isAboutPromptQuestion(row.question)) return false;
-        if (row.answer === aboutText) return false;
-        return true;
-      })
-      .sort((a, b) => a.order - b.order);
-  }, [profile?.prompts, aboutText]);
-
-  const promptBlock = (index) => {
-    const row = writtenPrompts[index];
-    if (!row) return null;
-    return (
-      <ProfileSectionCard key={`prompt-${index}`} title={row.question}>
-        {row.answer}
-      </ProfileSectionCard>
-    );
-  };
 
   const voiceBlock =
     textValue(profile?.voicePromptUrl) ? (
@@ -271,7 +242,6 @@ const ProfileShowcase = ({
       return (
         <>
           {headerBlock}
-          {promptBlock(0)}
           {aboutBlock}
           {basicsBlock}
           {videoBlock}
@@ -281,7 +251,6 @@ const ProfileShowcase = ({
     if (index === 1) {
       return (
         <>
-          {promptBlock(1)}
           {datingBlock}
           {lifestyleBlock}
           {voiceBlock}
@@ -291,7 +260,6 @@ const ProfileShowcase = ({
     if (index === 2) {
       return (
         <>
-          {promptBlock(2)}
           {careerBlock}
           {interestsBlock}
         </>
@@ -300,26 +268,19 @@ const ProfileShowcase = ({
     if (index === 3) {
       return (
         <>
-          {promptBlock(3)}
           {languagesBlock}
         </>
       );
     }
-    return promptBlock(index);
+    return null;
   };
 
   const leftoverSections = () => {
     const n = photos.length;
-    const extraPrompts = writtenPrompts.slice(Math.max(n, 4)).map((row, i) => (
-      <ProfileSectionCard key={`prompt-extra-${i}`} title={row.question}>
-        {row.answer}
-      </ProfileSectionCard>
-    ));
     return (
       <>
         {n <= 0 ? (
           <>
-            {promptBlock(0)}
             {aboutBlock}
             {basicsBlock}
             {datingBlock}
@@ -330,7 +291,6 @@ const ProfileShowcase = ({
         ) : null}
         {n <= 1 ? (
           <>
-            {promptBlock(1)}
             {datingBlock}
             {lifestyleBlock}
             {voiceBlock}
@@ -338,18 +298,11 @@ const ProfileShowcase = ({
         ) : null}
         {n <= 2 ? (
           <>
-            {promptBlock(2)}
             {careerBlock}
             {interestsBlock}
           </>
         ) : null}
-        {n <= 3 ? (
-          <>
-            {promptBlock(3)}
-            {languagesBlock}
-          </>
-        ) : null}
-        {extraPrompts}
+        {n <= 3 ? languagesBlock : null}
       </>
     );
   };
@@ -376,7 +329,6 @@ const ProfileShowcase = ({
             <AppText color={INK_MUTED}>No photos yet</AppText>
           </View>
           {headerBlock}
-          {promptBlock(0)}
           {aboutBlock}
           {basicsBlock}
           {datingBlock}

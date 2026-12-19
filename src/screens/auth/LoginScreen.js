@@ -216,6 +216,14 @@ const LoginScreen = ({ navigation, route }) => {
         </Text>
       </Pressable>
 
+      <Pressable
+        onPress={() => navigation.navigate('PhoneLogin')}
+        hitSlop={10}
+        style={styles.phoneLink}
+      >
+        <Text style={styles.phoneLinkText}>Login with phone number</Text>
+      </Pressable>
+
       <AppToast
         visible={Boolean(errorText)}
         tone="error"
@@ -325,6 +333,18 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     justifyContent: 'center',
+  },
+  phoneLink: {
+    alignSelf: 'center',
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  phoneLinkText: {
+    color: TEAL,
+    fontFamily: BrandFont.ui,
+    fontSize: 16,
+    lineHeight: 20,
+    fontWeight: '600',
   },
   cta: {
     height: 59,
