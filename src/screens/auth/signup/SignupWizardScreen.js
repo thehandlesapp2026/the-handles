@@ -5,6 +5,7 @@ import { markEmailJustVerified } from '../../../navigation/navigationRef';
 import { showSuccessMoment } from '../../../components/SuccessHost';
 import CinematicStep from '../../../components/onboarding/CinematicStep';
 import AppToast from '../../../components/AppToast';
+import GoogleContinueButton from '../../../components/auth/GoogleContinueButton';
 import {
   checkPhoneAvailable,
   fetchMe,
@@ -965,6 +966,25 @@ const SignupWizardScreen = ({ navigation, route }) => {
         onSkip={step.skippable ? () => goNext() : undefined}
         onBack={goBack}
         onContinue={() => goNext()}
+        footer={
+          step.type === 'phone' ? (
+            <GoogleContinueButton
+              navigation={navigation}
+              disabled={loading}
+              inAuthStack
+              showOr
+              mode="signup"
+              onError={(message) =>
+                setToast({
+                  visible: true,
+                  tone: 'error',
+                  title: 'Google sign-up failed',
+                  message,
+                })
+              }
+            />
+          ) : null
+        }
       />
       {toastNode}
     </View>

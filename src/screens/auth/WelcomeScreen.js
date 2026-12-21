@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
+import GoogleContinueButton from '../../components/auth/GoogleContinueButton';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import { LOADING_MARK_ASPECT, LOADING_MARK_SIZE } from '../../components/AppLoader';
 import { BLOB_5, BLOB_6, HANDLES_H } from '../../assets/figma/svgs';
@@ -328,6 +329,7 @@ const FinalLanding = ({ navigation, insets }) => (
       >
         <Text style={styles.secondaryLabel}>Sign in</Text>
       </Pressable>
+      <GoogleContinueButton navigation={navigation} mode="signup" showOr />
       <Text style={styles.legalStatic}>
         {'18+ only. by continuing, you agree to our '}
         <Text style={styles.legalLink}>Terms</Text>

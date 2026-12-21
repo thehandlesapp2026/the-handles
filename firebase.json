@@ -2,5 +2,17 @@
   "react-native": {
     "messaging_android_notification_channel_id": "handles_default",
     "messaging_android_notification_icon": "@drawable/ic_stat_handles"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Handles",
+        "supportEmail": "thehandlesapp2026@gmail.com",
+        "authorizedRedirectUris": [
+          "https://handles-50f24.firebaseapp.com/__/auth/handler"
+        ]
+      }
+    }
   }
 }

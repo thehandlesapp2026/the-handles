@@ -21,6 +21,20 @@ const PERIOD_ORDER = ['week', 'month', 'year'];
 
 const formatInr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
+const resolvePriced = (row = {}) => {
+  const discountPercent = Math.max(0, Math.min(99, Math.round(Number(row.discountPercent) || 0)));
+  if (row.originalPrice != null && Number(row.originalPrice) > 0) {
+    const originalPrice = Number(row.originalPrice);
+    const price = Number(row.salePrice ?? row.price) || originalPrice;
+    return { originalPrice, price, onSale: discountPercent > 0 && price < originalPrice };
+  }
+  const originalPrice = Number(row.price) || 0;
+  const price = discountPercent
+    ? Math.max(1, Math.round((originalPrice * (100 - discountPercent)) / 100))
+    : originalPrice;
+  return { originalPrice, price, onSale: discountPercent > 0 && price < originalPrice };
+};
+
 const quotaLine = (duration) => {
   const likes = Number(duration?.likeLimit);
   const greets = Number(duration?.greetingLimit);
@@ -190,13 +204,21 @@ const LikesPaywall = ({
                     </AppText>
                   ) : null}
                   <View style={styles.priceRow}>
-                    {durations.map((d) => (
+                    {durations.map((d) => {
+                      const priced = resolvePriced(d);
+                      return (
                       <View key={d.id || d.planId} style={styles.priceChip}>
-                        <AppText style={styles.priceAmt}>{formatInr(d.price)}</AppText>
+                        {priced.onSale ? (
+                          <AppText style={styles.priceWas}>{formatInr(priced.originalPrice)}</AppText>
+                        ) : null}
+                        <AppText style={[styles.priceAmt, priced.onSale && styles.priceAmtSale]}>
+                          {formatInr(priced.price)}
+                        </AppText>
                         <AppText style={styles.pricePer}>{d.label || d.period}</AppText>
                         <AppText style={styles.priceQuota}>{quotaLine(d)}</AppText>
                       </View>
-                    ))}
+                      );
+                    })}
                   </View>
                 </Pressable>
               );
@@ -404,11 +426,21 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(0,171,187,0.16)',
   },
+  priceWas: {
+    color: INK_MUTED,
+    fontSize: 11,
+    textDecorationLine: 'line-through',
+    fontFamily: BrandFont.uiRegular,
+  },
   priceAmt: {
     color: INK,
     fontSize: 13,
     fontWeight: '700',
     fontFamily: BrandFont.uiBold,
+  },
+  priceAmtSale: {
+    color: TEAL,
+    fontSize: 14,
   },
   pricePer: {
     color: INK_MUTED,

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import CinematicStep from '../../components/onboarding/CinematicStep';
 import AppToast from '../../components/AppToast';
+import GoogleContinueButton from '../../components/auth/GoogleContinueButton';
 import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { sendPhoneOtp } from '../../services/authService';
 import { DEFAULT_COUNTRY, findCountryByDial } from '../../constants/countryDialCodes';
@@ -82,11 +83,25 @@ const PhoneLoginScreen = ({ navigation, route }) => {
         continueLabel="Continue"
         onBack={() => navigation.goBack()}
         onContinue={submit}
+        footer={
+          <GoogleContinueButton
+            navigation={navigation}
+            disabled={loading}
+            inAuthStack
+            showOr
+            mode="login"
+            onError={setErrorText}
+          />
+        }
       />
       <AppToast
         visible={Boolean(errorText)}
         tone="error"
-        title="Couldn’t send code"
+        title={
+          String(errorText || '').toLowerCase().includes('sign up')
+            ? 'Use sign up to continue'
+            : 'Couldn’t send code'
+        }
         message={errorText}
         onClose={clearError}
         keyboardOffset={keyboardH}

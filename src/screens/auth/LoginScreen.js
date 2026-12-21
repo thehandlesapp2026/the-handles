@@ -15,6 +15,7 @@ import AppToast from '../../components/AppToast';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import { IconBack, IconEye, IconEyeOff } from '../../components/icons/SvgIcon';
 import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
+import GoogleContinueButton from '../../components/auth/GoogleContinueButton';
 import { login } from '../../services/authService';
 import { BrandFont } from '../../theme/fonts';
 
@@ -216,6 +217,17 @@ const LoginScreen = ({ navigation, route }) => {
         </Text>
       </Pressable>
 
+      <View style={styles.googleWrap}>
+        <GoogleContinueButton
+          navigation={navigation}
+          disabled={loading}
+          onError={setErrorText}
+          inAuthStack
+          showOr
+          mode="login"
+        />
+      </View>
+
       <Pressable
         onPress={() => navigation.navigate('PhoneLogin')}
         hitSlop={10}
@@ -227,7 +239,11 @@ const LoginScreen = ({ navigation, route }) => {
       <AppToast
         visible={Boolean(errorText)}
         tone="error"
-        title="Sign in failed"
+        title={
+          String(errorText || '').toLowerCase().includes('sign up')
+            ? 'Use sign up to continue'
+            : 'Sign in failed'
+        }
         message={errorText}
         onClose={clearError}
         keyboardOffset={keyboardH}
@@ -333,6 +349,10 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     justifyContent: 'center',
+  },
+  googleWrap: {
+    marginTop: 12,
+    marginBottom: 4,
   },
   phoneLink: {
     alignSelf: 'center',

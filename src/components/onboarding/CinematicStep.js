@@ -183,6 +183,7 @@ const CinematicStep = ({
   continueLabel = 'Continue',
   canContinue = true,
   loading = false,
+  footer = null,
 }) => {
   const insets = useSafeAreaInsets();
   const keyboardH = useKeyboardHeight();
@@ -767,6 +768,7 @@ const CinematicStep = ({
             {loading ? 'Saving…' : continueLabel}
           </AppText>
         </Pressable>
+        {footer}
       </View>
     </View>
   );

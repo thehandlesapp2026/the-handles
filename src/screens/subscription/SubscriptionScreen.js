@@ -87,7 +87,7 @@ const DUMMY_MEMBERSHIP_CATALOG = {
       durations: [
         { id: 'week', planId: 'plus_weekly', price: 399, days: 7, period: 'per week', label: 'Weekly' },
         { id: 'month', planId: 'plus_monthly', price: 999, days: 30, period: 'per month', label: 'Monthly' },
-        { id: 'year', planId: 'plus_yearly', price: 4999, days: 365, period: 'per year', label: 'Yearly', discountPercent: 58 },
+        { id: 'year', planId: 'plus_yearly', price: 4999, days: 365, period: 'per year', label: 'Yearly' },
       ],
     },
     {
@@ -113,7 +113,7 @@ const DUMMY_MEMBERSHIP_CATALOG = {
       durations: [
         { id: 'week', planId: 'pro_weekly', price: 599, days: 7, period: 'per week', label: 'Weekly' },
         { id: 'month', planId: 'pro_monthly', price: 1499, days: 30, period: 'per month', label: 'Monthly' },
-        { id: 'year', planId: 'pro_yearly', price: 7999, days: 365, period: 'per year', label: 'Yearly', discountPercent: 55 },
+        { id: 'year', planId: 'pro_yearly', price: 7999, days: 365, period: 'per year', label: 'Yearly' },
       ],
     },
     {
@@ -139,7 +139,7 @@ const DUMMY_MEMBERSHIP_CATALOG = {
       durations: [
         { id: 'week', planId: 'premium_weekly', price: 799, days: 7, period: 'per week', label: 'Weekly' },
         { id: 'month', planId: 'premium_monthly', price: 1999, days: 30, period: 'per month', label: 'Monthly' },
-        { id: 'year', planId: 'premium_yearly', price: 9999, days: 365, period: 'per year', label: 'Yearly', discountPercent: 58 },
+        { id: 'year', planId: 'premium_yearly', price: 9999, days: 365, period: 'per year', label: 'Yearly' },
       ],
     },
   ],
@@ -245,17 +245,44 @@ const weightTheme = (weight, accentColor, lightOnDark) => {
   };
 };
 
+const resolvePriced = (row = {}) => {
+  const discountPercent = Math.max(0, Math.min(99, Math.round(Number(row.discountPercent) || 0)));
+  if (row.originalPrice != null && Number(row.originalPrice) > 0) {
+    const originalPrice = Number(row.originalPrice);
+    const price = Number(row.salePrice ?? row.price) || originalPrice;
+    return {
+      originalPrice,
+      price,
+      discountPercent,
+      onSale: discountPercent > 0 && price < originalPrice,
+    };
+  }
+  const originalPrice = Number(row.price) || 0;
+  const price = discountPercent
+    ? Math.max(1, Math.round((originalPrice * (100 - discountPercent)) / 100))
+    : originalPrice;
+  return {
+    originalPrice,
+    price,
+    discountPercent,
+    onSale: discountPercent > 0 && price < originalPrice,
+  };
+};
+
 const mapPackageToTier = (pkg) => {
   const theme = weightTheme(pkg.weight, pkg.accentColor, pkg.lightOnDark);
   const periods = {};
   (pkg.durations || []).forEach((duration) => {
     const key = duration.id || duration.duration;
     if (!['week', 'month', 'year'].includes(key)) return;
+    const priced = resolvePriced(duration);
     periods[key] = {
       id: duration.planId,
-      price: duration.price,
+      price: priced.price,
+      originalPrice: priced.originalPrice,
       period: duration.period,
-      discountPercent: duration.discountPercent || 0,
+      discountPercent: priced.discountPercent,
+      onSale: priced.onSale,
       likeLimit: duration.likeLimit,
       greetingLimit: duration.greetingLimit,
     };
@@ -281,11 +308,15 @@ const mapPackageToTier = (pkg) => {
 const mapBoostPackage = (pkg) => {
   const once = (pkg.durations || []).find((d) => d.id === 'once' || d.duration === 'once')
     || pkg.durations?.[0];
+  const priced = resolvePriced(once || {});
   return {
     id: once?.planId || pkg.slug || pkg.id,
     kind: 'boost',
     name: pkg.name,
-    price: once?.price || 0,
+    price: priced.price || 0,
+    originalPrice: priced.originalPrice || 0,
+    discountPercent: priced.discountPercent,
+    onSale: priced.onSale,
     boostCount: pkg.boostCount || 1,
     period: once?.period || 'one-time',
     badge: pkg.badge || '',
@@ -482,7 +513,16 @@ const DurationOption = ({ meta, slot, savings, selected, bestValue, onPress }) =
           </View>
         ) : null}
       </View>
-      <AppText style={[styles.durationPrice, selected && styles.durationPriceOn]}>
+      {slot.onSale ? (
+        <AppText style={styles.durationPriceWas}>{formatInr(slot.originalPrice)}</AppText>
+      ) : null}
+      <AppText
+        style={[
+          styles.durationPrice,
+          selected && styles.durationPriceOn,
+          slot.onSale && styles.durationPriceSale,
+        ]}
+      >
         {formatInr(slot.price)}
         <AppText style={styles.durationUnit}> / {meta.short}</AppText>
       </AppText>
@@ -529,7 +569,12 @@ const BoostPack = ({ plan, selected, onSelect }) => {
         {plan.badge ? (
           <AppText style={styles.boostBadge}>{plan.badge}</AppText>
         ) : null}
-        <AppText style={styles.boostPrice}>{formatInr(plan.price)}</AppText>
+        {plan.onSale ? (
+          <AppText style={styles.durationPriceWas}>{formatInr(plan.originalPrice)}</AppText>
+        ) : null}
+        <AppText style={[styles.boostPrice, plan.onSale && styles.durationPriceSale]}>
+          {formatInr(plan.price)}
+        </AppText>
       </View>
     </Pressable>
   );
@@ -1446,6 +1491,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontFamily: BrandFont.ui,
   },
+  durationPriceWas: {
+    fontSize: 13,
+    color: INK_MUTED,
+    textDecorationLine: 'line-through',
+    fontFamily: BrandFont.uiRegular,
+    marginBottom: 2,
+  },
   durationPrice: {
     fontSize: 22,
     color: CHARCOAL,
@@ -1454,6 +1506,10 @@ const styles = StyleSheet.create({
   },
   durationPriceOn: {
     color: INK,
+  },
+  durationPriceSale: {
+    color: ACCENT,
+    fontWeight: '700',
   },
   durationUnit: {
     fontSize: 13,

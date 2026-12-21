@@ -80,6 +80,36 @@ export const login = async ({ email, password, phone }) => {
   return payload;
 };
 
+export const loginWithGoogle = async ({ mode } = {}) => {
+  const { GoogleSignin } = require('@react-native-google-signin/google-signin');
+  const { GOOGLE_WEB_CLIENT_ID, isGoogleSignInConfigured } = require('../config/googleAuth');
+  if (!isGoogleSignInConfigured()) {
+    const error = new Error('Google sign-in is not configured');
+    error.code = 'GOOGLE_NOT_CONFIGURED';
+    throw error;
+  }
+  GoogleSignin.configure({
+    webClientId: GOOGLE_WEB_CLIENT_ID,
+    offlineAccess: false,
+  });
+  await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+  const google = await GoogleSignin.signIn();
+  const idToken = google?.data?.idToken || google?.idToken;
+  if (!idToken) {
+    throw new Error('Google did not return an ID token');
+  }
+  const response = await apiClient.post('/auth/google', {
+    idToken,
+    mode: mode === 'signup' ? 'signup' : 'login',
+  });
+  const payload = response.data?.data;
+  if (payload?.token) {
+    await setAccessToken(payload.token);
+    await afterAuth({ email: payload?.user?.email });
+  }
+  return payload;
+};
+
 let sessionMe = null;
 const meListeners = new Set();
 

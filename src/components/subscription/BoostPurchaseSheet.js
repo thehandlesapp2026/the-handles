@@ -28,12 +28,29 @@ const FALLBACK_BOOSTS = [
   { id: 'boost_5', name: '5 Boosts', price: 599, boostCount: 5, tagline: 'Best value — five hours of extra visibility.', kind: 'boost' },
 ];
 
+const resolvePriced = (row = {}) => {
+  const discountPercent = Math.max(0, Math.min(99, Math.round(Number(row.discountPercent) || 0)));
+  if (row.originalPrice != null && Number(row.originalPrice) > 0) {
+    const originalPrice = Number(row.originalPrice);
+    const price = Number(row.salePrice ?? row.price) || originalPrice;
+    return { originalPrice, price, onSale: discountPercent > 0 && price < originalPrice };
+  }
+  const originalPrice = Number(row.price) || 0;
+  const price = discountPercent
+    ? Math.max(1, Math.round((originalPrice * (100 - discountPercent)) / 100))
+    : originalPrice;
+  return { originalPrice, price, onSale: discountPercent > 0 && price < originalPrice };
+};
+
 const mapBoost = (pkg) => {
   const duration = (pkg.durations || [])[0] || {};
+  const priced = resolvePriced({ ...duration, price: duration.price || pkg.price || 0 });
   return {
     id: duration.planId || pkg.slug || pkg.id,
     name: pkg.name || 'Boosts',
-    price: Number(duration.price || pkg.price || 0),
+    price: priced.price,
+    originalPrice: priced.originalPrice,
+    onSale: priced.onSale,
     boostCount: Number(pkg.boostCount || duration.boostCount || 1),
     tagline: pkg.subtitle || pkg.description || pkg.tagline || '',
     kind: 'boost',
@@ -178,7 +195,12 @@ const BoostPurchaseSheet = ({ visible, onClose, navigation, onPurchased }) => {
                   <AppText style={styles.cardName}>
                     {pack.boostCount} Boost{pack.boostCount === 1 ? '' : 's'}
                   </AppText>
-                  <AppText style={styles.cardPrice}>{formatInr(pack.price)}</AppText>
+                  {pack.onSale ? (
+                    <AppText style={styles.cardPriceWas}>{formatInr(pack.originalPrice)}</AppText>
+                  ) : null}
+                  <AppText style={[styles.cardPrice, pack.onSale && styles.cardPriceSale]}>
+                    {formatInr(pack.price)}
+                  </AppText>
                   <AppText style={styles.cardHint}>
                     {pack.tagline || 'One-hour visibility each. Use anytime.'}
                   </AppText>
@@ -308,12 +330,23 @@ const styles = StyleSheet.create({
     fontFamily: BrandFont.quote,
     marginBottom: 4,
   },
+  cardPriceWas: {
+    fontSize: 12,
+    color: INK_MUTED,
+    textDecorationLine: 'line-through',
+    fontFamily: BrandFont.ui,
+    marginBottom: 2,
+  },
   cardPrice: {
     fontSize: 16,
     fontWeight: '700',
     color: INK,
     fontFamily: BrandFont.ui,
     marginBottom: 8,
+  },
+  cardPriceSale: {
+    color: ACCENT,
+    fontSize: 18,
   },
   cardHint: {
     fontSize: 13,

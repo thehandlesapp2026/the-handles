@@ -1,26 +1,44 @@
 {
   "project_info": {
-    "project_number": "341392060400",
-    "project_id": "handles-dating-app",
-    "storage_bucket": "handles-dating-app.firebasestorage.app"
+    "project_number": "232174441020",
+    "project_id": "handles-50f24",
+    "storage_bucket": "handles-50f24.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:341392060400:android:b00e1c1ade996c8e53b735",
+        "mobilesdk_app_id": "1:232174441020:android:3b1f12f6b5e9dee212a939",
         "android_client_info": {
           "package_name": "com.hingeapp"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "232174441020-bqo43n50a1v1vqteet1p2q0gv6k9mfvk.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hingeapp",
+            "certificate_hash": "5e8f16062ea3cd2c4a0d547876baa6f38cabf625"
+          }
+        },
+        {
+          "client_id": "232174441020-r4hd6a3jnkc5vsbgpq2ia34779k1ivvk.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
-          "current_key": "AIzaSyDeC4JKHgBLlHRl7RWuHJrLwNqIgt_M_wQ"
+          "current_key": "AIzaSyAiZF9WBPEEAdDZw_kbLtsgR7kp0WIAnmI"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "232174441020-r4hd6a3jnkc5vsbgpq2ia34779k1ivvk.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
