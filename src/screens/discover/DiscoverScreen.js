@@ -17,9 +17,9 @@ import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
 import SuccessMoment from '../../components/SuccessMoment';
 import GreetingNoteSheet from '../../components/dating/GreetingNoteSheet';
-import FloatingHearts from '../../components/FloatingHearts';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import { IconHeart, IconRewind } from '../../components/icons/SvgIcon';
+import DiscoverLikePassFx from '../../components/dating/DiscoverLikePassFx';
 import { BrandFont } from '../../theme/fonts';
 import {
   DISCOVER_BOOKMARK,
@@ -55,6 +55,8 @@ import {
 } from '../../services/likeQuota';
 
 const HEART_RED = '#FF2D55';
+/** Gesture tutorial plays once per app launch, not on every profile. */
+let launchHintsDone = false;
 
 const resolvePhotoUrl = (raw) => {
   if (raw && typeof raw === 'object') {
@@ -201,6 +203,21 @@ const DiscoverScreen = ({ navigation, route }) => {
   const heartsDoneRef = useRef(null);
   const likesUsedRef = useRef(0);
   const swipeLock = useRef(false);
+  const actionLock = useRef(false);
+  const likeBtnRef = useRef(null);
+  const cardBoxRef = useRef(null);
+  const fxHostRef = useRef(null);
+  const likeTx = useRef(new Animated.Value(0)).current;
+  const likeTy = useRef(new Animated.Value(0)).current;
+  const likeScale = useRef(new Animated.Value(0.22)).current;
+  const likeOpacity = useRef(new Animated.Value(0)).current;
+  const passMarkScale = useRef(new Animated.Value(0.35)).current;
+  const passMarkOpacity = useRef(new Animated.Value(0)).current;
+  const passRotate = useRef(new Animated.Value(0)).current;
+  const [likeFxOn, setLikeFxOn] = useState(false);
+  const [passFxOn, setPassFxOn] = useState(false);
+  const [likeOrigin, setLikeOrigin] = useState({ x: 0, y: 0 });
+  const [passOrigin, setPassOrigin] = useState({ x: 0, y: 0 });
   const cardDrag = useRef(new Animated.Value(0)).current;
   const gestureRef = useRef({
     nextPhoto: () => {},
@@ -263,7 +280,6 @@ const DiscoverScreen = ({ navigation, route }) => {
     setLikedFlash(profileId ? likedIds.current.has(String(profileId)) : false);
     photoFade.setValue(1);
     cardDrag.setValue(0);
-    setHintsDismissed(false);
   }, [cardDrag, photoFade, profileId]);
   const profileAge = resolveAge(profile);
   const photos = (profile?.photos || []).map(resolvePhotoUrl).filter(Boolean);
@@ -537,47 +553,173 @@ const DiscoverScreen = ({ navigation, route }) => {
     }
   }, [canUndo, entitlement, refreshLikes, restoreCard, sending]);
 
-  const playBurst = (type) =>
+  const measureInWindow = (ref) =>
     new Promise((resolve) => {
-      if (type === 'like') {
-        let settled = false;
-        const finish = () => {
-          if (settled) return;
-          settled = true;
-          heartsDoneRef.current = null;
-          setBurst(null);
-          resolve();
-        };
-        heartsDoneRef.current = finish;
-        setBurst('like');
-        setTimeout(finish, 1600);
+      const node = ref.current;
+      if (!node?.measureInWindow) {
+        resolve(null);
         return;
       }
-      setBurst(type);
-      burstScale.setValue(0.2);
-      burstOpacity.setValue(0);
-      Animated.sequence([
-        Animated.parallel([
-          Animated.spring(burstScale, {
-            toValue: 1.2,
-            friction: 4,
-            tension: 130,
-            useNativeDriver: true,
-          }),
-          Animated.timing(burstOpacity, {
-            toValue: 1,
-            duration: 140,
-            useNativeDriver: true,
-          }),
-        ]),
-        Animated.timing(burstScale, { toValue: 1, duration: 90, useNativeDriver: true }),
-        Animated.delay(220),
-        Animated.parallel([
-          Animated.timing(burstOpacity, { toValue: 0, duration: 200, useNativeDriver: true }),
-          Animated.timing(burstScale, { toValue: 1.45, duration: 200, useNativeDriver: true }),
-        ]),
+      node.measureInWindow((x, y, w, h) => {
+        resolve(w > 0 && h > 0 ? { x, y, w, h } : null);
+      });
+    });
+
+  const playLikeHeart = () =>
+    new Promise((resolve) => {
+      Promise.all([
+        measureInWindow(likeBtnRef),
+        measureInWindow(cardBoxRef),
+        measureInWindow(fxHostRef),
+      ]).then(([btn, card, host]) => {
+          const ox = host?.x || 0;
+          const oy = host?.y || 0;
+          const start = btn
+            ? { x: btn.x + btn.w / 2 - ox, y: btn.y + btn.h / 2 - oy }
+            : { x: SCREEN_W / 2, y: SCREEN_H * 0.62 };
+          const end = card
+            ? { x: card.x + card.w / 2 - ox, y: card.y + card.h / 2 - oy }
+            : { x: SCREEN_W / 2, y: SCREEN_H * 0.38 };
+          setLikeOrigin(start);
+          likeTx.setValue(0);
+          likeTy.setValue(0);
+          likeScale.setValue(0.2);
+          likeOpacity.setValue(0);
+          setLikeFxOn(true);
+          requestAnimationFrame(() => {
+            Animated.sequence([
+              Animated.parallel([
+                Animated.timing(likeOpacity, {
+                  toValue: 1,
+                  duration: 140,
+                  easing: Easing.out(Easing.quad),
+                  useNativeDriver: true,
+                }),
+                Animated.timing(likeScale, {
+                  toValue: 1.12,
+                  duration: 580,
+                  easing: Easing.bezier(0.22, 1.2, 0.36, 1),
+                  useNativeDriver: true,
+                }),
+                Animated.timing(likeTx, {
+                  toValue: end.x - start.x,
+                  duration: 580,
+                  easing: Easing.out(Easing.cubic),
+                  useNativeDriver: true,
+                }),
+                Animated.timing(likeTy, {
+                  toValue: end.y - start.y,
+                  duration: 580,
+                  easing: Easing.out(Easing.cubic),
+                  useNativeDriver: true,
+                }),
+              ]),
+              Animated.timing(likeScale, {
+                toValue: 1,
+                duration: 180,
+                easing: Easing.out(Easing.quad),
+                useNativeDriver: true,
+              }),
+              Animated.delay(320),
+              Animated.parallel([
+                Animated.timing(likeOpacity, {
+                  toValue: 0,
+                  duration: 340,
+                  easing: Easing.in(Easing.quad),
+                  useNativeDriver: true,
+                }),
+                Animated.timing(likeScale, {
+                  toValue: 1.16,
+                  duration: 340,
+                  useNativeDriver: true,
+                }),
+              ]),
+            ]).start(() => {
+              likeOpacity.setValue(0);
+              setLikeFxOn(false);
+              resolve();
+            });
+          });
+        },
+      );
+    });
+
+  const playPassCover = () =>
+    new Promise((resolve) => {
+      Promise.all([measureInWindow(cardBoxRef), measureInWindow(fxHostRef)]).then(
+        ([card, host]) => {
+          const ox = host?.x || 0;
+          const oy = host?.y || 0;
+          if (card) {
+            setPassOrigin({
+              x: card.x + card.w / 2 - ox,
+              y: card.y + card.h / 2 - oy,
+            });
+          } else {
+            setPassOrigin({ x: SCREEN_W / 2, y: SCREEN_H * 0.38 });
+          }
+          passRotate.setValue(0);
+          passMarkScale.setValue(0.2);
+          passMarkOpacity.setValue(0);
+          setPassFxOn(true);
+          requestAnimationFrame(() => {
+            Animated.parallel([
+              Animated.timing(passMarkOpacity, {
+                toValue: 1,
+                duration: 160,
+                useNativeDriver: true,
+              }),
+              Animated.timing(passRotate, {
+                toValue: 1,
+                duration: 420,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+              }),
+              Animated.sequence([
+                Animated.timing(passMarkScale, {
+                  toValue: 1.12,
+                  duration: 320,
+                  easing: Easing.bezier(0.22, 1.2, 0.36, 1),
+                  useNativeDriver: true,
+                }),
+                Animated.timing(passMarkScale, {
+                  toValue: 1,
+                  duration: 140,
+                  easing: Easing.out(Easing.quad),
+                  useNativeDriver: true,
+                }),
+                Animated.delay(320),
+              ]),
+            ]).start(() => resolve());
+          });
+        },
+      );
+    });
+
+  const playPassReveal = () =>
+    new Promise((resolve) => {
+      Animated.parallel([
+        Animated.timing(passMarkOpacity, {
+          toValue: 0,
+          duration: 280,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(passMarkScale, {
+          toValue: 0.7,
+          duration: 280,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(passRotate, {
+          toValue: 1.35,
+          duration: 280,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        }),
       ]).start(() => {
-        setBurst(null);
+        setPassFxOn(false);
+        passRotate.setValue(0);
         resolve();
       });
     });
@@ -597,7 +739,7 @@ const DiscoverScreen = ({ navigation, route }) => {
 
   const sendLike = async () => {
     const userId = profile?.userId || profile?.id;
-    if (!userId || sending) return;
+    if (!userId || sending || actionLock.current) return;
     if (needsEmailVerify || needsFaceVerify) {
       openVerify();
       return;
@@ -609,9 +751,12 @@ const DiscoverScreen = ({ navigation, route }) => {
     const alreadyLiked = likedIds.current.has(String(userId));
     if (!alreadyLiked) likesUsedRef.current += 1;
     const hitCap = !isPremiumLikes(entitlement) && likesUsedRef.current >= likeLimitOf(entitlement);
+    actionLock.current = true;
     setSending(true);
     setLikedFlash(true);
     let likeOk = alreadyLiked;
+    let matched = false;
+    const motion = playLikeHeart();
     try {
       if (!alreadyLiked) {
         const result = await likeProfile(userId, { kind: 'like', photoIndex });
@@ -621,23 +766,22 @@ const DiscoverScreen = ({ navigation, route }) => {
         setEntitlement(merged);
         setLikesLeft(merged?.remaining ?? null);
         if (isFreeLikesExhausted(merged)) setLikesCapHit(true);
-        if (result?.matched) {
-          setSuccess({
-            visible: true,
-            title: 'It’s a match',
-            message: 'You can chat now in Matches.',
-            goMatches: false,
-          });
-        }
+        matched = Boolean(result?.matched);
       }
-      const heartsDone = playBurst('like');
-      await heartsDone;
-      await animateAway();
+      await motion;
       if (hitCap) setLikesCapHit(true);
       else removeCurrent(userId);
+      if (matched) {
+        setSuccess({
+          visible: true,
+          title: 'It’s a match',
+          message: 'You can chat now in Matches.',
+          goMatches: false,
+        });
+      }
     } catch (error) {
-      heartsDoneRef.current = null;
-      setBurst(null);
+      setLikeFxOn(false);
+      likeOpacity.setValue(0);
       if (!likeOk) likesUsedRef.current = Math.max(0, likesUsedRef.current - 1);
       const code = error?.response?.data?.data?.code;
       if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
@@ -654,26 +798,34 @@ const DiscoverScreen = ({ navigation, route }) => {
     } finally {
       setLikedFlash(false);
       setSending(false);
+      actionLock.current = false;
     }
   };
 
   const reject = async () => {
-    if (!profile || sending) return;
+    if (!profile || sending || actionLock.current) return;
     const userId = profile?.userId || profile?.id;
+    actionLock.current = true;
     setSending(true);
+    const cover = playPassCover();
     try {
       if (userId) await passProfile(userId);
-      await playBurst('reject');
-      await animateAway();
+      await cover;
       removeCurrent(userId);
+      await playPassReveal();
     } catch (error) {
+      setPassFxOn(false);
+      passMarkOpacity.setValue(0);
+      passRotate.setValue(0);
       setLoadError(error?.response?.data?.message || 'Could not pass. Try again.');
     } finally {
       setSending(false);
+      actionLock.current = false;
     }
   };
 
   const openProfile = (extraParams = {}) => {
+    if (sending || actionLock.current) return;
     const id = profile?.userId || profile?.id;
     if (!id) return;
     navigation.navigate('ProfileDetail', { userId: id, preview: profile, ...extraParams });
@@ -709,7 +861,7 @@ const DiscoverScreen = ({ navigation, route }) => {
         photoIndex,
         comment: note,
       });
-      await playBurst('like');
+      await playLikeHeart();
       setGreetingOpen(false);
       const merged = mergeLikeEntitlement(entitlement, result?.entitlement);
       setEntitlement(merged);
@@ -776,6 +928,7 @@ const DiscoverScreen = ({ navigation, route }) => {
   const prevPhoto = useCallback(() => shiftPhoto(-1), [shiftPhoto]);
 
   const finishPhotoHints = useCallback(() => {
+    launchHintsDone = true;
     setHintsDismissed(true);
   }, []);
 
@@ -843,7 +996,7 @@ const DiscoverScreen = ({ navigation, route }) => {
           <AppLoader size="large" />
           <AppText style={styles.stateCopy}>Loading people for your filters…</AppText>
         </View>
-      ) : outOfFreeLikes && !sending && burst !== 'like' ? (
+      ) : outOfFreeLikes && !sending && !likeFxOn ? (
         <View style={styles.centerState}>
           <EmptyStateCard
             kind="likes"
@@ -876,7 +1029,7 @@ const DiscoverScreen = ({ navigation, route }) => {
           style={styles.cardWrap}
           onLayout={(e) => {
             const next = Math.round(e.nativeEvent.layout.height);
-            if (next > 0 && next !== stageH) setStageH(next);
+            if (next > 0 && (stageH === 0 || next >= stageH)) setStageH(next);
           }}
         >
           <View style={[styles.segments, { width: cardW }]}>
@@ -898,7 +1051,11 @@ const DiscoverScreen = ({ navigation, route }) => {
             }}
           >
             <View style={[styles.cardStack, { width: cardW }]}>
-              <View style={[styles.card, { width: cardW, height: cardH }]}>
+              <View
+                ref={cardBoxRef}
+                collapsable={false}
+                style={[styles.card, { width: cardW, height: cardH }]}
+              >
                 <Pressable
                   collapsable={false}
                   accessibilityLabel="Photo gestures"
@@ -934,7 +1091,7 @@ const DiscoverScreen = ({ navigation, route }) => {
                         useNativeDriver: true,
                       }).start();
                     };
-                    if (!swipeLock.current) {
+                    if (!swipeLock.current || sending || actionLock.current) {
                       settle();
                       return;
                     }
@@ -967,23 +1124,6 @@ const DiscoverScreen = ({ navigation, route }) => {
                         resizeMode="cover"
                       />
                       <PhotoShade />
-                      <FloatingHearts
-                        active={burst === 'like'}
-                        onDone={() => heartsDoneRef.current?.()}
-                      />
-                      {burst === 'reject' ? (
-                        <Animated.View
-                          pointerEvents="none"
-                          style={[
-                            styles.burst,
-                            { opacity: burstOpacity, transform: [{ scale: burstScale }] },
-                          ]}
-                        >
-                          <View style={styles.rejectBurst}>
-                            <AppText style={styles.rejectX}>✕</AppText>
-                          </View>
-                        </Animated.View>
-                      ) : null}
                       <BoostThunderIntro
                         key={String(profileId || `card-${index}`)}
                         playKey={String(profileId || `card-${index}`)}
@@ -1006,7 +1146,12 @@ const DiscoverScreen = ({ navigation, route }) => {
                   )}
                   <PhotoGestureHints
                     key={profileId || 'photo-hints'}
-                    visible={Boolean(profile) && hintsOn !== false && !hintsDismissed}
+                    visible={
+                    Boolean(profile) &&
+                    hintsOn !== false &&
+                    !launchHintsDone &&
+                    !hintsDismissed
+                  }
                     height={cardH}
                     onFinished={finishPhotoHints}
                   />
@@ -1033,22 +1178,24 @@ const DiscoverScreen = ({ navigation, route }) => {
                       <SvgXml xml={DISCOVER_CROSS} width={SECONDARY_FAB} height={SECONDARY_FAB} />
                     </Pressable>
                   </View>
-                  <Pressable
-                    onPress={sendLike}
-                    disabled={sending}
-                    style={({ pressed }) => [
-                      styles.likeFab,
-                      likedFlash && styles.likeFabLiked,
-                      { opacity: pressed || sending ? 0.85 : 1 },
-                    ]}
-                    accessibilityLabel="Like"
-                  >
-                    <IconHeart
-                      color={likedFlash ? HEART_RED : '#FFFFFF'}
-                      size={30}
-                      filled
-                    />
-                  </Pressable>
+                  <View ref={likeBtnRef} collapsable={false}>
+                    <Pressable
+                      onPress={sendLike}
+                      disabled={sending}
+                      style={({ pressed }) => [
+                        styles.likeFab,
+                        likedFlash && styles.likeFabLiked,
+                        { opacity: pressed || sending ? 0.85 : 1 },
+                      ]}
+                      accessibilityLabel="Like"
+                    >
+                      <IconHeart
+                        color={likedFlash ? HEART_RED : '#FFFFFF'}
+                        size={30}
+                        filled
+                      />
+                    </Pressable>
+                  </View>
                   <View style={[styles.actionSide, styles.actionSideRight]}>
                     <Pressable
                       style={[styles.greetingFab, sending && styles.fabDisabled]}
@@ -1174,13 +1321,41 @@ const DiscoverScreen = ({ navigation, route }) => {
         }}
       />
       </Animated.View>
-
+      <View
+        ref={fxHostRef}
+        collapsable={false}
+        pointerEvents="box-none"
+        style={styles.fxHost}
+      >
+        <DiscoverLikePassFx
+          likeOn={likeFxOn}
+          likeOrigin={likeOrigin}
+          likeTx={likeTx}
+          likeTy={likeTy}
+          likeScale={likeScale}
+          likeOpacity={likeOpacity}
+          passOn={passFxOn}
+          passOrigin={passOrigin}
+          passMarkScale={passMarkScale}
+          passMarkOpacity={passMarkOpacity}
+          passRotate={passRotate}
+        />
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFFFFF' },
+  fxHost: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 80,
+    elevation: 80,
+  },
   header: {
     paddingHorizontal: 16,
     flexDirection: 'row',

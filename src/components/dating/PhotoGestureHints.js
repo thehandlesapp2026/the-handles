@@ -221,10 +221,11 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
+    bottom: 0,
     zIndex: 4,
     elevation: 0,
     justifyContent: 'center',
-    paddingBottom: 72,
+    alignItems: 'center',
     backgroundColor: 'rgba(18,20,28,0.28)',
   },
   divider: {
@@ -239,6 +240,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.55)',
   },
   row: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

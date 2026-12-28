@@ -201,8 +201,8 @@ const SettingsScreen = ({ navigation }) => {
 
         <Section title="Discovery preferences">
           <Row
-            title="Photo Gesture Hints"
-            subtitle="Show animated hints to help you navigate profile photos."
+            title="Gesture tutorial"
+            subtitle="Show swipe and tap tips when you open Discover. Turn this off if you do not want to see them."
             right={
               <Switch
                 value={discoverHints}

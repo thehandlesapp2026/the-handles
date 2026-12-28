@@ -1,6 +1,8 @@
 import re
 
-p = open(r"d:\Raj\hinge\mobileapp\hingeapp\ui.xml", encoding="utf-8").read()
+import sys
+path = sys.argv[1] if len(sys.argv) > 1 else r"d:\Raj\hinge\mobileapp\hingeapp\ui3.xml"
+p = open(path, encoding="utf-8").read()
 nodes = re.findall(r"<node [^>]*>", p)
 for n in nodes:
     desc = re.search(r'content-desc="([^"]*)"', n)

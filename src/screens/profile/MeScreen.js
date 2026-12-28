@@ -527,9 +527,9 @@ const MeScreen = ({ navigation }) => {
 
       <View style={[styles.safetyItem, styles.safetyItemInner]}>
         <View style={{ flex: 1 }}>
-          <AppText style={styles.featureTitle}>Photo Gesture Hints</AppText>
+          <AppText style={styles.featureTitle}>Gesture tutorial</AppText>
           <AppText style={styles.featureSub}>
-            Show animated hints to help you navigate profile photos.
+            Show swipe and tap tips when you open Discover. Turn this off if you do not want to see them.
           </AppText>
         </View>
         <Switch
