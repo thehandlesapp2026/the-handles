@@ -149306,7 +149306,7 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
   var _LikesPaywall = _interopRequireDefault(require(_dependencyMap[12], "../../components/subscription/LikesPaywall"));
   var _BoostBadge = _interopRequireDefault(require(_dependencyMap[13], "../../components/dating/BoostBadge"));
   var _BoostThunderIntro = _interopRequireDefault(require(_dependencyMap[14], "../../components/dating/BoostThunderIntro"));
-  var _PhotoGestureHints = _interopRequireDefault(require(_dependencyMap[15], "../../components/dating/PhotoGestureHints"));
+  var _PhotoGestureHints = _interopRequireWildcard(require(_dependencyMap[15], "../../components/dating/PhotoGestureHints"));
   var _jsxRuntime = require(_dependencyMap[16], "react/jsx-runtime");
   var _jsxFileName = "D:\\Raj\\hinge\\mobileapp\\hingeapp\\src\\screens\\discover\\DiscoverScreen.js";
   var cache;
@@ -149541,12 +149541,14 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
     var heartsDoneRef = (0, _react.useRef)(null);
     var likesUsedRef = (0, _react.useRef)(0);
     var swipeLock = (0, _react.useRef)(false);
+    var cardDrag = (0, _react.useRef)(new _reactNative.Animated.Value(0)).current;
     var gestureRef = (0, _react.useRef)({
       nextPhoto: () => {},
       prevPhoto: () => {},
       openProfile: () => {},
       sendLike: () => {},
-      reject: () => {}
+      reject: () => {},
+      cardW: 360
     });
     var photoPan = (0, _react.useRef)(_reactNative.PanResponder.create({
       onStartShouldSetPanResponder: () => false,
@@ -149594,8 +149596,9 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
     (0, _react.useEffect)(() => {
       setLikedFlash(profileId ? likedIds.current.has(String(profileId)) : false);
       photoFade.setValue(1);
+      cardDrag.setValue(0);
       setHintsDismissed(false);
-    }, [photoFade, profileId]);
+    }, [cardDrag, photoFade, profileId]);
     var profileAge = resolveAge(profile);
     var photos = (profile?.photos || []).map(resolvePhotoUrl).filter(Boolean);
     var poster = resolvePhotoUrl(profile?.profileVideoPosterUrl || profile?.videoPoster || '');
@@ -150080,7 +150083,8 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
       prevPhoto,
       openProfile,
       sendLike,
-      reject
+      reject,
+      cardW
     };
     return /*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.View, {
       style: [styles.root, {
@@ -150188,7 +150192,10 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
             style: {
               opacity: cardOpacity,
               width: cardW,
-              alignItems: 'center'
+              alignItems: 'center',
+              transform: [{
+                translateX: cardDrag
+              }]
             },
             children: [/*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.View, {
               style: [styles.cardStack, {
@@ -150199,89 +150206,130 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
                   width: cardW,
                   height: cardH
                 }],
-                children: [activePhoto ? /*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.Animated.View, {
-                  pointerEvents: "none",
+                children: [/*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.Pressable, {
+                  collapsable: false,
+                  accessibilityLabel: "Photo gestures",
+                  android_ripple: {
+                    color: 'transparent'
+                  },
                   style: {
                     width: cardW,
                     height: cardH,
-                    opacity: photoFade
+                    backgroundColor: '#D9D9D9'
                   },
-                  children: [/*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.Image, {
-                    source: {
-                      uri: activePhoto
-                    },
+                  onPressIn: e => {
+                    var _e$nativeEvent = e.nativeEvent,
+                      pageX = _e$nativeEvent.pageX,
+                      pageY = _e$nativeEvent.pageY;
+                    gestureRef.current.startX = pageX;
+                    gestureRef.current.startY = pageY;
+                    gestureRef.current.lastX = pageX;
+                    gestureRef.current.lastY = pageY;
+                    swipeLock.current = false;
+                    cardDrag.stopAnimation();
+                    cardDrag.setValue(0);
+                  },
+                  onTouchMove: e => {
+                    var _e$nativeEvent2 = e.nativeEvent,
+                      pageX = _e$nativeEvent2.pageX,
+                      pageY = _e$nativeEvent2.pageY;
+                    gestureRef.current.lastX = pageX;
+                    gestureRef.current.lastY = pageY;
+                    var dx = pageX - (gestureRef.current.startX || 0);
+                    var dy = pageY - (gestureRef.current.startY || 0);
+                    if (Math.abs(dx) > 18 || Math.abs(dy) > 18) swipeLock.current = true;
+                    if (Math.abs(dx) >= Math.abs(dy)) cardDrag.setValue(dx);
+                  },
+                  onPressOut: () => {
+                    var dx = (gestureRef.current.lastX || 0) - (gestureRef.current.startX || 0);
+                    var dy = (gestureRef.current.lastY || 0) - (gestureRef.current.startY || 0);
+                    var api = gestureRef.current;
+                    var settle = () => {
+                      _reactNative.Animated.spring(cardDrag, {
+                        toValue: 0,
+                        friction: 7,
+                        useNativeDriver: true
+                      }).start();
+                    };
+                    if (!swipeLock.current) {
+                      settle();
+                      return;
+                    }
+                    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 36) {
+                      settle();
+                      if (dx > 0) api.reject();else api.sendLike();
+                      return;
+                    }
+                    settle();
+                    if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 28) {
+                      api.openProfile();
+                    }
+                  },
+                  onPress: e => {
+                    if (swipeLock.current) return;
+                    var x = e.nativeEvent.locationX;
+                    if (x < cardW / 2) prevPhoto();else nextPhoto();
+                  },
+                  children: [activePhoto ? /*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.Animated.View, {
+                    pointerEvents: "none",
                     style: {
                       width: cardW,
-                      height: cardH
+                      height: cardH,
+                      opacity: photoFade
                     },
-                    resizeMode: "cover"
-                  }), /*#__PURE__*/(0, _jsxRuntime.jsx)(PhotoShade, {}), /*#__PURE__*/(0, _jsxRuntime.jsx)(_FloatingHearts.default, {
-                    active: burst === 'like',
-                    onDone: () => heartsDoneRef.current?.()
-                  }), burst === 'reject' ? /*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.Animated.View, {
-                    pointerEvents: "none",
-                    style: [styles.burst, {
-                      opacity: burstOpacity,
-                      transform: [{
-                        scale: burstScale
-                      }]
-                    }],
-                    children: /*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.View, {
-                      style: styles.rejectBurst,
-                      children: /*#__PURE__*/(0, _jsxRuntime.jsx)(_AppText.default, {
-                        style: styles.rejectX,
-                        children: "\u2715"
+                    children: [/*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.Image, {
+                      source: {
+                        uri: activePhoto
+                      },
+                      style: {
+                        width: cardW,
+                        height: cardH
+                      },
+                      resizeMode: "cover"
+                    }), /*#__PURE__*/(0, _jsxRuntime.jsx)(PhotoShade, {}), /*#__PURE__*/(0, _jsxRuntime.jsx)(_FloatingHearts.default, {
+                      active: burst === 'like',
+                      onDone: () => heartsDoneRef.current?.()
+                    }), burst === 'reject' ? /*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.Animated.View, {
+                      pointerEvents: "none",
+                      style: [styles.burst, {
+                        opacity: burstOpacity,
+                        transform: [{
+                          scale: burstScale
+                        }]
+                      }],
+                      children: /*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.View, {
+                        style: styles.rejectBurst,
+                        children: /*#__PURE__*/(0, _jsxRuntime.jsx)(_AppText.default, {
+                          style: styles.rejectX,
+                          children: "\u2715"
+                        })
                       })
-                    })
-                  }) : null, /*#__PURE__*/(0, _jsxRuntime.jsx)(_BoostThunderIntro.default, {
-                    playKey: String(profileId || `card-${index}`),
-                    profile: profile,
-                    cardWidth: cardW,
-                    cardHeight: cardH
-                  }, String(profileId || `card-${index}`))]
-                }) : /*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.View, {
-                  style: [styles.photo, styles.photoEmpty],
-                  pointerEvents: "none",
-                  children: [/*#__PURE__*/(0, _jsxRuntime.jsx)(_AppText.default, {
-                    style: styles.photoEmptyText,
-                    children: "No photo yet"
-                  }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_BoostThunderIntro.default, {
-                    playKey: String(profileId || `card-${index}`),
-                    profile: profile,
-                    cardWidth: cardW,
-                    cardHeight: cardH
-                  }, String(profileId || `card-${index}`))]
-                }), /*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.View, {
-                  collapsable: false,
-                  style: [styles.photoTap, {
-                    width: cardW,
-                    height: cardH
-                  }],
-                  ...photoPan.panHandlers,
-                  children: [/*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.Pressable, {
-                    accessibilityLabel: "Previous photo",
-                    onPressIn: () => {
-                      swipeLock.current = false;
-                    },
-                    onPress: () => {
-                      if (!swipeLock.current) prevPhoto();
-                    },
-                    style: styles.photoTapHalf
-                  }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.Pressable, {
-                    accessibilityLabel: "Next photo",
-                    onPressIn: () => {
-                      swipeLock.current = false;
-                    },
-                    onPress: () => {
-                      if (!swipeLock.current) nextPhoto();
-                    },
-                    style: styles.photoTapHalf
+                    }) : null, /*#__PURE__*/(0, _jsxRuntime.jsx)(_BoostThunderIntro.default, {
+                      playKey: String(profileId || `card-${index}`),
+                      profile: profile,
+                      cardWidth: cardW,
+                      cardHeight: cardH
+                    }, String(profileId || `card-${index}`))]
+                  }) : /*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.View, {
+                    style: [styles.photo, styles.photoEmpty],
+                    pointerEvents: "none",
+                    children: [/*#__PURE__*/(0, _jsxRuntime.jsx)(_AppText.default, {
+                      style: styles.photoEmptyText,
+                      children: "No photo yet"
+                    }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_BoostThunderIntro.default, {
+                      playKey: String(profileId || `card-${index}`),
+                      profile: profile,
+                      cardWidth: cardW,
+                      cardHeight: cardH
+                    }, String(profileId || `card-${index}`))]
+                  }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_PhotoGestureHints.default, {
+                    visible: Boolean(profile) && hintsOn !== false && !hintsDismissed,
+                    height: cardH,
+                    onFinished: finishPhotoHints
+                  }, profileId || 'photo-hints'), /*#__PURE__*/(0, _jsxRuntime.jsx)(_PhotoGestureHints.SwipeArrowCue, {
+                    dragX: cardDrag
                   })]
-                }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_PhotoGestureHints.default, {
-                  visible: Boolean(profile) && hintsOn !== false && !hintsDismissed,
-                  height: cardH,
-                  onFinished: finishPhotoHints
-                }, profileId || 'photo-hints'), /*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.View, {
+                }), /*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.View, {
                   style: [styles.actions, {
                     bottom: fabBottom
                   }],
@@ -150638,17 +150686,6 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
     photoImage: {
       width: '100%',
       height: '100%'
-    },
-    photoTap: {
-      ..._reactNative.StyleSheet.absoluteFillObject,
-      flexDirection: 'row',
-      zIndex: 2,
-      elevation: 2
-    },
-    photoTapHalf: {
-      flex: 1,
-      height: '100%',
-      backgroundColor: 'rgba(255,255,255,0.01)'
     },
     photoEmpty: {
       backgroundColor: '#D9D9D9',
@@ -290235,7 +290272,7 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
   Object.defineProperty(exports, "__esModule", {
     value: true
   });
-  exports.default = void 0;
+  exports.default = exports.SwipeArrowCue = void 0;
   var _react = _interopRequireWildcard(require(_dependencyMap[1], "react"));
   var _reactNative = require(_dependencyMap[2], "react-native");
   var _reactNativeSvg = _interopRequireWildcard(require(_dependencyMap[3], "react-native-svg"));
@@ -290422,7 +290459,7 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
       left: 0,
       right: 0,
       zIndex: 4,
-      elevation: 4,
+      elevation: 0,
       justifyContent: 'center',
       paddingBottom: 72,
       backgroundColor: 'rgba(18,20,28,0.28)'
@@ -290479,6 +290516,90 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
     },
     labelRight: {
       textAlign: 'center'
+    }
+  });
+
+  /**
+   * Live swipe cue — same arrow circles as the photo tutorial.
+   * Right drag = pass/close, left drag = like/match.
+   */
+  var SwipeArrowCue = ({
+    dragX
+  }) => {
+    var passOp = dragX.interpolate({
+      inputRange: [22, 70],
+      outputRange: [0, 1],
+      extrapolate: 'clamp'
+    });
+    var likeOp = dragX.interpolate({
+      inputRange: [-70, -22],
+      outputRange: [1, 0],
+      extrapolate: 'clamp'
+    });
+    var passShift = dragX.interpolate({
+      inputRange: [0, 90],
+      outputRange: [0, 8],
+      extrapolate: 'clamp'
+    });
+    var likeShift = dragX.interpolate({
+      inputRange: [-90, 0],
+      outputRange: [-8, 0],
+      extrapolate: 'clamp'
+    });
+    return /*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.View, {
+      pointerEvents: "none",
+      style: cue.root,
+      children: [/*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.Animated.View, {
+        style: [styles.side, cue.left, {
+          opacity: likeOp,
+          transform: [{
+            translateX: likeShift
+          }]
+        }],
+        children: [/*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.View, {
+          style: styles.glyph,
+          children: /*#__PURE__*/(0, _jsxRuntime.jsx)(Arrow, {
+            dir: "left"
+          })
+        }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_AppText.default, {
+          style: styles.label,
+          children: "Match"
+        })]
+      }), /*#__PURE__*/(0, _jsxRuntime.jsxs)(_reactNative.Animated.View, {
+        style: [styles.side, styles.sideRight, cue.right, {
+          opacity: passOp,
+          transform: [{
+            translateX: passShift
+          }]
+        }],
+        children: [/*#__PURE__*/(0, _jsxRuntime.jsx)(_reactNative.View, {
+          style: styles.glyph,
+          children: /*#__PURE__*/(0, _jsxRuntime.jsx)(Arrow, {
+            dir: "right"
+          })
+        }), /*#__PURE__*/(0, _jsxRuntime.jsx)(_AppText.default, {
+          style: [styles.label, styles.labelRight],
+          children: "Close"
+        })]
+      })]
+    });
+  };
+  exports.SwipeArrowCue = SwipeArrowCue;
+  var cue = _reactNative.StyleSheet.create({
+    root: {
+      ..._reactNative.StyleSheet.absoluteFillObject,
+      zIndex: 5,
+      elevation: 0,
+      justifyContent: 'center',
+      paddingBottom: 72
+    },
+    left: {
+      position: 'absolute',
+      left: 22
+    },
+    right: {
+      position: 'absolute',
+      right: 22
     }
   });
   var _default = exports.default = PhotoGestureHints;

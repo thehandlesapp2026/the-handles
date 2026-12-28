@@ -44,7 +44,7 @@ import { EmptyStateCard, PremiumUpgradeGate } from '../../components/EmptyStateA
 import LikesPaywall from '../../components/subscription/LikesPaywall';
 import BoostBadge from '../../components/dating/BoostBadge';
 import BoostThunderIntro from '../../components/dating/BoostThunderIntro';
-import PhotoGestureHints from '../../components/dating/PhotoGestureHints';
+import PhotoGestureHints, { SwipeArrowCue } from '../../components/dating/PhotoGestureHints';
 import { getDiscoverHintsPref } from '../../services/discoverHints';
 import {
   isFreeLikesExhausted,
@@ -201,6 +201,7 @@ const DiscoverScreen = ({ navigation, route }) => {
   const heartsDoneRef = useRef(null);
   const likesUsedRef = useRef(0);
   const swipeLock = useRef(false);
+  const cardDrag = useRef(new Animated.Value(0)).current;
   const gestureRef = useRef({
     nextPhoto: () => {},
     prevPhoto: () => {},
@@ -261,8 +262,9 @@ const DiscoverScreen = ({ navigation, route }) => {
   useEffect(() => {
     setLikedFlash(profileId ? likedIds.current.has(String(profileId)) : false);
     photoFade.setValue(1);
+    cardDrag.setValue(0);
     setHintsDismissed(false);
-  }, [photoFade, profileId]);
+  }, [cardDrag, photoFade, profileId]);
   const profileAge = resolveAge(profile);
   const photos = (profile?.photos || []).map(resolvePhotoUrl).filter(Boolean);
   const poster = resolvePhotoUrl(profile?.profileVideoPosterUrl || profile?.videoPoster || '');
@@ -888,7 +890,12 @@ const DiscoverScreen = ({ navigation, route }) => {
 
           {/* One Figma stack: photo → teal strip flush → hint */}
           <Animated.View
-            style={{ opacity: cardOpacity, width: cardW, alignItems: 'center' }}
+            style={{
+              opacity: cardOpacity,
+              width: cardW,
+              alignItems: 'center',
+              transform: [{ translateX: cardDrag }],
+            }}
           >
             <View style={[styles.cardStack, { width: cardW }]}>
               <View style={[styles.card, { width: cardW, height: cardH }]}>
@@ -904,6 +911,8 @@ const DiscoverScreen = ({ navigation, route }) => {
                     gestureRef.current.lastX = pageX;
                     gestureRef.current.lastY = pageY;
                     swipeLock.current = false;
+                    cardDrag.stopAnimation();
+                    cardDrag.setValue(0);
                   }}
                   onTouchMove={(e) => {
                     const { pageX, pageY } = e.nativeEvent;
@@ -912,17 +921,30 @@ const DiscoverScreen = ({ navigation, route }) => {
                     const dx = pageX - (gestureRef.current.startX || 0);
                     const dy = pageY - (gestureRef.current.startY || 0);
                     if (Math.abs(dx) > 18 || Math.abs(dy) > 18) swipeLock.current = true;
+                    if (Math.abs(dx) >= Math.abs(dy)) cardDrag.setValue(dx);
                   }}
                   onPressOut={() => {
-                    if (!swipeLock.current) return;
                     const dx = (gestureRef.current.lastX || 0) - (gestureRef.current.startX || 0);
                     const dy = (gestureRef.current.lastY || 0) - (gestureRef.current.startY || 0);
                     const api = gestureRef.current;
+                    const settle = () => {
+                      Animated.spring(cardDrag, {
+                        toValue: 0,
+                        friction: 7,
+                        useNativeDriver: true,
+                      }).start();
+                    };
+                    if (!swipeLock.current) {
+                      settle();
+                      return;
+                    }
                     if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 36) {
+                      settle();
                       if (dx > 0) api.reject();
                       else api.sendLike();
                       return;
                     }
+                    settle();
                     if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 28) {
                       api.openProfile();
                     }
@@ -988,6 +1010,7 @@ const DiscoverScreen = ({ navigation, route }) => {
                     height={cardH}
                     onFinished={finishPhotoHints}
                   />
+                  <SwipeArrowCue dragX={cardDrag} />
                 </Pressable>
 
                 <View style={[styles.actions, { bottom: fabBottom }]} pointerEvents="box-none">
