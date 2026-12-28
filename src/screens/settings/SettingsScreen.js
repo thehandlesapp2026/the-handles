@@ -25,6 +25,10 @@ import {
   getHideAppPreviewPref,
   setHideAppPreviewPref,
 } from '../../components/PrivacyOverlay';
+import {
+  getDiscoverHintsPref,
+  setDiscoverHintsPref,
+} from '../../services/discoverHints';
 import { showAppAlert } from '../../components/AppAlertHost';
 
 const Row = ({ title, subtitle, onPress, right, danger }) => (
@@ -55,6 +59,7 @@ const Section = ({ title, children }) => (
 const SettingsScreen = ({ navigation }) => {
   const [settings, setSettings] = useState(null);
   const [hidePreview, setHidePreview] = useState(true);
+  const [discoverHints, setDiscoverHints] = useState(true);
   const [blocked, setBlocked] = useState([]);
   const [busy, setBusy] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
@@ -62,14 +67,16 @@ const SettingsScreen = ({ navigation }) => {
 
   const load = useCallback(async () => {
     try {
-      const [bundle, preview, blockedRows, me] = await Promise.all([
+      const [bundle, preview, hints, blockedRows, me] = await Promise.all([
         getSettings().catch(() => null),
         getHideAppPreviewPref(),
+        getDiscoverHintsPref(),
         listBlockedUsers().catch(() => []),
         fetchMe().catch(() => null),
       ]);
       setSettings(bundle);
       setHidePreview(preview);
+      setDiscoverHints(hints);
       setBlocked(blockedRows);
       setEmailVerified(Boolean(me?.user?.emailVerified));
       setUserEmail(String(me?.user?.email || '').trim());
@@ -101,6 +108,11 @@ const SettingsScreen = ({ navigation }) => {
     } finally {
       setBusy(false);
     }
+  };
+
+  const toggleDiscoverHints = async (value) => {
+    setDiscoverHints(value);
+    await setDiscoverHintsPref(value);
   };
 
   const toggleHidePreview = async (value) => {
@@ -188,6 +200,18 @@ const SettingsScreen = ({ navigation }) => {
         </Section>
 
         <Section title="Discovery preferences">
+          <Row
+            title="Photo Gesture Hints"
+            subtitle="Show animated hints to help you navigate profile photos."
+            right={
+              <Switch
+                value={discoverHints}
+                onValueChange={toggleDiscoverHints}
+                trackColor={{ false: INK_LINE, true: 'rgba(0,171,187,0.45)' }}
+                thumbColor={discoverHints ? ACCENT : '#f4f4f4'}
+              />
+            }
+          />
           <Row
             title="Filters"
             subtitle="Age, distance, gender, intentions"
@@ -331,24 +355,19 @@ const SettingsScreen = ({ navigation }) => {
           />
           <Row
             title="Privacy policy"
-            onPress={() =>
-              Linking.openURL('https://handles.app/privacy').catch(() =>
-                showAppAlert('Coming soon', 'Privacy policy will open here.'),
-              )
-            }
+            subtitle="How Handles collects, uses, and protects your data"
+            onPress={() => navigation.navigate('LegalDocument', { doc: 'privacy' })}
           />
           <Row
             title="Terms & conditions"
-            onPress={() =>
-              Linking.openURL('https://handles.app/terms').catch(() =>
-                showAppAlert('Coming soon', 'Terms will open here.'),
-              )
-            }
+            subtitle="The rules for using Handles"
+            onPress={() => navigation.navigate('LegalDocument', { doc: 'terms' })}
           />
           <Row
             title="Contact support"
+            subtitle="support@handlesapp.in"
             onPress={() =>
-              Linking.openURL('mailto:support@handles.app').catch(() => {})
+              Linking.openURL('mailto:support@handlesapp.in').catch(() => {})
             }
           />
         </Section>

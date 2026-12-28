@@ -113,11 +113,28 @@ export const RELIGION_OPTIONS = [
   { id: 'Muslim', label: 'Muslim', glyph: '☪' },
   { id: 'Christian', label: 'Christian', glyph: '✝' },
   { id: 'Atheist', label: 'Atheist', glyph: '∅' },
+  { id: 'Jainism', label: 'Jainism', glyph: '🕉' },
   { id: 'Judaism', label: 'Judaism', glyph: '✡' },
   { id: 'Spiritual', label: 'Spiritual', glyph: '✧' },
   { id: 'Other', label: 'Other', glyph: '◇' },
   { id: 'Prefer not to say', label: 'Prefer not to say', glyph: '–' },
 ];
+
+/** Signup religion cards — 6th tile opens a dedicated custom-religion screen. */
+export const RELIGION_SIGNUP_GRID = [
+  { id: 'Hindu', label: 'Hindu', glyph: 'ॐ' },
+  { id: 'Muslim', label: 'Muslim', glyph: '☪' },
+  { id: 'Christian', label: 'Christian', glyph: '✝' },
+  { id: 'Atheist', label: 'Atheist', glyph: '∅' },
+  { id: 'Judaism', label: 'Judaism', glyph: '✡' },
+  { id: 'More', label: 'More', icon: 'more' },
+];
+
+export const RELIGION_PRESET_IDS = RELIGION_SIGNUP_GRID.filter((row) => row.id !== 'More').map(
+  (row) => row.id,
+);
+
+export const MAX_INTERESTS = 5;
 
 /** Full Handles interest catalog (category → options). */
 export const INTEREST_CATEGORIES = [

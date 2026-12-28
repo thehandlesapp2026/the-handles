@@ -8,6 +8,7 @@ import {
   IconSelfDescribe,
   IconWomen,
 } from '../icons/GenderIcons';
+import { IconMore } from '../icons/SvgIcon';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 
 const GENDER_ICONS = {
@@ -53,12 +54,16 @@ const SelectionGrid = ({
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
             >
-              <Text
-                style={[styles.rowGlyph, { color: active ? '#FFFFFF' : INK }]}
-                allowFontScaling={false}
-              >
-                {option.glyph || (option.label || '?').slice(0, 1)}
-              </Text>
+              {option.icon === 'more' ? (
+                <IconMore color={active ? '#FFFFFF' : INK} size={34} />
+              ) : (
+                <Text
+                  style={[styles.rowGlyph, { color: active ? '#FFFFFF' : INK }]}
+                  allowFontScaling={false}
+                >
+                  {option.glyph || (option.label || '?').slice(0, 1)}
+                </Text>
+              )}
               <Text
                 style={[styles.rowLabel, { color: active ? '#FFFFFF' : INK }]}
                 numberOfLines={1}

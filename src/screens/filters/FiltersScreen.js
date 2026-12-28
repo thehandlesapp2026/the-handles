@@ -11,16 +11,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import Geolocation from '@react-native-community/geolocation';
 import {
   CalendarDays,
   Check,
-  Circle,
-  CircleCheck,
   MapPin,
   RotateCcw,
-  Ruler,
   SlidersHorizontal,
 } from 'lucide-react-native';
 import InkScaffold from '../../components/layout/InkScaffold';
@@ -31,8 +27,9 @@ import {
   loadFilterForm,
   saveDiscoverFilters,
 } from '../../services/discoverFilters';
-import { getMyProfile } from '../../services/profileService';
+import { getMyProfile, patchDiscoverySettings, updateMyProfile } from '../../services/profileService';
 import { API_ORIGIN } from '../../services/apiClient';
+import { coordsForCity } from '../../data/indiaCityCoords';
 import {
   INDIA_CITIES,
   LANGUAGE_OPTIONS,
@@ -43,14 +40,14 @@ import {
 import { BrandFont } from '../../theme/fonts';
 import { ACCENT } from '../../theme/brand';
 import FilterLocationMap from '../../components/filters/FilterLocationMap';
+import { FilterRangeSlider, FilterSlider } from '../../components/filters/FilterTrack';
 
 const TEAL = ACCENT;
 const BORDER = '#EAEAEA';
-const MUMBAI = { lat: 19.076, lng: 72.8777, city: 'Mumbai', zoom: 12 };
 const LOCATION_RATIONALE = {
   title: 'Allow location',
   message:
-    'Handles needs your location to center the map and show people near you. You can still browse Mumbai if you decline.',
+    'Handles needs your location to center the map and show people near you.',
   buttonPositive: 'Allow',
   buttonNegative: 'Not now',
 };
@@ -59,14 +56,10 @@ const MUTED = '#858585';
 const ICON = 20;
 const STROKE = 1.8;
 
-const DISTANCES = [10, 25, 50, 100, 150, 200];
-const AGE_PRESETS = [
-  { label: '18–25', min: 18, max: 25 },
-  { label: '22–35', min: 22, max: 35 },
-  { label: '25–40', min: 25, max: 40 },
-  { label: '30–50', min: 30, max: 50 },
-  { label: '18–55', min: 18, max: 55 },
-];
+const DISTANCE_MIN = 0;
+const DISTANCE_MAX = 100;
+const AGE_MIN = 18;
+const AGE_MAX = 60;
 const HOPING_TO_MEET = [
   { id: 'preferred', label: 'My preference' },
   ...MEET_OPTIONS,
@@ -100,6 +93,8 @@ const fingerprint = (filters) =>
     city: String(filters?.city || '').trim(),
     education: String(filters?.education || '').trim(),
     occupation: String(filters?.occupation || '').trim(),
+    originLat: filters?.originLat == null || filters?.originLat === '' ? null : Number(filters.originLat),
+    originLng: filters?.originLng == null || filters?.originLng === '' ? null : Number(filters.originLng),
   });
 
 const ChipRow = ({ options, value, onChange, multi = false }) => (
@@ -190,20 +185,18 @@ const cityFromNominatim = (address = {}) =>
 const FiltersScreen = ({ navigation, route }) => {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [saving, setSaving] = useState(false);
-  const [customKm, setCustomKm] = useState('');
-  const [kmError, setKmError] = useState('');
   const [formError, setFormError] = useState('');
   const [cityQuery, setCityQuery] = useState('');
   const [locating, setLocating] = useState(false);
   const [locNote, setLocNote] = useState('');
   const snapshotRef = useRef(fingerprint(DEFAULT_FILTERS));
   const userIdRef = useRef('');
-  const askedThisFocusRef = useRef(false);
   const gpsOkRef = useRef(false);
   const selectFromGpsRef = useRef(async () => {});
   const [mePhoto, setMePhoto] = useState('');
-  const [mapCoord, setMapCoord] = useState({ lat: MUMBAI.lat, lng: MUMBAI.lng });
-  const [mapZoom, setMapZoom] = useState(MUMBAI.zoom);
+  const [mapCoord, setMapCoord] = useState(null);
+  const [mapZoom, setMapZoom] = useState(12);
+  const mePlaceRef = useRef({ city: '', lat: null, lng: null });
 
   useEffect(() => {
     (async () => {
@@ -216,11 +209,30 @@ const FiltersScreen = ({ navigation, route }) => {
         '';
       setMePhoto(resolvePhotoUrl(photo));
       const next = await loadFilterForm(profile);
-      setFilters(next);
-      setCityQuery(next.city || '');
-      snapshotRef.current = fingerprint(next);
-      if (!DISTANCES.includes(next.distanceKm)) {
-        setCustomKm(String(next.distanceKm || ''));
+      const lat = Number(profile?.lat);
+      const lng = Number(profile?.lng);
+      mePlaceRef.current = {
+        city: String(profile?.city || '').trim(),
+        lat: Number.isFinite(lat) ? lat : null,
+        lng: Number.isFinite(lng) ? lng : null,
+      };
+      const km = Math.min(DISTANCE_MAX, Math.max(DISTANCE_MIN, Number(next.distanceKm) || 0));
+      const ageMin = Math.min(AGE_MAX - 1, Math.max(AGE_MIN, Number(next.ageMin) || AGE_MIN));
+      const ageMax = Math.min(AGE_MAX, Math.max(ageMin + 1, Number(next.ageMax) || AGE_MAX));
+      const clamped = { ...next, distanceKm: km, ageMin, ageMax };
+      setFilters(clamped);
+      setCityQuery(clamped.city || '');
+      snapshotRef.current = fingerprint(clamped);
+      const pin =
+        Number.isFinite(Number(next.originLat)) && Number.isFinite(Number(next.originLng))
+          ? { lat: Number(next.originLat), lng: Number(next.originLng) }
+          : coordsForCity(next.city) ||
+            (Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null) ||
+            coordsForCity(profile?.city);
+      if (pin) pushPinToMap(pin.lat, pin.lng, next.city ? 12 : 14);
+      const already = await hasLocationAlready();
+      if (already) {
+        await selectFromGpsRef.current({ openSettingsIfBlocked: false, quiet: true });
       }
     })();
   }, []);
@@ -231,7 +243,14 @@ const FiltersScreen = ({ navigation, route }) => {
     const next = String(name || '').trim();
     setCityQuery(next);
     setLocNote('');
-    patch('city', next);
+    const pin = coordsForCity(next);
+    setFilters((prev) => ({
+      ...prev,
+      city: next,
+      originLat: pin ? pin.lat : next ? prev.originLat : gpsOkRef.current ? prev.originLat : null,
+      originLng: pin ? pin.lng : next ? prev.originLng : gpsOkRef.current ? prev.originLng : null,
+    }));
+    if (pin) pushPinToMap(pin.lat, pin.lng, 12);
   };
 
   const pushPinToMap = (lat, lng, zoom = 12) => {
@@ -239,20 +258,10 @@ const FiltersScreen = ({ navigation, route }) => {
     if (zoom) setMapZoom(Number(zoom) || 12);
   };
 
-  const showMumbaiDefault = (note) => {
-    pushPinToMap(MUMBAI.lat, MUMBAI.lng, MUMBAI.zoom);
-    setFilters((prev) => {
-      if (String(prev.city || '').trim()) return prev;
-      setCityQuery(MUMBAI.city);
-      return { ...prev, city: MUMBAI.city };
-    });
-    if (note) setLocNote(note);
-  };
-
   const promptEnableInSettings = () => {
     Alert.alert(
       'Turn on location',
-      'Location is off for Handles. Enable it in Settings to use your current place, or keep Mumbai as the default.',
+      'Location is off for Handles. Enable it in Settings to use your current place, or pick a city instead.',
       [
         { text: 'Not now', style: 'cancel' },
         { text: 'Open Settings', onPress: () => Linking.openSettings() },
@@ -262,6 +271,8 @@ const FiltersScreen = ({ navigation, route }) => {
 
   const applyCoords = async (lat, lng, { note, zoom = 14 } = {}) => {
     pushPinToMap(lat, lng, zoom);
+    setFilters((prev) => ({ ...prev, originLat: Number(lat), originLng: Number(lng) }));
+    updateMyProfile({ lat: Number(lat), lng: Number(lng) }).catch(() => {});
     try {
       const response = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
@@ -272,13 +283,41 @@ const FiltersScreen = ({ navigation, route }) => {
       const matched = matchCityName(hint);
       const name = matched?.label || hint;
       if (name) {
-        selectCity(name);
+        setCityQuery(name);
+        setFilters((prev) => ({
+          ...prev,
+          city: name,
+          originLat: Number(lat),
+          originLng: Number(lng),
+        }));
         setLocNote(note || `Selected ${name}`);
       } else {
-        setLocNote('Could not match a city. Type or pick one below.');
+        setLocNote(note || 'Location updated. Type or pick a city if you want a city filter.');
       }
     } catch (_) {
-      setLocNote('Could not read that pin. Type or pick a city.');
+      setLocNote(note || 'Location updated. Type or pick a city if you want a city filter.');
+    }
+  };
+
+  const hasLocationAlready = async () => {
+    if (Platform.OS === 'android') {
+      const fine = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
+      const coarse = await PermissionsAndroid.check(
+        PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+      );
+      return Boolean(fine || coarse);
+    }
+    try {
+      const status = await Geolocation.requestAuthorization?.('whenInUse');
+      if (status == null) return true;
+      return (
+        status === 'granted' ||
+        status === 'authorized' ||
+        status === 'authorizedWhenInUse' ||
+        status === 'authorizedAlways'
+      );
+    } catch (_) {
+      return false;
     }
   };
 
@@ -318,10 +357,11 @@ const FiltersScreen = ({ navigation, route }) => {
     return { granted: false, blocked };
   };
 
-  const selectFromGps = async ({ openSettingsIfBlocked = true } = {}) => {
-    showMumbaiDefault();
-    setLocating(true);
-    setLocNote('Allow location to use where you are…');
+  const selectFromGps = async ({ openSettingsIfBlocked = true, quiet = false } = {}) => {
+    if (!quiet) {
+      setLocating(true);
+      setLocNote('Finding your current location…');
+    }
     try {
       Geolocation.setRNConfiguration({
         skipPermissionRequests: false,
@@ -331,10 +371,11 @@ const FiltersScreen = ({ navigation, route }) => {
       const { granted, blocked } = await ensureLocationPermission();
       if (!granted) {
         gpsOkRef.current = false;
-        showMumbaiDefault(
+        if (quiet) return;
+        setLocNote(
           blocked
-            ? 'Location is off. Showing Mumbai. Enable it in Settings to use your place.'
-            : 'Location not allowed. Showing Mumbai until you allow it.',
+            ? 'Location is off. Enable it in Settings, or pick a city below.'
+            : 'Location not allowed. Pick a city below, or allow location to use where you are.',
         );
         if (blocked && openSettingsIfBlocked) promptEnableInSettings();
         return;
@@ -353,84 +394,76 @@ const FiltersScreen = ({ navigation, route }) => {
       });
     } catch (_) {
       gpsOkRef.current = false;
-      showMumbaiDefault('Could not read GPS. Showing Mumbai. You can tap the map or pick a city.');
+      if (!quiet) {
+        setLocNote('Could not read GPS. Check that location is on, or pick a city.');
+      }
     } finally {
-      setLocating(false);
+      if (!quiet) setLocating(false);
     }
   };
   selectFromGpsRef.current = selectFromGps;
 
-  useFocusEffect(
-    useCallback(() => {
-      askedThisFocusRef.current = false;
-      const kick = () => {
-        if (askedThisFocusRef.current) return;
-        askedThisFocusRef.current = true;
-        selectFromGpsRef.current({ openSettingsIfBlocked: true });
-      };
-      kick();
-    }, []),
-  );
-
   const filteredCities = useMemo(() => {
     const q = cityQuery.trim();
-    const rows = INDIA_CITIES.filter((c) => cityMatchesQuery(c, q));
-    return (q ? rows : INDIA_CITIES).slice(0, 18);
+    if (!q) return [];
+    return INDIA_CITIES.filter((c) => cityMatchesQuery(c, q)).slice(0, 12);
   }, [cityQuery]);
 
-  const ageLabel =
-    AGE_PRESETS.find((row) => row.min === filters.ageMin && row.max === filters.ageMax)?.label ||
-    `${filters.ageMin}–${filters.ageMax}`;
-
-  const parsedCustomKm = useMemo(() => {
-    const raw = String(customKm).trim();
-    if (!raw) return null;
-    const n = Math.round(Number(raw));
-    if (!Number.isFinite(n)) return { error: 'Enter a number between 1 and 500 km.' };
-    if (n < 1 || n > 500) return { error: 'Distance must be between 1 and 500 km.' };
-    return { km: n };
-  }, [customKm]);
-
-  const resolvedDistance = parsedCustomKm?.km || filters.distanceKm;
-
-  const commitCustomKm = () => {
-    if (!String(customKm).trim()) {
-      setKmError('');
-      return filters.distanceKm;
-    }
-    if (parsedCustomKm?.error) {
-      setKmError(parsedCustomKm.error);
-      return null;
-    }
-    const km = parsedCustomKm.km;
-    patch('distanceKm', km);
-    setCustomKm(String(km));
-    setKmError('');
-    return km;
-  };
+  const ageLabel = `${filters.ageMin}–${filters.ageMax}`;
+  const resolvedDistance = Math.min(
+    DISTANCE_MAX,
+    Math.max(DISTANCE_MIN, Number(filters.distanceKm) || 0),
+  );
 
   const reset = useCallback(() => {
-    setFilters({ ...DEFAULT_FILTERS });
-    setCustomKm('');
-    setKmError('');
+    gpsOkRef.current = false;
+    setFilters({
+      ...DEFAULT_FILTERS,
+      distanceKm: 100,
+      ageMin: AGE_MIN,
+      ageMax: AGE_MAX,
+    });
     setFormError('');
     setCityQuery('');
     setLocNote('');
+    const place = mePlaceRef.current;
+    const pin =
+      (Number.isFinite(place.lat) && Number.isFinite(place.lng)
+        ? { lat: place.lat, lng: place.lng }
+        : null) || coordsForCity(place.city);
+    if (pin) pushPinToMap(pin.lat, pin.lng, 12);
+    else setMapCoord(null);
   }, []);
 
   const apply = async () => {
     if (saving) return;
-    const km = commitCustomKm();
-    if (km == null) return;
-    const nextDraft = { ...filters, distanceKm: km };
-    if (fingerprint(nextDraft) === snapshotRef.current) {
-      navigation.goBack();
-      return;
-    }
+    const km = Math.min(DISTANCE_MAX, Math.max(DISTANCE_MIN, Number(filters.distanceKm) || 0));
+    const ageMin = Math.min(AGE_MAX - 1, Math.max(AGE_MIN, Number(filters.ageMin) || AGE_MIN));
+    const ageMax = Math.min(AGE_MAX, Math.max(ageMin + 1, Number(filters.ageMax) || AGE_MAX));
+    const nextDraft = { ...filters, distanceKm: km || 1, ageMin, ageMax };
     setSaving(true);
     setFormError('');
     try {
       const next = await saveDiscoverFilters(nextDraft, userIdRef.current);
+      await patchDiscoverySettings({
+        ageMin: next.ageMin,
+        ageMax: next.ageMax,
+        ageDealbreaker: next.ageDealbreaker,
+        distanceKm: next.distanceKm,
+        gender: next.gender,
+        hopingToMeet: next.hopingToMeet,
+        intention: next.intention,
+        drinking: next.drinking,
+        smoking: next.smoking,
+        religion: next.religion,
+        sexuality: next.sexuality,
+        languages: next.languages,
+        city: next.city,
+        education: next.education,
+        occupation: next.occupation,
+        originLat: next.originLat,
+        originLng: next.originLng,
+      }).catch(() => {});
       snapshotRef.current = fingerprint(next);
       route.params?.onApply?.(next);
       navigation.goBack();
@@ -440,8 +473,6 @@ const FiltersScreen = ({ navigation, route }) => {
       setSaving(false);
     }
   };
-
-  const presetDistance = DISTANCES.includes(filters.distanceKm) && !String(customKm).trim();
 
   return (
     <InkScaffold
@@ -461,6 +492,7 @@ const FiltersScreen = ({ navigation, route }) => {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled
         >
           <View style={styles.intro}>
             <SlidersHorizontal size={ICON} color={TEAL} strokeWidth={STROKE} />
@@ -474,57 +506,30 @@ const FiltersScreen = ({ navigation, route }) => {
 
           <View style={styles.card}>
             <SectionLabel icon={MapPin}>Distance · {resolvedDistance} km</SectionLabel>
-            <View style={styles.distanceGrid}>
-              {DISTANCES.map((km) => {
-                const active = presetDistance && filters.distanceKm === km;
-                return (
-                  <Pressable
-                    key={km}
-                    onPress={() => {
-                      patch('distanceKm', km);
-                      setCustomKm('');
-                      setKmError('');
-                    }}
-                    style={[styles.distanceChip, active && styles.distanceChipOn]}
-                  >
-                    <AppText style={[styles.distanceText, active && styles.distanceTextOn]}>
-                      {km} km
-                    </AppText>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <View style={styles.customHead}>
-              <Ruler size={ICON} color={TEAL} strokeWidth={STROKE} />
-              <AppText style={styles.customLabel}>Custom distance (1–500 km)</AppText>
-            </View>
-            <TextInput
-              value={customKm}
-              onChangeText={(text) => {
-                const digits = String(text).replace(/[^\d]/g, '');
-                setCustomKm(digits);
-                setKmError('');
-              }}
-              onBlur={commitCustomKm}
-              onSubmitEditing={commitCustomKm}
-              keyboardType="number-pad"
-              placeholder="e.g. 80"
-              placeholderTextColor={MUTED}
-              style={[styles.input, kmError ? styles.inputError : null]}
+            <FilterSlider
+              min={DISTANCE_MIN}
+              max={DISTANCE_MAX}
+              value={resolvedDistance}
+              suffix=" km"
+              onChange={(km) => patch('distanceKm', km)}
             />
-            {kmError ? <AppText style={styles.error}>{kmError}</AppText> : null}
 
             <AppText style={[styles.sectionLabel, styles.sectionGap]}>Location</AppText>
             <AppText style={styles.hint}>
               Your current location is shown on the map. Use the button below to refresh it, or pick a city.
             </AppText>
-            <FilterLocationMap
-              lat={mapCoord.lat}
-              lng={mapCoord.lng}
-              zoom={mapZoom}
-              photo={mePhoto}
-            />
+            {mapCoord ? (
+              <FilterLocationMap
+                lat={mapCoord.lat}
+                lng={mapCoord.lng}
+                zoom={mapZoom}
+                photo={mePhoto}
+              />
+            ) : (
+              <AppText style={styles.hint}>
+                Use current location or pick a city to show it on the map.
+              </AppText>
+            )}
 
             <View style={styles.fieldShell}>
               <View style={styles.fieldBox}>
@@ -592,27 +597,21 @@ const FiltersScreen = ({ navigation, route }) => {
 
           <View style={styles.card}>
             <SectionLabel icon={CalendarDays}>Age range · {ageLabel}</SectionLabel>
-            {AGE_PRESETS.map((row) => {
-              const active = filters.ageMin === row.min && filters.ageMax === row.max;
-              return (
-                <Pressable
-                  key={row.label}
-                  onPress={() =>
-                    setFilters((prev) => ({ ...prev, ageMin: row.min, ageMax: row.max }))
-                  }
-                  style={styles.listRow}
-                >
-                  <AppText style={[styles.rowLabel, active && styles.rowLabelOn]}>
-                    {row.label}
-                  </AppText>
-                  {active ? (
-                    <CircleCheck size={22} color={TEAL} strokeWidth={STROKE} />
-                  ) : (
-                    <Circle size={22} color={MUTED} strokeWidth={STROKE} />
-                  )}
-                </Pressable>
-              );
-            })}
+            <FilterRangeSlider
+              min={AGE_MIN}
+              max={AGE_MAX}
+              low={Math.min(AGE_MAX - 1, Math.max(AGE_MIN, Number(filters.ageMin) || AGE_MIN))}
+              high={Math.min(
+                AGE_MAX,
+                Math.max(
+                  (Number(filters.ageMin) || AGE_MIN) + 1,
+                  Number(filters.ageMax) || AGE_MAX,
+                ),
+              )}
+              onChange={(ageMin, ageMax) =>
+                setFilters((prev) => ({ ...prev, ageMin, ageMax }))
+              }
+            />
           </View>
 
           <View style={styles.card}>
@@ -624,31 +623,19 @@ const FiltersScreen = ({ navigation, route }) => {
               options={HOPING_TO_MEET}
               value={
                 filters.hopingToMeet?.length
-                  ? filters.hopingToMeet
+                  ? filters.hopingToMeet[0]
                   : filters.gender && filters.gender !== 'preferred'
-                    ? [filters.gender]
-                    : ['preferred']
+                    ? filters.gender
+                    : 'preferred'
               }
-              onChange={(next) => {
-                const list = Array.isArray(next) ? next : [next];
-                const picked = list.includes('Everyone')
-                  ? ['Everyone']
-                  : list.includes('preferred') && list[list.length - 1] === 'preferred'
-                    ? ['preferred']
-                    : list.filter((id) => id !== 'preferred' && id !== 'Everyone');
-                patch('hopingToMeet', picked[0] === 'preferred' ? [] : picked);
-                patch(
-                  'gender',
-                  !picked.length || picked[0] === 'preferred'
-                    ? 'preferred'
-                    : picked[0] === 'Everyone'
-                      ? 'Everyone'
-                      : picked.length === 1
-                        ? picked[0]
-                        : 'preferred',
-                );
+              onChange={(picked) => {
+                const id = String(picked || 'preferred');
+                setFilters((prev) => ({
+                  ...prev,
+                  hopingToMeet: id === 'preferred' ? [] : [id],
+                  gender: id === 'preferred' ? 'preferred' : id,
+                }));
               }}
-              multi
             />
           </View>
 

@@ -6,6 +6,7 @@ import {
   ScrollView,
   Share,
   StyleSheet,
+  Switch,
   TextInput,
   View,
 } from 'react-native';
@@ -39,11 +40,16 @@ import {
   LANGUAGE_OPTIONS,
   MEET_OPTIONS,
   PRONOUN_OPTIONS,
+  MAX_INTERESTS,
   RELIGION_OPTIONS,
   SEXUALITY_OPTIONS,
 } from '../../data/onboardingOptions';
 import { BrandFont } from '../../theme/fonts';
 import { showAppAlert } from '../../components/AppAlertHost';
+import {
+  getDiscoverHintsPref,
+  setDiscoverHintsPref,
+} from '../../services/discoverHints';
 import ProfileEditMedia from '../../components/profile/ProfileEditMedia';
 
 const ageFromBirthday = (birthday) => {
@@ -274,6 +280,7 @@ const MeScreen = ({ navigation }) => {
   const [boostCredits, setBoostCredits] = useState(0);
   const [boostSheetOpen, setBoostSheetOpen] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
+  const [discoverHints, setDiscoverHints] = useState(true);
   const [profileMedia, setProfileMedia] = useState({
     videoUrl: '',
     videoPoster: '',
@@ -389,6 +396,7 @@ const MeScreen = ({ navigation }) => {
   useFocusEffect(
     useCallback(() => {
       reload();
+      getDiscoverHintsPref().then(setDiscoverHints);
     }, [reload]),
   );
 
@@ -517,6 +525,24 @@ const MeScreen = ({ navigation }) => {
         <AppText style={styles.featureSub}>Review and unblock people you’ve blocked</AppText>
       </Pressable>
 
+      <View style={[styles.safetyItem, styles.safetyItemInner]}>
+        <View style={{ flex: 1 }}>
+          <AppText style={styles.featureTitle}>Photo Gesture Hints</AppText>
+          <AppText style={styles.featureSub}>
+            Show animated hints to help you navigate profile photos.
+          </AppText>
+        </View>
+        <Switch
+          value={discoverHints}
+          onValueChange={(value) => {
+            setDiscoverHints(value);
+            setDiscoverHintsPref(value);
+          }}
+          trackColor={{ false: INK_LINE, true: 'rgba(0,171,187,0.45)' }}
+          thumbColor={discoverHints ? ACCENT : '#f4f4f4'}
+        />
+      </View>
+
       <Pressable
         style={styles.safetyItem}
         onPress={() => navigation.navigate('Settings')}
@@ -542,6 +568,22 @@ const MeScreen = ({ navigation }) => {
           {shareBusy ? 'Preparing link…' : 'Share your profile'}
         </AppText>
         <AppText style={styles.featureSub}>Send a private link to someone you trust</AppText>
+      </Pressable>
+
+      <Pressable
+        style={styles.safetyItem}
+        onPress={() => navigation.navigate('LegalDocument', { doc: 'terms' })}
+      >
+        <AppText style={styles.featureTitle}>Terms & conditions</AppText>
+        <AppText style={styles.featureSub}>Rules for using Handles, including 18+ eligibility</AppText>
+      </Pressable>
+
+      <Pressable
+        style={styles.safetyItem}
+        onPress={() => navigation.navigate('LegalDocument', { doc: 'privacy' })}
+      >
+        <AppText style={styles.featureTitle}>Privacy policy</AppText>
+        <AppText style={styles.featureSub}>How we collect, use, and protect your information</AppText>
       </Pressable>
     </View>
   );
@@ -769,12 +811,12 @@ const MeScreen = ({ navigation }) => {
         onToggle={(item) => {
           const set = new Set(Array.isArray(draft.interests) ? draft.interests : []);
           if (set.has(item)) set.delete(item);
-          else if (set.size < 12) set.add(item);
+          else if (set.size < MAX_INTERESTS) set.add(item);
           patchDraft('interests', [...set]);
         }}
         onAddCustom={(item) => {
           const set = new Set(Array.isArray(draft.interests) ? draft.interests : []);
-          if (set.size < 12) set.add(item);
+          if (set.size < MAX_INTERESTS) set.add(item);
           patchDraft('interests', [...set]);
         }}
       />

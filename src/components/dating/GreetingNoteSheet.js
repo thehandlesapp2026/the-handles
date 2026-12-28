@@ -58,7 +58,9 @@ const GreetingNoteSheet = ({
 
   const submit = () => {
     if (loading) return;
-    onSend?.(note.trim());
+    const trimmed = note.trim();
+    if (!trimmed) return;
+    onSend?.(trimmed);
   };
 
   return (

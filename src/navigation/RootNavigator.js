@@ -9,6 +9,7 @@ import AuthStack from './AuthStack';
 import MainTabs from './MainTabs';
 import ProfileSetupScreen from '../screens/onboarding/ProfileSetupScreen';
 import VerifyRequiredScreen from '../screens/auth/VerifyRequiredScreen';
+import LegalDocumentScreen from '../screens/legal/LegalDocumentScreen';
 import SuccessHost from '../components/SuccessHost';
 import AppAlertHost from '../components/AppAlertHost';
 import {
@@ -69,6 +70,11 @@ const RootNavigator = () => {
           name="VerifyEmail"
           component={VerifyRequiredScreen}
           options={{ animation: 'slide_from_bottom' }}
+        />
+        <Stack.Screen
+          name="LegalDocument"
+          component={LegalDocumentScreen}
+          options={{ animation: 'slide_from_right' }}
         />
       </Stack.Navigator>
       <SuccessHost />

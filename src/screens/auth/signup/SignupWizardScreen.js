@@ -25,7 +25,9 @@ import {
   INTEREST_OPTIONS,
   LANGUAGE_OPTIONS,
   MEET_OPTIONS,
-  RELIGION_OPTIONS,
+  MAX_INTERESTS,
+  RELIGION_PRESET_IDS,
+  RELIGION_SIGNUP_GRID,
   SEXUALITY_OPTIONS,
 } from '../../../data/onboardingOptions';
 import { DEFAULT_COUNTRY } from '../../../constants/countryDialCodes';
@@ -33,10 +35,6 @@ import { useKeyboardHeight } from '../../../hooks/useKeyboardHeight';
 import { useAssetCatalog } from '../../../hooks/useAssetCatalog';
 
 const PREFERENCE_CHOICES = ['Yes', 'Sometimes', 'No', 'Prefer not to say'];
-/** Religion cards — compact 3-col grid (fits without scrolling). */
-const RELIGION_GRID = RELIGION_OPTIONS.filter((row) =>
-  ['Hindu', 'Muslim', 'Christian', 'Atheist', 'Judaism', 'Other'].includes(row.id),
-);
 
 /**
  * Onboarding steps — phone first, then profile. Drink / smoke / religion match Figma.
@@ -166,9 +164,18 @@ const STEPS = [
     title: 'Any religious belief?',
     subtitle: 'Tap the symbol that fits you',
     type: 'grid',
-    options: RELIGION_GRID,
+    options: RELIGION_SIGNUP_GRID,
     columns: 2,
     rowsGrid: true,
+  },
+  {
+    key: 'religionOther',
+    title: 'Any religious belief?',
+    subtitle: 'Type the belief that fits you.',
+    label: 'Religion',
+    type: 'text',
+    placeholder: 'Enter your religion',
+    autoCapitalize: 'words',
   },
   {
     key: 'interests',
@@ -348,6 +355,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
     drinking: '',
     smoking: '',
     religion: '',
+    religionOther: '',
     interests: [],
     bio: '',
     photos: [null, null, null, null, null, null],
@@ -373,6 +381,12 @@ const SignupWizardScreen = ({ navigation, route }) => {
     }
     if (step.type === 'grid-multi' || step.type === 'multi') {
       return Array.isArray(value) && value.length > 0;
+    }
+    if (step.key === 'religion') {
+      return Boolean(value);
+    }
+    if (step.key === 'religionOther') {
+      return String(draft.religionOther || '').trim().length > 1;
     }
     if (step.type === 'grid' || step.type === 'city' || step.type === 'choice') {
       if (step.skippable) return true;
@@ -452,7 +466,10 @@ const SignupWizardScreen = ({ navigation, route }) => {
         languages: nextDraft.languages,
         drinking: nextDraft.drinking,
         smoking: nextDraft.smoking,
-        religion: nextDraft.religion,
+        religion:
+          nextDraft.religion === 'More'
+            ? String(nextDraft.religionOther || '').trim()
+            : nextDraft.religion,
         interests: nextDraft.interests,
         bio: nextDraft.bio,
         photos: (nextDraft.photos || []).filter(Boolean),
@@ -582,6 +599,19 @@ const SignupWizardScreen = ({ navigation, route }) => {
       return;
     }
 
+    if (step.key === 'religionOther') {
+      const custom = String(nextDraft.religionOther || '').trim();
+      if (custom.length < 2) {
+        showError({
+          title: 'Add your religion',
+          message: 'Type your religious belief, then continue.',
+        });
+        return;
+      }
+      nextDraft = { ...nextDraft, religionOther: custom };
+      setDraft((prev) => ({ ...prev, religionOther: custom }));
+    }
+
     if (step.key === 'photos') {
       const shots = (nextDraft.photos || []).filter(Boolean);
       if (!shots.length) {
@@ -597,7 +627,15 @@ const SignupWizardScreen = ({ navigation, route }) => {
       finish(nextDraft);
       return;
     }
-    setIndex((v) => v + 1);
+    let next = index + 1;
+    while (STEPS[next]?.key === 'religionOther' && nextDraft.religion !== 'More') {
+      next += 1;
+    }
+    if (next >= STEPS.length) {
+      finish(nextDraft);
+      return;
+    }
+    setIndex(next);
   };
 
   const goBack = useCallback(() => {
@@ -628,7 +666,11 @@ const SignupWizardScreen = ({ navigation, route }) => {
     }
     // stage === 'steps'
     if (index > 0) {
-      setIndex((v) => v - 1);
+      let prev = index - 1;
+      while (prev > 0 && STEPS[prev]?.key === 'religionOther' && draft.religion !== 'More') {
+        prev -= 1;
+      }
+      setIndex(prev);
       return true;
     }
     navigation.goBack();
@@ -640,6 +682,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
     stage,
     toast.visible,
     verifyOnly,
+    draft.religion,
   ]);
 
   // Android hardware back → previous signup step (not landing).
@@ -660,6 +703,9 @@ const SignupWizardScreen = ({ navigation, route }) => {
     setDraft((prev) => {
       const current = Array.isArray(prev[key]) ? prev[key] : [];
       const exists = current.includes(choice);
+      if (!exists && key === 'interests' && current.length >= MAX_INTERESTS) {
+        return prev;
+      }
       return {
         ...prev,
         [key]: exists ? current.filter((item) => item !== choice) : [...current, choice],
@@ -678,6 +724,18 @@ const SignupWizardScreen = ({ navigation, route }) => {
         city: option.id || '',
         state: option.id ? option.state || prev.state : '',
       }));
+      return;
+    }
+    if (step.key === 'religion') {
+      setDraft((prev) => ({
+        ...prev,
+        religion: option.id,
+        religionOther: option.id === 'More' ? prev.religionOther : '',
+      }));
+      if (option.id === 'More') {
+        const otherIndex = STEPS.findIndex((row) => row.key === 'religionOther');
+        if (otherIndex >= 0) setIndex(otherIndex);
+      }
       return;
     }
     setField(step.key, option.id);
@@ -931,6 +989,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
           setDraft((prev) => {
             const current = Array.isArray(prev[step.key]) ? prev[step.key] : [];
             if (current.includes(cleaned)) return prev;
+            if (step.key === 'interests' && current.length >= MAX_INTERESTS) return prev;
             return { ...prev, [step.key]: [...current, cleaned] };
           });
         }}
@@ -947,9 +1006,15 @@ const SignupWizardScreen = ({ navigation, route }) => {
         gridRows={Boolean(step.rowsGrid)}
         cityMode={step.type === 'city'}
         selectedGrid={
-          step.type === 'grid-multi' || step.type === 'grid' || step.type === 'city'
-            ? draft[step.key]
-            : undefined
+          step.key === 'religion'
+            ? RELIGION_PRESET_IDS.includes(draft.religion)
+              ? draft.religion
+              : draft.religion === 'More'
+                ? 'More'
+                : draft[step.key]
+            : step.type === 'grid-multi' || step.type === 'grid' || step.type === 'city'
+              ? draft[step.key]
+              : undefined
         }
         onSelectGrid={onSelectGrid}
         preferNotLabel={step.preferNotLabel}

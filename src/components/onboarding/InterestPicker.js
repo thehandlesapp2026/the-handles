@@ -8,12 +8,12 @@ import {
 } from 'react-native';
 import AppText from '../AppText';
 import InterestCategoryIcon from '../icons/InterestCategoryIcons';
-import { INTEREST_CATEGORIES } from '../../data/onboardingOptions';
+import { INTEREST_CATEGORIES, MAX_INTERESTS } from '../../data/onboardingOptions';
 import { BrandFont } from '../../theme/fonts';
 import { ACCENT, INK } from '../../theme/brand';
 
 const TEAL = '#00ABBB';
-const MAX_SELECTED = 12;
+const MAX_SELECTED = MAX_INTERESTS;
 
 /**
  * Interests picker: vertical category list; tapping a category opens its

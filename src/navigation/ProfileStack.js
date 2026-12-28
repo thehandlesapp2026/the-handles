@@ -13,6 +13,7 @@ import NotificationsScreen from '../screens/settings/NotificationsScreen';
 import NotificationPrefsScreen from '../screens/settings/NotificationPrefsScreen';
 import PhotoUploadScreen from '../screens/profile/PhotoUploadScreen';
 import VerifyRequiredScreen from '../screens/auth/VerifyRequiredScreen';
+import LegalDocumentScreen from '../screens/legal/LegalDocumentScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -33,6 +34,7 @@ const ProfileStack = () => (
     <Stack.Screen name="Notifications" component={NotificationsScreen} />
     <Stack.Screen name="NotificationPrefs" component={NotificationPrefsScreen} />
     <Stack.Screen name="ProfilePreview" component={ProfilePreview} />
+    <Stack.Screen name="LegalDocument" component={LegalDocumentScreen} />
   </Stack.Navigator>
 );
 

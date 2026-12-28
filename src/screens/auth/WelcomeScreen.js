@@ -16,6 +16,7 @@ import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import { LOADING_MARK_ASPECT, LOADING_MARK_SIZE } from '../../components/AppLoader';
 import { BLOB_5, BLOB_6, HANDLES_H } from '../../assets/figma/svgs';
 import { resolveSessionRoute } from '../../services/authService';
+import { openLegalDocument } from '../../navigation/navigationRef';
 import { BrandFont } from '../../theme/fonts';
 
 const TEAL = '#00ABBB';
@@ -280,9 +281,19 @@ const WelcomeScreen = ({ navigation, route }) => {
 
       <Text style={[styles.legal, { opacity: mark.content }]}>
         {'18+ only. by continuing, you agree to our '}
-        <Text style={styles.legalLink}>Terms</Text>
+        <Text
+          style={styles.legalLink}
+          onPress={() => openLegalDocument('terms', navigation)}
+        >
+          Terms
+        </Text>
         {' and '}
-        <Text style={styles.legalLink}>Privacy Policy</Text>
+        <Text
+          style={styles.legalLink}
+          onPress={() => openLegalDocument('privacy', navigation)}
+        >
+          Privacy Policy
+        </Text>
         {'.'}
       </Text>
     </View>
@@ -332,9 +343,19 @@ const FinalLanding = ({ navigation, insets }) => (
       <GoogleContinueButton navigation={navigation} mode="signup" showOr />
       <Text style={styles.legalStatic}>
         {'18+ only. by continuing, you agree to our '}
-        <Text style={styles.legalLink}>Terms</Text>
+        <Text
+          style={styles.legalLink}
+          onPress={() => openLegalDocument('terms', navigation)}
+        >
+          Terms
+        </Text>
         {' and '}
-        <Text style={styles.legalLink}>Privacy Policy</Text>
+        <Text
+          style={styles.legalLink}
+          onPress={() => openLegalDocument('privacy', navigation)}
+        >
+          Privacy Policy
+        </Text>
         {'.'}
       </Text>
     </View>

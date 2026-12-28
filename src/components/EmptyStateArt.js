@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Image, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, Modal, Pressable, StyleSheet, View } from 'react-native';
 import AppText from './AppText';
+import InkScaffold from './layout/InkScaffold';
 import { BrandFont } from '../theme/fonts';
 import { ACCENT, INK, INK_MUTED } from '../theme/brand';
 import { getAssetUri } from '../services/assetCatalog';
@@ -132,6 +133,11 @@ export const EmptyStateCard = ({
 };
 
 const styles = StyleSheet.create({
+  gateBody: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   wrap: {
     alignItems: 'center',
     paddingVertical: 24,
@@ -193,5 +199,37 @@ const styles = StyleSheet.create({
     fontFamily: BrandFont.ui,
   },
 });
+
+/** Full-screen Premium upsell (icon, copy, Buy plan). */
+export const PremiumUpgradeGate = ({
+  visible,
+  onClose,
+  onBuyPlan,
+  title = 'Upgrade to Premium',
+  message = 'Greeting notes are a Premium feature. Buy a plan to send this hello.',
+  ctaLabel = 'Buy plan',
+}) => (
+  <Modal
+    visible={Boolean(visible)}
+    animationType="fade"
+    transparent={false}
+    onRequestClose={onClose}
+  >
+    <InkScaffold title="" onBack={onClose} animate={false}>
+      <View style={styles.gateBody}>
+        <EmptyStateCard
+          kind="likes"
+          plain
+          title={title}
+          message={message}
+          ctaLabel={ctaLabel}
+          onCta={onBuyPlan}
+          secondaryLabel="Not now"
+          onSecondary={onClose}
+        />
+      </View>
+    </InkScaffold>
+  </Modal>
+);
 
 export default EmptyStateCard;

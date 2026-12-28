@@ -164,6 +164,7 @@ const CinematicStep = ({
   gridRows = false,
   selectedGrid,
   onSelectGrid,
+  extraAfterGrid = null,
   preferNotLabel,
   onPreferNot,
   cityMode = false,
@@ -196,6 +197,7 @@ const CinematicStep = ({
   const [dialDraft, setDialDraft] = useState(String(dialCode || DEFAULT_COUNTRY.dial));
   const [addingCustom, setAddingCustom] = useState(false);
   const [customDraft, setCustomDraft] = useState('');
+  const [inputFocused, setInputFocused] = useState(false);
 
   useEffect(() => {
     setDialDraft(String(dialCode || DEFAULT_COUNTRY.dial));
@@ -541,6 +543,7 @@ const CinematicStep = ({
                     onSelectGrid?.(option);
                   }}
                 />
+                {extraAfterGrid}
                 {preferNotLabel ? (
                   <Pressable
                     onPress={onPreferNot}
@@ -683,6 +686,8 @@ const CinematicStep = ({
                       const maxLen = activeCountry.code === 'IN' ? 10 : 15;
                       onChangeText?.(text.replace(/\D/g, '').slice(0, maxLen));
                     }}
+                    onFocus={() => setInputFocused(true)}
+                    onBlur={() => setInputFocused(false)}
                     placeholder={placeholder || '123456789'}
                     placeholderTextColor={PLACEHOLDER}
                     keyboardType="phone-pad"
@@ -711,6 +716,8 @@ const CinematicStep = ({
                   <TextInput
                     value={value}
                     onChangeText={onChangeText}
+                    onFocus={() => setInputFocused(true)}
+                    onBlur={() => setInputFocused(false)}
                     placeholder={placeholder}
                     placeholderTextColor={PLACEHOLDER}
                     keyboardType={keyboardType}
@@ -768,7 +775,7 @@ const CinematicStep = ({
             {loading ? 'Saving…' : continueLabel}
           </AppText>
         </Pressable>
-        {footer}
+        {inputFocused || keyboardH > 0 ? null : footer}
       </View>
     </View>
   );

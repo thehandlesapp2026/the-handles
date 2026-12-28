@@ -6,7 +6,7 @@ export const DEFAULT_FILTERS = {
   applied: false,
   distanceKm: 100,
   ageMin: 18,
-  ageMax: 55,
+  ageMax: 60,
   ageDealbreaker: true,
   gender: 'preferred',
   hopingToMeet: [],
@@ -19,11 +19,20 @@ export const DEFAULT_FILTERS = {
   city: '',
   education: '',
   occupation: '',
+  originLat: null,
+  originLng: null,
 };
 
 const storageKey = (userId) => KEY_PREFIX + String(userId || 'anon');
 
 const trimText = (value) => String(value || '').trim();
+
+const parseCoord = (value) => {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n === 0) return null;
+  return n;
+};
 
 const hopingList = (value) => {
   if (Array.isArray(value)) {
@@ -43,6 +52,8 @@ const normalize = (filters, applied) => ({
   city: trimText(filters?.city),
   education: trimText(filters?.education),
   occupation: trimText(filters?.occupation),
+  originLat: parseCoord(filters?.originLat),
+  originLng: parseCoord(filters?.originLng),
   languages: Array.isArray(filters?.languages)
     ? filters.languages.map((row) => String(row).trim()).filter(Boolean)
     : [],
@@ -88,6 +99,12 @@ export const loadFilterForm = async (profile) => {
 
 export const saveDiscoverFilters = async (filters, userId) => {
   const next = normalize(filters, true);
+  await AsyncStorage.setItem(storageKey(userId), JSON.stringify(next));
+  return next;
+};
+
+export const clearDiscoverFilters = async (userId) => {
+  const next = { ...DEFAULT_FILTERS, applied: true };
   await AsyncStorage.setItem(storageKey(userId), JSON.stringify(next));
   return next;
 };

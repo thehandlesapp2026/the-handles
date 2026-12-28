@@ -274,27 +274,32 @@ const MainTabs = ({ navigation }) => {
             });
           },
         })}
-        options={{
-          tabBarLabel: 'Profile',
-          tabBarIcon: ({ color, focused }) => (
-            <Slot>
-              {myPhoto ? (
-                <Image
-                  key={myPhoto}
-                  source={{ uri: myPhoto }}
-                  style={{
-                    width: PROFILE_ICON,
-                    height: PROFILE_ICON,
-                    borderRadius: PROFILE_ICON / 2,
-                    borderWidth: focused ? 2 : 0,
-                    borderColor: color,
-                  }}
-                />
-              ) : (
-                <IconProfile color={focused ? color : INACTIVE} size={TAB_ICON} filled={focused} />
-              )}
-            </Slot>
-          ),
+        options={({ route }) => {
+          const nested = getFocusedRouteNameFromRoute(route) ?? 'MeHome';
+          const hideTabs = nested === 'LegalDocument';
+          return {
+            tabBarLabel: 'Profile',
+            tabBarStyle: hideTabs ? { display: 'none', height: 0 } : tabBarStyle,
+            tabBarIcon: ({ color, focused }) => (
+              <Slot>
+                {myPhoto ? (
+                  <Image
+                    key={myPhoto}
+                    source={{ uri: myPhoto }}
+                    style={{
+                      width: PROFILE_ICON,
+                      height: PROFILE_ICON,
+                      borderRadius: PROFILE_ICON / 2,
+                      borderWidth: focused ? 2 : 0,
+                      borderColor: color,
+                    }}
+                  />
+                ) : (
+                  <IconProfile color={focused ? color : INACTIVE} size={TAB_ICON} filled={focused} />
+                )}
+              </Slot>
+            ),
+          };
         }}
       />
     </Tab.Navigator>

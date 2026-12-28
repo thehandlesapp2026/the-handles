@@ -42,7 +42,10 @@ const LoginScreen = ({ navigation, route }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorText, setErrorText] = useState('');
+  const [formFocused, setFormFocused] = useState(false);
   const enter = useRef(new Animated.Value(0)).current;
+  const blurTimer = useRef(null);
+  const hideGoogle = formFocused || keyboardH > 0;
 
   const trimmedId = identifier.trim();
   const digitsOnly = trimmedId.replace(/\D/g, '');
@@ -65,6 +68,23 @@ const LoginScreen = ({ navigation, route }) => {
   }, [enter]);
 
   const clearError = useCallback(() => setErrorText(''), []);
+
+  const onFormFocus = () => {
+    if (blurTimer.current) clearTimeout(blurTimer.current);
+    setFormFocused(true);
+  };
+
+  const onFormBlur = () => {
+    if (blurTimer.current) clearTimeout(blurTimer.current);
+    blurTimer.current = setTimeout(() => setFormFocused(false), 80);
+  };
+
+  useEffect(
+    () => () => {
+      if (blurTimer.current) clearTimeout(blurTimer.current);
+    },
+    [],
+  );
 
   const onIdentifierChange = (text) => {
     if (errorText) setErrorText('');
@@ -147,6 +167,8 @@ const LoginScreen = ({ navigation, route }) => {
               <TextInput
                 value={identifier}
                 onChangeText={onIdentifierChange}
+                onFocus={onFormFocus}
+                onBlur={onFormBlur}
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType="default"
@@ -169,6 +191,8 @@ const LoginScreen = ({ navigation, route }) => {
               <TextInput
                 value={password}
                 onChangeText={onPasswordChange}
+                onFocus={onFormFocus}
+                onBlur={onFormBlur}
                 secureTextEntry={!showPassword}
                 placeholder="********"
                 placeholderTextColor={PLACEHOLDER}
@@ -217,16 +241,18 @@ const LoginScreen = ({ navigation, route }) => {
         </Text>
       </Pressable>
 
-      <View style={styles.googleWrap}>
-        <GoogleContinueButton
-          navigation={navigation}
-          disabled={loading}
-          onError={setErrorText}
-          inAuthStack
-          showOr
-          mode="login"
-        />
-      </View>
+      {hideGoogle ? null : (
+        <View style={styles.googleWrap}>
+          <GoogleContinueButton
+            navigation={navigation}
+            disabled={loading}
+            onError={setErrorText}
+            inAuthStack
+            showOr
+            mode="login"
+          />
+        </View>
+      )}
 
       <Pressable
         onPress={() => navigation.navigate('PhoneLogin')}

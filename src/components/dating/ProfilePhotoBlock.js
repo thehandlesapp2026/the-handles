@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '../../theme';
 import CircleControl from './CircleControl';
@@ -11,6 +11,7 @@ const ProfilePhotoBlock = ({
   height = 460,
   onLike,
   onPress,
+  onDoubleLike,
   liked = false,
   heartsActive = false,
   onHeartsDone,
@@ -19,11 +20,29 @@ const ProfilePhotoBlock = ({
   const { theme } = useTheme();
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const lastTap = useRef(0);
+
+  const handlePress = () => {
+    const now = Date.now();
+    if (onDoubleLike && now - lastTap.current < 280) {
+      lastTap.current = 0;
+      onDoubleLike();
+      return;
+    }
+    lastTap.current = now;
+    if (onDoubleLike && onPress) {
+      setTimeout(() => {
+        if (lastTap.current === now) onPress();
+      }, 280);
+      return;
+    }
+    onPress?.();
+  };
 
   return (
     <Pressable
-      onPress={onPress}
-      disabled={!onPress}
+      onPress={handlePress}
+      disabled={!onPress && !onDoubleLike}
       style={[
         styles.wrap,
         {

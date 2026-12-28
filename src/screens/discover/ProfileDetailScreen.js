@@ -14,6 +14,9 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { SvgXml } from 'react-native-svg';
+import { DISCOVER_BOOKMARK } from '../../assets/figma/svgs';
+import GreetingNoteSheet from '../../components/dating/GreetingNoteSheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AppText from '../../components/AppText';
 import SuccessMoment from '../../components/SuccessMoment';
@@ -34,7 +37,7 @@ import {
 } from '../../components/icons/SvgIcon';
 import { getDiscoverProfile, likeProfile, likeStatus } from '../../services/accountService';
 import LikesPaywall from '../../components/subscription/LikesPaywall';
-import { EmptyStateCard } from '../../components/EmptyStateArt';
+import { EmptyStateCard, PremiumUpgradeGate } from '../../components/EmptyStateArt';
 import {
   isFreeLikesExhausted,
   isPremiumLikes,
@@ -49,6 +52,7 @@ import { BrandFont } from '../../theme/fonts';
 import { showAppAlert } from '../../components/AppAlertHost';
 import ProfileVoicePromptCard from '../../components/profile/ProfileVoicePromptCard';
 import ProfileVideoCard from '../../components/profile/ProfileVideoCard';
+import FloatingHearts from '../../components/FloatingHearts';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 const PAGE_PAD = 20;
@@ -109,12 +113,15 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   const [success, setSuccess] = useState({ visible: false, title: '', message: '' });
   const [heartsPhotoIndex, setHeartsPhotoIndex] = useState(null);
   const heartsTimer = useRef(null);
+  const viewerTapRef = useRef(0);
   const [me, setMe] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [viewerIndex, setViewerIndex] = useState(null);
   const [entitlement, setEntitlement] = useState(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [likesCapHit, setLikesCapHit] = useState(false);
+  const [greetingOpen, setGreetingOpen] = useState(false);
+  const [greetGateOpen, setGreetGateOpen] = useState(false);
 
   const unverified = Boolean(
     me?.user && (!me.user.emailVerified || !me.user.faceVerified),
@@ -170,6 +177,84 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     }
     navigation.navigate('FaceVerify');
   }, [me?.user?.email, me?.user?.emailVerified, navigation]);
+
+  const canGreet = Boolean(entitlement?.canGreet);
+
+  const openGreeting = useCallback(() => {
+    if (!showPhotoLike || !userId) return;
+    if (unverified) {
+      goVerification();
+      return;
+    }
+    setGreetingOpen(true);
+  }, [goVerification, showPhotoLike, unverified, userId]);
+
+  const sendGreeting = useCallback(
+    async (comment) => {
+      if (!userId || busy) return;
+      const note = String(comment || '').trim();
+      if (!note) return;
+      if (!canGreet) {
+        setGreetingOpen(false);
+        setGreetGateOpen(true);
+        return;
+      }
+      setBusy(true);
+      try {
+        const result = await likeProfile(userId, {
+          kind: 'greeting',
+          photoIndex: 0,
+          comment: note,
+        });
+        setGreetingOpen(false);
+        const merged = mergeLikeEntitlement(entitlement, result?.entitlement);
+        setEntitlement(merged);
+        setProfile((prev) =>
+          prev
+            ? {
+                ...prev,
+                likedByMe: true,
+                canChat: Boolean(result?.matched || prev.likedMe),
+                conversationId: result?.conversationId || prev.conversationId,
+              }
+            : prev,
+        );
+        if (result?.matched) {
+          setSuccess({
+            visible: true,
+            title: 'It’s a match!',
+            message: 'You can chat with each other now.',
+          });
+        } else {
+          setSuccess({
+            visible: true,
+            title: 'Greeting sent',
+            message: 'They’ll see your hello in Likes.',
+          });
+        }
+      } catch (error) {
+        const code = error?.response?.data?.data?.code;
+        if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
+          setGreetingOpen(false);
+          goVerification();
+          return;
+        }
+        if (
+          code === 'LIKES_EXHAUSTED' ||
+          code === 'GREETINGS_EXHAUSTED' ||
+          code === 'SUBSCRIPTION_REQUIRED'
+        ) {
+          setGreetingOpen(false);
+          setGreetGateOpen(true);
+          return;
+        }
+        setErrorText(error?.response?.data?.message || 'Greeting not sent. Try again.');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, canGreet, entitlement, goDiscoverCap, goPlans, goVerification, userId],
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -349,18 +434,22 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         return;
       }
       const photoIndex = Number.isFinite(item?.index) ? item.index : 0;
-      if (busy || profile?.likedByMe) return;
+      if (profile?.likedByMe) {
+        playPhotoHearts(photoIndex);
+        return;
+      }
+      if (busy) return;
       if (!isPremiumLikes(entitlement) && (likesCapHit || isFreeLikesExhausted(entitlement))) {
         goDiscoverCap();
         return;
       }
       setBusy(true);
+      playPhotoHearts(photoIndex);
       try {
         const result = await likeProfile(userId, {
           kind: 'like',
           photoIndex,
         });
-        playPhotoHearts(photoIndex);
         const merged = mergeLikeEntitlement(entitlement, result?.entitlement);
         setEntitlement(merged);
         setProfile((prev) =>
@@ -623,7 +712,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     );
   };
 
-  const bottomPad = Math.max(insets.bottom, 24) + 28;
+  const bottomPad = Math.max(insets.bottom, 24) + (showPhotoLike ? 96 : 28);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -674,6 +763,9 @@ const ProfileDetailScreen = ({ navigation, route }) => {
                   liked={Boolean(profile?.likedByMe)}
                   heartsActive={heartsPhotoIndex === index}
                   onPress={() => setViewerIndex(index)}
+                  onDoubleLike={
+                    canLike ? () => sendLike({ type: 'photo', uri, index }) : undefined
+                  }
                   onLike={
                     showPhotoLike
                       ? () => sendLike({ type: 'photo', uri, index })
@@ -730,6 +822,39 @@ const ProfileDetailScreen = ({ navigation, route }) => {
           ) : null} */}
         </ScrollView>
       )}
+
+      {showPhotoLike ? (
+        <Pressable
+          onPress={openGreeting}
+          disabled={busy}
+          style={[
+            styles.greetDock,
+            { left: PAGE_PAD, bottom: Math.max(insets.bottom, 8) + 88 },
+          ]}
+          accessibilityLabel="Send greeting"
+        >
+          <SvgXml xml={DISCOVER_BOOKMARK} width={46} height={46} />
+        </Pressable>
+      ) : null}
+
+      <GreetingNoteSheet
+        visible={greetingOpen}
+        photoUri={photos[0]}
+        loading={busy}
+        onClose={() => {
+          if (!busy) setGreetingOpen(false);
+        }}
+        onSend={sendGreeting}
+      />
+
+      <PremiumUpgradeGate
+        visible={greetGateOpen}
+        onClose={() => setGreetGateOpen(false)}
+        onBuyPlan={() => {
+          setGreetGateOpen(false);
+          goPlans();
+        }}
+      />
 
       <LikesPaywall
         visible={paywallOpen}
@@ -798,10 +923,26 @@ const ProfileDetailScreen = ({ navigation, route }) => {
               index,
             })}
             keyExtractor={(uri, i) => `viewer-${i}-${uri}`}
-            renderItem={({ item }) => (
-              <View style={styles.viewerPage}>
+            renderItem={({ item, index }) => (
+              <Pressable
+                style={styles.viewerPage}
+                onPress={() => {
+                  if (!canLike) return;
+                  const now = Date.now();
+                  if (now - (viewerTapRef.current || 0) < 280) {
+                    viewerTapRef.current = 0;
+                    sendLike({ type: 'photo', uri: item, index });
+                    return;
+                  }
+                  viewerTapRef.current = now;
+                }}
+              >
                 <Image source={{ uri: item }} style={styles.viewerImage} resizeMode="contain" />
-              </View>
+                <FloatingHearts
+                  active={heartsPhotoIndex === index}
+                  riseFromBottom={false}
+                />
+              </Pressable>
             )}
           />
           {canLike && viewerIndex != null ? (
@@ -811,7 +952,6 @@ const ProfileDetailScreen = ({ navigation, route }) => {
                 background={ACCENT}
                 onPress={() => {
                   const idx = viewerIndex || 0;
-                  setViewerIndex(null);
                   sendLike({ type: 'photo', uri: photos[idx], index: idx });
                 }}
               >
@@ -1011,6 +1151,21 @@ const styles = StyleSheet.create({
   viewerLikeWrap: {
     position: 'absolute',
     alignSelf: 'center',
+  },
+  greetDock: {
+    position: 'absolute',
+    zIndex: 20,
+    elevation: 12,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.94)',
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
   },
 });
 

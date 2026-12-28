@@ -28,6 +28,17 @@ export const openVerifyEmail = (email) => {
   navigationRef.navigate('VerifyEmail', email ? { email } : {});
 };
 
+/** Opens Terms or Privacy from login, signup, profile, or settings. */
+export const openLegalDocument = (doc = 'terms', navigation) => {
+  const params = { doc: doc === 'privacy' ? 'privacy' : 'terms' };
+  if (navigation?.navigate) {
+    navigation.navigate('LegalDocument', params);
+    return;
+  }
+  if (!navigationRef.isReady()) return;
+  navigationRef.navigate('LegalDocument', params);
+};
+
 export const queuePushNavigation = (data = {}) => {
   pendingPush = data;
 };

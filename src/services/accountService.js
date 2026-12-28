@@ -16,6 +16,18 @@ export const listDiscoverProfiles = async (filters = {}) => {
           intention: filters.intention,
           city: filters.city || undefined,
           distanceKm: filters.distanceKm,
+          originLat:
+            filters.originLat == null ||
+            filters.originLat === '' ||
+            Number(filters.originLat) === 0
+              ? undefined
+              : Number(filters.originLat),
+          originLng:
+            filters.originLng == null ||
+            filters.originLng === '' ||
+            Number(filters.originLng) === 0
+              ? undefined
+              : Number(filters.originLng),
           drinking: filters.drinking,
           smoking: filters.smoking,
           religion: filters.religion,
@@ -61,6 +73,16 @@ export const likeProfile = async (toUserId, extras = {}) => {
     photoIndex: extras.photoIndex,
     comment: extras.comment,
   });
+  return data?.data;
+};
+
+export const passProfile = async (toUserId) => {
+  const { data } = await apiClient.post('/likes/pass', { toUserId });
+  return data?.data;
+};
+
+export const undoLastSwipe = async () => {
+  const { data } = await apiClient.post('/likes/undo');
   return data?.data;
 };
 

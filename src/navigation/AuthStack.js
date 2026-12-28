@@ -10,6 +10,7 @@ import SignupWizardScreen from '../screens/auth/signup/SignupWizardScreen';
 import PronounsStepScreen from '../screens/auth/signup/PronounsStepScreen';
 import SexualityStepScreen from '../screens/auth/signup/SexualityStepScreen';
 import CountryCodeScreen from '../screens/auth/CountryCodeScreen';
+import LegalDocumentScreen from '../screens/legal/LegalDocumentScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -48,6 +49,11 @@ const AuthStack = () => (
     />
     <Stack.Screen name="PhoneVerify" component={PhoneVerifyScreen} />
     <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
+    <Stack.Screen
+      name="LegalDocument"
+      component={LegalDocumentScreen}
+      options={{ animation: 'slide_from_right' }}
+    />
   </Stack.Navigator>
 );
 
