@@ -75,6 +75,13 @@ const resolvePhotoUrl = (raw) => {
   if (url.startsWith('/')) return `${String(API_ORIGIN || '').replace(/\/$/, '')}${url}`;
   return url;
 };
+
+const prefetchPhoto = (uri) => {
+  const url = String(uri || '').trim();
+  if (!url || !/^(https?:|data:)/i.test(url)) return Promise.resolve(false);
+  return Image.prefetch(url).catch(() => false);
+};
+
 /** Figma card width baseline; height fills ~90% of the Discover stage. */
 const FIGMA_CARD_W = 372;
 /** Figma Rectangle 2558 — teal info tab height 61. */
@@ -182,6 +189,7 @@ const DiscoverScreen = ({ navigation, route }) => {
   const [likesCapHit, setLikesCapHit] = useState(false);
   const [hintsOn, setHintsOn] = useState(true);
   const [hintsDismissed, setHintsDismissed] = useState(false);
+  const [readyPhotoKey, setReadyPhotoKey] = useState('');
 
   useEffect(() => subscribeSessionMe((data) => {
     if (data?.user) setMe(data);
@@ -215,8 +223,6 @@ const DiscoverScreen = ({ navigation, route }) => {
   const likeGlow = useRef(new Animated.Value(0)).current;
   const likeWave1Scale = useRef(new Animated.Value(0.4)).current;
   const likeWave1Opacity = useRef(new Animated.Value(0)).current;
-  const likeWave2Scale = useRef(new Animated.Value(0.4)).current;
-  const likeWave2Opacity = useRef(new Animated.Value(0)).current;
   const passMarkScale = useRef(new Animated.Value(0.35)).current;
   const passMarkOpacity = useRef(new Animated.Value(0)).current;
   const passRotate = useRef(new Animated.Value(0)).current;
@@ -289,14 +295,47 @@ const DiscoverScreen = ({ navigation, route }) => {
     cardDrag.setValue(0);
   }, [cardDrag, photoFade, profileId]);
   const profileAge = resolveAge(profile);
-  const photos = (profile?.photos || []).map(resolvePhotoUrl).filter(Boolean);
-  const poster = resolvePhotoUrl(profile?.profileVideoPosterUrl || profile?.videoPoster || '');
-  const gallery = photos.length ? photos : poster ? [poster] : [];
-  const activePhoto = gallery[Math.min(photoIndex, Math.max(gallery.length - 1, 0))] || '';
+  const photosKey = JSON.stringify(profile?.photos || []);
+  const posterRaw = profile?.profileVideoPosterUrl || profile?.videoPoster || '';
+  const gallery = useMemo(() => {
+    let rawPhotos = [];
+    try {
+      rawPhotos = JSON.parse(photosKey);
+    } catch {
+      rawPhotos = [];
+    }
+    const photos = (Array.isArray(rawPhotos) ? rawPhotos : [])
+      .map(resolvePhotoUrl)
+      .filter(Boolean);
+    const poster = resolvePhotoUrl(posterRaw);
+    return photos.length ? photos : poster ? [poster] : [];
+  }, [photosKey, posterRaw]);
+  const safePhotoIndex = Math.min(photoIndex, Math.max(gallery.length - 1, 0));
+  const activePhoto = gallery[safePhotoIndex] || '';
+  const nextPhotoUri =
+    gallery.length > 1 ? gallery[(safePhotoIndex + 1) % gallery.length] : '';
+  const activePhotoKey = `${profileId}:${safePhotoIndex}:${activePhoto}`;
+  const currentPhotoReady = Boolean(activePhoto) && readyPhotoKey === activePhotoKey;
   const segments = useMemo(
     () => Array.from({ length: Math.max(gallery.length, 1) }, (_, i) => i),
     [gallery.length],
   );
+
+  useEffect(() => {
+    if (!currentPhotoReady || gallery.length < 2) return undefined;
+    let cancelled = false;
+    (async () => {
+      for (let step = 1; step < gallery.length; step += 1) {
+        if (cancelled) return;
+        const uri = gallery[(safePhotoIndex + step) % gallery.length];
+        if (!uri || uri === activePhoto) continue;
+        await prefetchPhoto(uri);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activePhoto, currentPhotoReady, gallery, safePhotoIndex]);
 
   const refreshLikes = useCallback(async () => {
     try {
@@ -572,144 +611,133 @@ const DiscoverScreen = ({ navigation, route }) => {
       });
     });
 
+  const waitFrame = () =>
+    new Promise((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
+
   const playLikeHeart = () =>
     new Promise((resolve) => {
-      Promise.all([
-        measureInWindow(cardBoxRef),
-        measureInWindow(fxHostRef),
-      ]).then(([card, host]) => {
-          const ox = host?.x || 0;
-          const oy = host?.y || 0;
-          const box = card
-            ? { x: card.x - ox, y: card.y - oy, w: card.w, h: card.h }
-            : { x: 16, y: 96, w: SCREEN_W - 32, h: Math.round(SCREEN_H * 0.48) };
-          const start = { x: box.w / 2, y: box.h - 28 };
-          const lift = box.h / 2 - start.y;
-          const HEART_BASE = 220;
-          const coverScale = Math.min(box.w, box.h) / HEART_BASE;
-          setLikeBox(box);
-          setLikeOrigin(start);
-          likeTx.setValue(0);
-          likeTy.setValue(0);
-          likeScale.setValue(0.18);
-          likeOpacity.setValue(0);
-          likeGlow.setValue(0);
-          likeWave1Scale.setValue(0.35);
-          likeWave1Opacity.setValue(0);
-          likeWave2Scale.setValue(0.35);
-          likeWave2Opacity.setValue(0);
-          setLikeFxOn(true);
-          requestAnimationFrame(() => {
+      const run = async () => {
+        cardDrag.setValue(0);
+        let card = await measureInWindow(cardBoxRef);
+        let host = await measureInWindow(fxHostRef);
+        if (!card || !host || card.w < 40 || card.h < 40) {
+          await waitFrame();
+          card = (await measureInWindow(cardBoxRef)) || card;
+          host = (await measureInWindow(fxHostRef)) || host;
+        }
+        const ox = host?.x || 0;
+        const oy = host?.y || 0;
+        const box = card
+          ? { x: card.x - ox, y: card.y - oy, w: card.w, h: card.h }
+          : { x: 16, y: 96, w: SCREEN_W - 32, h: Math.round(SCREEN_H * 0.48) };
+        const start = { x: box.w / 2, y: box.h - 28 };
+        const lift = box.h / 2 - start.y;
+        const HEART_BASE = 220;
+        const coverScale = Math.min(box.w, box.h) / HEART_BASE;
+        setLikeBox(box);
+        setLikeOrigin(start);
+        likeTx.setValue(0);
+        likeTy.setValue(0);
+        likeScale.setValue(0.18);
+        likeOpacity.setValue(0);
+        likeGlow.setValue(0);
+        likeWave1Scale.setValue(0.35);
+        likeWave1Opacity.setValue(0);
+        setLikeFxOn(true);
+        await waitFrame();
+        await waitFrame();
+        Animated.sequence([
+          Animated.parallel([
+            Animated.timing(likeOpacity, {
+              toValue: 1,
+              duration: 150,
+              easing: Easing.out(Easing.quad),
+              useNativeDriver: true,
+            }),
+            Animated.timing(likeScale, {
+              toValue: 0.34,
+              duration: 150,
+              easing: Easing.out(Easing.quad),
+              useNativeDriver: true,
+            }),
+          ]),
+          Animated.parallel([
+            Animated.timing(likeTy, {
+              toValue: lift,
+              duration: 340,
+              easing: Easing.out(Easing.cubic),
+              useNativeDriver: true,
+            }),
+            Animated.timing(likeScale, {
+              toValue: 0.5,
+              duration: 340,
+              easing: Easing.out(Easing.quad),
+              useNativeDriver: true,
+            }),
+          ]),
+          Animated.parallel([
             Animated.sequence([
-              Animated.parallel([
-                Animated.timing(likeOpacity, {
-                  toValue: 1,
-                  duration: 150,
-                  easing: Easing.out(Easing.quad),
-                  useNativeDriver: true,
-                }),
-                Animated.timing(likeScale, {
-                  toValue: 0.34,
-                  duration: 150,
-                  easing: Easing.out(Easing.quad),
-                  useNativeDriver: true,
-                }),
-              ]),
-              Animated.parallel([
-                Animated.timing(likeTy, {
-                  toValue: lift,
-                  duration: 340,
-                  easing: Easing.out(Easing.cubic),
-                  useNativeDriver: true,
-                }),
-                Animated.timing(likeScale, {
-                  toValue: 0.5,
-                  duration: 340,
-                  easing: Easing.out(Easing.quad),
-                  useNativeDriver: true,
-                }),
-              ]),
-              Animated.parallel([
-                Animated.sequence([
-                  Animated.timing(likeScale, {
-                    toValue: 0.9,
-                    duration: 280,
-                    easing: Easing.out(Easing.cubic),
-                    useNativeDriver: true,
-                  }),
-                  Animated.timing(likeScale, {
-                    toValue: 0.58,
-                    duration: 200,
-                    easing: Easing.inOut(Easing.quad),
-                    useNativeDriver: true,
-                  }),
-                ]),
-                Animated.timing(likeWave1Scale, {
-                  toValue: 1.55,
-                  duration: 500,
-                  easing: Easing.out(Easing.cubic),
-                  useNativeDriver: true,
-                }),
-                Animated.sequence([
-                  Animated.timing(likeWave1Opacity, {
-                    toValue: 0.95,
-                    duration: 90,
-                    useNativeDriver: true,
-                  }),
-                  Animated.timing(likeWave1Opacity, {
-                    toValue: 0,
-                    duration: 410,
-                    easing: Easing.out(Easing.quad),
-                    useNativeDriver: true,
-                  }),
-                ]),
-              ]),
-              Animated.parallel([
-                Animated.sequence([
-                  Animated.timing(likeScale, {
-                    toValue: 1.12,
-                    duration: 300,
-                    easing: Easing.out(Easing.cubic),
-                    useNativeDriver: true,
-                  }),
-                  Animated.timing(likeScale, {
-                    toValue: Math.max(coverScale, 1.05),
-                    duration: 280,
-                    easing: Easing.out(Easing.quad),
-                    useNativeDriver: true,
-                  }),
-                ]),
-                Animated.timing(likeWave2Scale, {
-                  toValue: 1.85,
-                  duration: 600,
-                  easing: Easing.out(Easing.cubic),
-                  useNativeDriver: true,
-                }),
-                Animated.sequence([
-                  Animated.timing(likeWave2Opacity, {
-                    toValue: 0.9,
-                    duration: 100,
-                    useNativeDriver: true,
-                  }),
-                  Animated.timing(likeWave2Opacity, {
-                    toValue: 0,
-                    duration: 500,
-                    easing: Easing.out(Easing.quad),
-                    useNativeDriver: true,
-                  }),
-                ]),
-                Animated.timing(likeGlow, {
-                  toValue: 0.36,
-                  duration: 600,
-                  easing: Easing.out(Easing.quad),
-                  useNativeDriver: true,
-                }),
-              ]),
-              Animated.delay(220),
-            ]).start(() => resolve());
-          });
-        },
-      );
+              Animated.timing(likeScale, {
+                toValue: 0.9,
+                duration: 280,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+              }),
+              Animated.timing(likeScale, {
+                toValue: 0.58,
+                duration: 200,
+                easing: Easing.inOut(Easing.quad),
+                useNativeDriver: true,
+              }),
+            ]),
+            Animated.timing(likeWave1Scale, {
+              toValue: 1.55,
+              duration: 500,
+              easing: Easing.out(Easing.cubic),
+              useNativeDriver: true,
+            }),
+            Animated.sequence([
+              Animated.timing(likeWave1Opacity, {
+                toValue: 0.95,
+                duration: 90,
+                useNativeDriver: true,
+              }),
+              Animated.timing(likeWave1Opacity, {
+                toValue: 0,
+                duration: 410,
+                easing: Easing.out(Easing.quad),
+                useNativeDriver: true,
+              }),
+            ]),
+          ]),
+          Animated.parallel([
+            Animated.sequence([
+              Animated.timing(likeScale, {
+                toValue: 1.12,
+                duration: 300,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+              }),
+              Animated.timing(likeScale, {
+                toValue: Math.max(coverScale, 1.05),
+                duration: 280,
+                easing: Easing.out(Easing.quad),
+                useNativeDriver: true,
+              }),
+            ]),
+            Animated.timing(likeGlow, {
+              toValue: 0.36,
+              duration: 600,
+              easing: Easing.out(Easing.quad),
+              useNativeDriver: true,
+            }),
+          ]),
+          Animated.delay(220),
+        ]).start(() => resolve());
+      };
+      run().catch(() => resolve());
     });
 
   const playLikeFade = () =>
@@ -728,11 +756,6 @@ const DiscoverScreen = ({ navigation, route }) => {
           useNativeDriver: true,
         }),
         Animated.timing(likeWave1Opacity, {
-          toValue: 0,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-        Animated.timing(likeWave2Opacity, {
           toValue: 0,
           duration: 200,
           useNativeDriver: true,
@@ -885,7 +908,6 @@ const DiscoverScreen = ({ navigation, route }) => {
       likeOpacity.setValue(0);
       likeGlow.setValue(0);
       likeWave1Opacity.setValue(0);
-      likeWave2Opacity.setValue(0);
       if (!likeOk) likesUsedRef.current = Math.max(0, likesUsedRef.current - 1);
       const code = error?.response?.data?.data?.code;
       if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
@@ -1218,10 +1240,23 @@ const DiscoverScreen = ({ navigation, route }) => {
                       pointerEvents="none"
                       style={{ width: cardW, height: cardH, opacity: photoFade }}
                     >
+                      {currentPhotoReady && nextPhotoUri && nextPhotoUri !== activePhoto ? (
+                        <Image
+                          source={{ uri: nextPhotoUri }}
+                          style={{
+                            position: 'absolute',
+                            width: cardW,
+                            height: cardH,
+                            opacity: 0,
+                          }}
+                          resizeMode="cover"
+                        />
+                      ) : null}
                       <Image
                         source={{ uri: activePhoto }}
                         style={{ width: cardW, height: cardH }}
                         resizeMode="cover"
+                        onLoadEnd={() => setReadyPhotoKey(activePhotoKey)}
                       />
                       <PhotoShade />
                       <BoostThunderIntro
@@ -1253,7 +1288,7 @@ const DiscoverScreen = ({ navigation, route }) => {
                     !hintsDismissed
                   }
                     height={cardH}
-                    hintBottom={fabBottom + 66 + 8}
+                    hintBottom={fabBottom + 66 + 28}
                     onFinished={finishPhotoHints}
                   />
                   <SwipeArrowCue dragX={cardDrag} />
@@ -1439,8 +1474,6 @@ const DiscoverScreen = ({ navigation, route }) => {
           likeBox={likeBox}
           likeWave1Scale={likeWave1Scale}
           likeWave1Opacity={likeWave1Opacity}
-          likeWave2Scale={likeWave2Scale}
-          likeWave2Opacity={likeWave2Opacity}
           passOn={passFxOn}
           passOrigin={passOrigin}
           passMarkScale={passMarkScale}

@@ -122,6 +122,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   const [likesCapHit, setLikesCapHit] = useState(false);
   const [greetingOpen, setGreetingOpen] = useState(false);
   const [greetGateOpen, setGreetGateOpen] = useState(false);
+  const likedRef = useRef(Boolean(route.params?.preview?.likedByMe));
 
   const unverified = Boolean(
     me?.user && (!me.user.emailVerified || !me.user.faceVerified),
@@ -209,6 +210,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         setGreetingOpen(false);
         const merged = mergeLikeEntitlement(entitlement, result?.entitlement);
         setEntitlement(merged);
+        likedRef.current = true;
         setProfile((prev) =>
           prev
             ? {
@@ -256,51 +258,62 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     [busy, canGreet, entitlement, goDiscoverCap, goPlans, goVerification, userId],
   );
 
-  useEffect(() => {
-    let mounted = true;
+  const applyLoadedProfile = useCallback((data) => {
+    setProfile((prev) => {
+      const next = { ...(prev || {}), ...(data || {}) };
+      PUBLIC_MERGE_KEYS.forEach((key) => {
+        const before = prev?.[key];
+        const after = data?.[key];
+        if (Array.isArray(before) && before.length && Array.isArray(after) && !after.length) {
+          next[key] = before;
+        } else if (
+          typeof before === 'string' &&
+          before.trim() &&
+          typeof after === 'string' &&
+          !after.trim()
+        ) {
+          next[key] = before;
+        }
+      });
+      // A like can finish before this fetch returns — never roll liked back to false.
+      if (prev?.likedByMe || likedRef.current) next.likedByMe = true;
+      likedRef.current = Boolean(next.likedByMe);
+      return next;
+    });
+  }, []);
+
+  const loadProfile = useCallback(() => {
     if (!userId) {
       setLoading(false);
-      return undefined;
+      return Promise.resolve();
     }
-
-    getDiscoverProfile(userId)
+    return getDiscoverProfile(userId)
       .then((data) => {
-        if (!mounted) return;
-        setProfile((prev) => {
-          const next = { ...(prev || {}), ...(data || {}) };
-          PUBLIC_MERGE_KEYS.forEach((key) => {
-            const before = prev?.[key];
-            const after = data?.[key];
-            if (Array.isArray(before) && before.length && Array.isArray(after) && !after.length) {
-              next[key] = before;
-            } else if (
-              typeof before === 'string' &&
-              before.trim() &&
-              typeof after === 'string' &&
-              !after.trim()
-            ) {
-              next[key] = before;
-            }
-          });
-          return next;
-        });
+        applyLoadedProfile(data);
       })
       .catch((error) => {
-        if (mounted) {
-          if (route.params?.preview) {
-            setProfile((prev) => ({ ...(prev || {}), ...route.params.preview }));
-          } else {
-            setErrorText(error?.response?.data?.message || 'Could not load profile.');
-          }
+        if (route.params?.preview) {
+          setProfile((prev) => {
+            const next = { ...(prev || {}), ...route.params.preview };
+            if (prev?.likedByMe || likedRef.current) next.likedByMe = true;
+            likedRef.current = Boolean(next.likedByMe);
+            return next;
+          });
+        } else {
+          setErrorText(error?.response?.data?.message || 'Could not load profile.');
         }
       })
       .finally(() => {
-        if (mounted) setLoading(false);
+        setLoading(false);
       });
-    return () => {
-      mounted = false;
-    };
-  }, [userId, route.params?.preview]);
+  }, [applyLoadedProfile, route.params?.preview, userId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadProfile();
+      return undefined;
+    }, [loadProfile]),
+  );
 
   const photos = useMemo(() => {
     const list = Array.isArray(profile?.photos) ? profile.photos.filter(Boolean) : [];
@@ -407,7 +420,8 @@ const ProfileDetailScreen = ({ navigation, route }) => {
     photos[0] ||
     null;
 
-  const canLike = showPhotoLike && !profile?.likedByMe && Boolean(userId);
+  const alreadyLiked = Boolean(profile?.likedByMe || likedRef.current);
+  const canLike = showPhotoLike && !alreadyLiked && Boolean(userId);
 
   const playPhotoHearts = useCallback((photoIndex) => {
     if (heartsTimer.current) clearTimeout(heartsTimer.current);
@@ -434,7 +448,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         return;
       }
       const photoIndex = Number.isFinite(item?.index) ? item.index : 0;
-      if (profile?.likedByMe) {
+      if (likedRef.current || profile?.likedByMe) {
         playPhotoHearts(photoIndex);
         return;
       }
@@ -443,8 +457,10 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         goDiscoverCap();
         return;
       }
+      likedRef.current = true;
       setBusy(true);
       playPhotoHearts(photoIndex);
+      setProfile((prev) => (prev ? { ...prev, likedByMe: true } : prev));
       try {
         const result = await likeProfile(userId, {
           kind: 'like',
@@ -475,6 +491,8 @@ const ProfileDetailScreen = ({ navigation, route }) => {
           setTimeout(() => goDiscoverCap(), 1100);
         }
       } catch (error) {
+        likedRef.current = false;
+        setProfile((prev) => (prev ? { ...prev, likedByMe: false } : prev));
         const code = error?.response?.data?.data?.code;
         if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
           goVerification();
@@ -760,16 +778,18 @@ const ProfileDetailScreen = ({ navigation, route }) => {
                 <ProfilePhotoBlock
                   uri={uri}
                   height={PHOTO_H}
-                  liked={Boolean(profile?.likedByMe)}
+                  liked={alreadyLiked}
                   heartsActive={heartsPhotoIndex === index}
                   onPress={() => setViewerIndex(index)}
                   onDoubleLike={
                     canLike ? () => sendLike({ type: 'photo', uri, index }) : undefined
                   }
                   onLike={
-                    showPhotoLike
+                    canLike
                       ? () => sendLike({ type: 'photo', uri, index })
-                      : undefined
+                      : showPhotoLike
+                        ? () => playPhotoHearts(index)
+                        : undefined
                   }
                 />
                 {afterPhoto(index)}

@@ -12,7 +12,6 @@ import InkScaffold from '../../components/layout/InkScaffold';
 import AppText from '../../components/AppText';
 import AppLoader from '../../components/AppLoader';
 import SuccessMoment from '../../components/SuccessMoment';
-import { isEmailUnverifiedError, openVerifyEmail } from '../../navigation/navigationRef';
 import {
   IconBolt,
   IconEye,
@@ -36,10 +35,8 @@ import {
 import { BrandFont } from '../../theme/fonts';
 import {
   cancelSubscription,
-  createRazorpayOrder,
   getSubscriptionMe,
   getSubscriptionPackages,
-  purchasePlan,
 } from '../../services/accountService';
 import { showAppAlert } from '../../components/AppAlertHost';
 import { buildComparison as buildPlanComparison } from '../../utils/planComparison';
@@ -774,67 +771,12 @@ const SubscriptionScreen = ({ navigation, route }) => {
       return;
     }
     purchaseLock.current = true;
-    setLoading(true);
-    setBuyingKind(kind);
     setErrorText('');
-    try {
-      if (razorpayConfigured) {
-        const order = await createRazorpayOrder(plan.id);
-        if (!order?.keyId || !order?.orderId) {
-          setErrorText('Could not start payment. Try again in a moment.');
-          return;
-        }
-        navigation.navigate('RazorpayCheckout', {
-          order,
-          planId: plan.id,
-        });
-        return;
-      }
-      await purchasePlan(plan.id);
-      setSuccess({
-        visible: true,
-        title: isBoost ? 'Boost pack added' : 'Elite active',
-        message: isBoost
-          ? `${plan.name} is ready to use from Likes.`
-          : `${plan.name} is ready. Enjoy Elite.`,
-      });
-      await refreshMe();
-    } catch (error) {
-      const code = error?.response?.data?.data?.code;
-      if (isEmailUnverifiedError(error)) {
-        openVerifyEmail();
-        return;
-      }
-      if (code === 'RAZORPAY_NOT_CONFIGURED') {
-        try {
-          await purchasePlan(plan.id);
-          setSuccess({
-            visible: true,
-            title: isBoost ? 'Boost pack added' : 'Elite active',
-            message: 'Dev checkout used — Razorpay keys can be added later.',
-          });
-          await refreshMe();
-          return;
-        } catch (inner) {
-          if (isEmailUnverifiedError(inner)) {
-            openVerifyEmail();
-            return;
-          }
-          setErrorText(inner?.response?.data?.message || 'Purchase failed.');
-          return;
-        }
-      }
-      const msg = error?.response?.data?.message || '';
-      if (/cancel/i.test(msg)) {
-        setErrorText('Purchase cancelled.');
-      } else {
-        setErrorText(msg || 'Purchase failed. Try again.');
-      }
-    } finally {
-      setLoading(false);
-      setBuyingKind(null);
-      purchaseLock.current = false;
-    }
+    navigation.navigate('CouponCheckout', {
+      plan: { ...plan, kind: isBoost ? 'boost' : plan.kind || 'subscription' },
+      kind: isBoost ? 'boost' : 'subscription',
+    });
+    purchaseLock.current = false;
   };
 
   const selectTier = (index) => {

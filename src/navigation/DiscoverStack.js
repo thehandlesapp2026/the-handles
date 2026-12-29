@@ -7,6 +7,7 @@ import FiltersScreen from '../screens/filters/FiltersScreen';
 import AdvancedMatchesScreen from '../screens/standouts/AdvancedMatchesScreen';
 import SubscriptionScreen from '../screens/subscription/SubscriptionScreen';
 import RazorpayCheckoutScreen from '../screens/subscription/RazorpayCheckoutScreen';
+import CouponCheckoutScreen from '../screens/subscription/CouponCheckoutScreen';
 import FaceVerifyScreen from '../screens/auth/FaceVerifyScreen';
 import VerifyRequiredScreen from '../screens/auth/VerifyRequiredScreen';
 
@@ -20,6 +21,7 @@ const DiscoverStack = () => (
     <Stack.Screen name="ProfileActions" component={ProfileActionsScreen} />
     <Stack.Screen name="Filters" component={FiltersScreen} />
     <Stack.Screen name="Subscription" component={SubscriptionScreen} />
+    <Stack.Screen name="CouponCheckout" component={CouponCheckoutScreen} />
     <Stack.Screen name="RazorpayCheckout" component={RazorpayCheckoutScreen} />
     <Stack.Screen name="FaceVerify" component={FaceVerifyScreen} />
     <Stack.Screen name="VerifyRequired" component={VerifyRequiredScreen} />

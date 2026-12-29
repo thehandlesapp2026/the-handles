@@ -11,7 +11,7 @@ const HEART_RED = '#FF2D55';
  * Like — Heart Pulse Explosion (clipped to the photo card):
  * 1. Small heart appears at the bottom-centre of the card.
  * 2. It moves quickly to the centre.
- * 3. Two pulses, each larger than the last.
+ * 3. One pulse wave.
  * 4. Pink glow fills the photo only (never outside the card).
  * 5. Heart + glow fade into the next profile.
  */
@@ -26,8 +26,6 @@ const DiscoverLikePassFx = ({
   likeGlow,
   likeWave1Scale,
   likeWave1Opacity,
-  likeWave2Scale,
-  likeWave2Opacity,
   passOn,
   passOrigin,
   passMarkScale,
@@ -60,7 +58,7 @@ const DiscoverLikePassFx = ({
           style={[
             styles.waveWrap,
             {
-              left: likeOrigin.x,
+              left: '50%',
               top: likeOrigin.y,
               opacity: likeWave1Opacity,
               transform: [
@@ -75,26 +73,9 @@ const DiscoverLikePassFx = ({
         </Animated.View>
         <Animated.View
           style={[
-            styles.waveWrap,
-            {
-              left: likeOrigin.x,
-              top: likeOrigin.y,
-              opacity: likeWave2Opacity,
-              transform: [
-                { translateX: likeTx },
-                { translateY: likeTy },
-                { scale: likeWave2Scale },
-              ],
-            },
-          ]}
-        >
-          <IconHeart color={HEART_RED} size={200} />
-        </Animated.View>
-        <Animated.View
-          style={[
             styles.heartWrap,
             {
-              left: likeOrigin.x,
+              left: '50%',
               top: likeOrigin.y,
               opacity: likeOpacity,
               transform: [

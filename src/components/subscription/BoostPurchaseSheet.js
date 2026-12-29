@@ -9,12 +9,9 @@ import {
 import AppText from '../AppText';
 import AppLoader from '../AppLoader';
 import { IconBolt, IconClose } from '../icons/SvgIcon';
-import { isEmailUnverifiedError, openVerifyEmail } from '../../navigation/navigationRef';
 import {
-  createRazorpayOrder,
   getSubscriptionMe,
   getSubscriptionPackages,
-  purchasePlan,
 } from '../../services/accountService';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
 import { BrandFont } from '../../theme/fonts';
@@ -67,7 +64,6 @@ const BoostPurchaseSheet = ({ visible, onClose, navigation, onPurchased }) => {
   const [index, setIndex] = useState(0);
   const [credits, setCredits] = useState(0);
   const [errorText, setErrorText] = useState('');
-  const [razorpayConfigured, setRazorpayConfigured] = useState(false);
 
   const selected = boosts[index] || null;
 
@@ -79,7 +75,6 @@ const BoostPurchaseSheet = ({ visible, onClose, navigation, onPurchased }) => {
         getSubscriptionMe().catch(() => null),
         getSubscriptionPackages().catch(() => null),
       ]);
-      setRazorpayConfigured(Boolean(me?.razorpayConfigured));
       setCredits(Math.max(0, Number(me?.boost?.credits) || 0));
       const rows = (catalog?.boosts || me?.boosts || [])
         .map(mapBoost)
@@ -99,50 +94,12 @@ const BoostPurchaseSheet = ({ visible, onClose, navigation, onPurchased }) => {
 
   const buy = async () => {
     if (!selected || loading) return;
-    setLoading(true);
     setErrorText('');
-    try {
-      if (razorpayConfigured) {
-        const order = await createRazorpayOrder(selected.id);
-        onClose?.();
-        navigation?.navigate?.('RazorpayCheckout', {
-          order,
-          planId: selected.id,
-        });
-        return;
-      }
-      await purchasePlan(selected.id);
-      onPurchased?.(selected);
-      onClose?.();
-    } catch (error) {
-      const code = error?.response?.data?.data?.code;
-      const toVerify = () => {
-        onClose?.();
-        openVerifyEmail();
-      };
-      if (isEmailUnverifiedError(error)) {
-        toVerify();
-        return;
-      }
-      if (code === 'RAZORPAY_NOT_CONFIGURED') {
-        try {
-          await purchasePlan(selected.id);
-          onPurchased?.(selected);
-          onClose?.();
-          return;
-        } catch (inner) {
-          if (isEmailUnverifiedError(inner)) {
-            toVerify();
-            return;
-          }
-          setErrorText(inner?.response?.data?.message || 'Purchase failed.');
-          return;
-        }
-      }
-      setErrorText(error?.response?.data?.message || 'Purchase failed.');
-    } finally {
-      setLoading(false);
-    }
+    onClose?.();
+    navigation?.navigate?.('CouponCheckout', {
+      plan: { ...selected, kind: 'boost' },
+      kind: 'boost',
+    });
   };
 
   const subtitle = useMemo(() => {

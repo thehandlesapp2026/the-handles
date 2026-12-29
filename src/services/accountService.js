@@ -100,8 +100,16 @@ export const skipFace = async () => {
   return data?.data;
 };
 
-export const purchasePlan = async (planId) => {
-  const { data } = await apiClient.post('/subscriptions/purchase', { planId });
+export const purchasePlan = async (planId, couponCode = '') => {
+  const { data } = await apiClient.post('/subscriptions/purchase', {
+    planId,
+    couponCode: couponCode || undefined,
+  });
+  return data?.data;
+};
+
+export const listPlanCoupons = async (planId) => {
+  const { data } = await apiClient.get('/subscriptions/coupons', { params: { planId } });
   return data?.data;
 };
 
@@ -125,9 +133,12 @@ export const activateBoost = async () => {
   return data?.data;
 };
 
-export const createRazorpayOrder = async (planId) => {
-  const { data } = await apiClient.post('/subscriptions/razorpay/order', { planId });
-  return data?.data?.order;
+export const createRazorpayOrder = async (planId, couponCode = '') => {
+  const { data } = await apiClient.post('/subscriptions/razorpay/order', {
+    planId,
+    couponCode: couponCode || undefined,
+  });
+  return data?.data;
 };
 
 export const verifyRazorpayPayment = async (payload) => {

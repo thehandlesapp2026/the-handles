@@ -7,6 +7,7 @@ import DeleteAccountScreen from '../screens/settings/DeleteAccountScreen';
 import FiltersScreen from '../screens/filters/FiltersScreen';
 import SubscriptionScreen from '../screens/subscription/SubscriptionScreen';
 import RazorpayCheckoutScreen from '../screens/subscription/RazorpayCheckoutScreen';
+import CouponCheckoutScreen from '../screens/subscription/CouponCheckoutScreen';
 import DiscoverScreen from '../screens/discover/DiscoverScreen';
 import FaceVerifyScreen from '../screens/auth/FaceVerifyScreen';
 import NotificationsScreen from '../screens/settings/NotificationsScreen';
@@ -28,6 +29,7 @@ const ProfileStack = () => (
     <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
     <Stack.Screen name="Filters" component={FiltersScreen} />
     <Stack.Screen name="Subscription" component={SubscriptionScreen} />
+    <Stack.Screen name="CouponCheckout" component={CouponCheckoutScreen} />
     <Stack.Screen name="RazorpayCheckout" component={RazorpayCheckoutScreen} />
     <Stack.Screen name="FaceVerify" component={FaceVerifyScreen} />
     <Stack.Screen name="VerifyRequired" component={VerifyRequiredScreen} />
