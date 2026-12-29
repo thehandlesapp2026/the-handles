@@ -49,7 +49,7 @@ const androidActionsFor = (type, actions) => {
   if (fromPayload.length) return fromPayload;
 
   const t = String(type || '').toLowerCase();
-  if (t === 'liked_you' || t === 'new_like') {
+  if (t === 'liked_you' || t === 'new_like' || t === 'greeting_you') {
     return [
       { title: 'View Likes', pressAction: { id: 'VIEW_LIKES' } },
       { title: 'Elite', pressAction: { id: 'OPEN_SUBSCRIPTION' } },

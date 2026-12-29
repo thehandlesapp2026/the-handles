@@ -29,6 +29,7 @@ const QUIET_TYPES = new Set([
 
 const SOCIAL_TYPES = new Set([
   'liked_you',
+  'greeting_you',
   'new_like',
   'new_match',
   'match',

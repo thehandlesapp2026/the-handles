@@ -1,5 +1,6 @@
 import React from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
+import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { IconClose, IconHeart } from '../icons/SvgIcon';
 
 const HEART_RED = '#FF2D55';
@@ -23,6 +24,10 @@ const DiscoverLikePassFx = ({
   likeScale,
   likeOpacity,
   likeGlow,
+  likeWave1Scale,
+  likeWave1Opacity,
+  likeWave2Scale,
+  likeWave2Opacity,
   passOn,
   passOrigin,
   passMarkScale,
@@ -53,6 +58,40 @@ const DiscoverLikePassFx = ({
         />
         <Animated.View
           style={[
+            styles.waveWrap,
+            {
+              left: likeOrigin.x,
+              top: likeOrigin.y,
+              opacity: likeWave1Opacity,
+              transform: [
+                { translateX: likeTx },
+                { translateY: likeTy },
+                { scale: likeWave1Scale },
+              ],
+            },
+          ]}
+        >
+          <IconHeart color="#FF6B8A" size={200} />
+        </Animated.View>
+        <Animated.View
+          style={[
+            styles.waveWrap,
+            {
+              left: likeOrigin.x,
+              top: likeOrigin.y,
+              opacity: likeWave2Opacity,
+              transform: [
+                { translateX: likeTx },
+                { translateY: likeTy },
+                { scale: likeWave2Scale },
+              ],
+            },
+          ]}
+        >
+          <IconHeart color={HEART_RED} size={200} />
+        </Animated.View>
+        <Animated.View
+          style={[
             styles.heartWrap,
             {
               left: likeOrigin.x,
@@ -66,6 +105,16 @@ const DiscoverLikePassFx = ({
             },
           ]}
         >
+          <Svg width={220} height={220} style={StyleSheet.absoluteFill}>
+            <Defs>
+              <RadialGradient id="likeHeartAura" cx="50%" cy="50%" r="50%">
+                <Stop offset="0%" stopColor={HEART_RED} stopOpacity="0.5" />
+                <Stop offset="45%" stopColor="#FF6B8A" stopOpacity="0.28" />
+                <Stop offset="100%" stopColor={HEART_RED} stopOpacity="0" />
+              </RadialGradient>
+            </Defs>
+            <Circle cx={110} cy={110} r={108} fill="url(#likeHeartAura)" />
+          </Svg>
           <View style={styles.heartGlow}>
             <IconHeart color={HEART_RED} size={200} filled />
           </View>
@@ -116,6 +165,15 @@ const styles = StyleSheet.create({
     backgroundColor: HEART_RED,
   },
   heartWrap: {
+    position: 'absolute',
+    width: 220,
+    height: 220,
+    marginLeft: -110,
+    marginTop: -110,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  waveWrap: {
     position: 'absolute',
     width: 220,
     height: 220,

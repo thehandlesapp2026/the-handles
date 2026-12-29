@@ -125,10 +125,11 @@ const PhotoUploadStep = ({
     setPhotoSizes((prev) => ({ ...prev, [uri]: bytes }));
   };
 
+  const sizeErrorText = (bytes) =>
+    `This photo is ${formatMb(bytes)}. The app only accepts photos under 2 MB.`;
+
   const rejectLarge = (bytes) => {
-    const msg = `This photo is ${formatMb(bytes)}. Use a photo under 2 MB (1.5 MB or smaller is best).`;
-    setPickWarning(msg);
-    showAppAlert('Photo too large', msg);
+    setPickWarning(sizeErrorText(bytes));
   };
 
   const acceptPrepared = async (uri) => {
@@ -149,6 +150,11 @@ const PhotoUploadStep = ({
     }
     if (asset.type && !String(asset.type).startsWith('image/') && !asset.mime?.startsWith('image/')) {
       showAppAlert('Invalid file', 'Please choose an image file only.');
+      return false;
+    }
+    const size = Number(asset.fileSize || asset.size) || 0;
+    if (size > MAX_BYTES) {
+      rejectLarge(size);
       return false;
     }
     return true;
@@ -355,9 +361,10 @@ const PhotoUploadStep = ({
   const filled = slots.filter(Boolean).length;
   const busy = loading || preparing;
   const legalOk = !requireLegalAccept || legalAccepted;
-  const submitReady = Boolean(filled && !busy && canContinue && legalOk);
   const sized = slots.map((uri) => (uri ? photoSizes[uri] : 0)).filter(Boolean);
   const largest = sized.length ? Math.max(...sized) : 0;
+  const overLimit = sized.some((n) => n > MAX_BYTES) || /under 2 MB/i.test(pickWarning);
+  const submitReady = Boolean(filled && !busy && canContinue && legalOk && !overLimit);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom + 16 }]}>
@@ -393,15 +400,9 @@ const PhotoUploadStep = ({
       <AppText align="center" style={styles.subtitle}>
         Each photo must be under 2 MB. 1.5 MB or smaller uploads best.
       </AppText>
-      {largest > 0 ? (
+      {largest > 0 && !pickWarning ? (
         <AppText align="center" style={styles.sizeInfo}>
-          {`Largest selected: ${formatMb(largest)}${largest > IDEAL_BYTES ? ' — over the 1.5 MB ideal' : ''}`}
-        </AppText>
-      ) : null}
-
-      {pickWarning ? (
-        <AppText align="center" style={styles.warn}>
-          {pickWarning}
+          {`Largest selected: ${formatMb(largest)}`}
         </AppText>
       ) : null}
 
@@ -469,6 +470,15 @@ const PhotoUploadStep = ({
             );
           })}
         </View>
+
+        {pickWarning ? (
+          <View style={styles.sizeErrorWrap}>
+            <View style={styles.sizeErrorLine} />
+            <AppText align="center" style={styles.sizeError}>
+              {pickWarning}
+            </AppText>
+          </View>
+        ) : null}
 
         {preparing || loading ? (
           <View style={styles.uploadingRow}>
@@ -665,8 +675,26 @@ const styles = StyleSheet.create({
   warn: {
     marginBottom: 8,
     fontSize: 12,
-    color: '#B25E00',
+    color: '#D92D20',
     lineHeight: 16,
+  },
+  sizeErrorWrap: {
+    width: '100%',
+    marginTop: 12,
+    paddingHorizontal: 8,
+  },
+  sizeErrorLine: {
+    height: 1.5,
+    backgroundColor: '#D92D20',
+    marginBottom: 8,
+  },
+  sizeError: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#D92D20',
+    fontFamily: BrandFont.ui,
+    fontWeight: '600',
+    textAlign: 'center',
   },
   stage: {
     flex: 1,

@@ -117,7 +117,12 @@ export const openFromPushData = (data = {}) => {
     }
   }
 
-  if (actionId === 'VIEW_LIKES' || route === 'Likes' || type === 'liked_you') {
+  if (
+    actionId === 'VIEW_LIKES' ||
+    route === 'Likes' ||
+    type === 'liked_you' ||
+    type === 'greeting_you'
+  ) {
     if (actionId === 'OPEN_SUBSCRIPTION') {
       navigationRef.navigate('MainTabs', { screen: 'Elite' });
       return;

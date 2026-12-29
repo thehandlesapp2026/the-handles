@@ -213,6 +213,10 @@ const DiscoverScreen = ({ navigation, route }) => {
   const likeOpacity = useRef(new Animated.Value(0)).current;
   const likeRotate = useRef(new Animated.Value(0)).current;
   const likeGlow = useRef(new Animated.Value(0)).current;
+  const likeWave1Scale = useRef(new Animated.Value(0.4)).current;
+  const likeWave1Opacity = useRef(new Animated.Value(0)).current;
+  const likeWave2Scale = useRef(new Animated.Value(0.4)).current;
+  const likeWave2Opacity = useRef(new Animated.Value(0)).current;
   const passMarkScale = useRef(new Animated.Value(0.35)).current;
   const passMarkOpacity = useRef(new Animated.Value(0)).current;
   const passRotate = useRef(new Animated.Value(0)).current;
@@ -590,19 +594,23 @@ const DiscoverScreen = ({ navigation, route }) => {
           likeScale.setValue(0.18);
           likeOpacity.setValue(0);
           likeGlow.setValue(0);
+          likeWave1Scale.setValue(0.35);
+          likeWave1Opacity.setValue(0);
+          likeWave2Scale.setValue(0.35);
+          likeWave2Opacity.setValue(0);
           setLikeFxOn(true);
           requestAnimationFrame(() => {
             Animated.sequence([
               Animated.parallel([
                 Animated.timing(likeOpacity, {
                   toValue: 1,
-                  duration: 110,
+                  duration: 150,
                   easing: Easing.out(Easing.quad),
                   useNativeDriver: true,
                 }),
                 Animated.timing(likeScale, {
                   toValue: 0.34,
-                  duration: 110,
+                  duration: 150,
                   easing: Easing.out(Easing.quad),
                   useNativeDriver: true,
                 }),
@@ -610,44 +618,94 @@ const DiscoverScreen = ({ navigation, route }) => {
               Animated.parallel([
                 Animated.timing(likeTy, {
                   toValue: lift,
-                  duration: 260,
+                  duration: 340,
                   easing: Easing.out(Easing.cubic),
                   useNativeDriver: true,
                 }),
                 Animated.timing(likeScale, {
                   toValue: 0.5,
-                  duration: 260,
+                  duration: 340,
                   easing: Easing.out(Easing.quad),
                   useNativeDriver: true,
                 }),
               ]),
-              Animated.timing(likeScale, {
-                toValue: 0.86,
-                duration: 200,
-                easing: Easing.out(Easing.cubic),
-                useNativeDriver: true,
-              }),
-              Animated.timing(likeScale, {
-                toValue: 0.62,
-                duration: 130,
-                easing: Easing.inOut(Easing.quad),
-                useNativeDriver: true,
-              }),
               Animated.parallel([
-                Animated.timing(likeScale, {
-                  toValue: coverScale,
-                  duration: 340,
+                Animated.sequence([
+                  Animated.timing(likeScale, {
+                    toValue: 0.9,
+                    duration: 280,
+                    easing: Easing.out(Easing.cubic),
+                    useNativeDriver: true,
+                  }),
+                  Animated.timing(likeScale, {
+                    toValue: 0.58,
+                    duration: 200,
+                    easing: Easing.inOut(Easing.quad),
+                    useNativeDriver: true,
+                  }),
+                ]),
+                Animated.timing(likeWave1Scale, {
+                  toValue: 1.55,
+                  duration: 500,
                   easing: Easing.out(Easing.cubic),
                   useNativeDriver: true,
                 }),
+                Animated.sequence([
+                  Animated.timing(likeWave1Opacity, {
+                    toValue: 0.95,
+                    duration: 90,
+                    useNativeDriver: true,
+                  }),
+                  Animated.timing(likeWave1Opacity, {
+                    toValue: 0,
+                    duration: 410,
+                    easing: Easing.out(Easing.quad),
+                    useNativeDriver: true,
+                  }),
+                ]),
+              ]),
+              Animated.parallel([
+                Animated.sequence([
+                  Animated.timing(likeScale, {
+                    toValue: 1.12,
+                    duration: 300,
+                    easing: Easing.out(Easing.cubic),
+                    useNativeDriver: true,
+                  }),
+                  Animated.timing(likeScale, {
+                    toValue: Math.max(coverScale, 1.05),
+                    duration: 280,
+                    easing: Easing.out(Easing.quad),
+                    useNativeDriver: true,
+                  }),
+                ]),
+                Animated.timing(likeWave2Scale, {
+                  toValue: 1.85,
+                  duration: 600,
+                  easing: Easing.out(Easing.cubic),
+                  useNativeDriver: true,
+                }),
+                Animated.sequence([
+                  Animated.timing(likeWave2Opacity, {
+                    toValue: 0.9,
+                    duration: 100,
+                    useNativeDriver: true,
+                  }),
+                  Animated.timing(likeWave2Opacity, {
+                    toValue: 0,
+                    duration: 500,
+                    easing: Easing.out(Easing.quad),
+                    useNativeDriver: true,
+                  }),
+                ]),
                 Animated.timing(likeGlow, {
-                  toValue: 0.42,
-                  duration: 340,
+                  toValue: 0.36,
+                  duration: 600,
                   easing: Easing.out(Easing.quad),
                   useNativeDriver: true,
                 }),
               ]),
-              Animated.delay(180),
+              Animated.delay(220),
             ]).start(() => resolve());
           });
         },
@@ -659,14 +717,24 @@ const DiscoverScreen = ({ navigation, route }) => {
       Animated.parallel([
         Animated.timing(likeOpacity, {
           toValue: 0,
-          duration: 320,
+          duration: 400,
           easing: Easing.in(Easing.quad),
           useNativeDriver: true,
         }),
         Animated.timing(likeGlow, {
           toValue: 0,
-          duration: 320,
+          duration: 400,
           easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(likeWave1Opacity, {
+          toValue: 0,
+          duration: 200,
+          useNativeDriver: true,
+        }),
+        Animated.timing(likeWave2Opacity, {
+          toValue: 0,
+          duration: 200,
           useNativeDriver: true,
         }),
       ]).start(() => {
@@ -816,6 +884,8 @@ const DiscoverScreen = ({ navigation, route }) => {
       setLikeFxOn(false);
       likeOpacity.setValue(0);
       likeGlow.setValue(0);
+      likeWave1Opacity.setValue(0);
+      likeWave2Opacity.setValue(0);
       if (!likeOk) likesUsedRef.current = Math.max(0, likesUsedRef.current - 1);
       const code = error?.response?.data?.data?.code;
       if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
@@ -1183,6 +1253,7 @@ const DiscoverScreen = ({ navigation, route }) => {
                     !hintsDismissed
                   }
                     height={cardH}
+                    hintBottom={fabBottom + 66 + 8}
                     onFinished={finishPhotoHints}
                   />
                   <SwipeArrowCue dragX={cardDrag} />
@@ -1366,6 +1437,10 @@ const DiscoverScreen = ({ navigation, route }) => {
           likeOpacity={likeOpacity}
           likeGlow={likeGlow}
           likeBox={likeBox}
+          likeWave1Scale={likeWave1Scale}
+          likeWave1Opacity={likeWave1Opacity}
+          likeWave2Scale={likeWave2Scale}
+          likeWave2Opacity={likeWave2Opacity}
           passOn={passFxOn}
           passOrigin={passOrigin}
           passMarkScale={passMarkScale}

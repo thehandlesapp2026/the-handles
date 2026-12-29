@@ -51,7 +51,7 @@ const SideCopy = ({ dir, tapOp, swipeOp }) => (
  * Coach on every profile (default ON): tap photos, then swipe like/pass.
  * Same arrow circles as live swipe. Does not block gestures.
  */
-const PhotoGestureHints = ({ visible, height, onFinished }) => {
+const PhotoGestureHints = ({ visible, height, hintBottom = 92, onFinished }) => {
   const fade = useRef(new Animated.Value(0)).current;
   const handX = useRef(new Animated.Value(0.5)).current;
   const tapScale = useRef(new Animated.Value(1)).current;
@@ -199,7 +199,6 @@ const PhotoGestureHints = ({ visible, height, onFinished }) => {
       collapsable={false}
       style={[styles.root, height ? { height } : null, { opacity: fade }]}
     >
-      <View style={styles.divider} />
       <View style={styles.row}>
         <Animated.View style={{ opacity: arrowOp, transform: [{ translateX: leftShift }] }}>
           <SideCopy dir="left" tapOp={tapOp} swipeOp={swipeOp} />
@@ -211,6 +210,9 @@ const PhotoGestureHints = ({ visible, height, onFinished }) => {
           <SideCopy dir="right" tapOp={tapOp} swipeOp={swipeOp} />
         </Animated.View>
       </View>
+      <AppText style={[styles.settingsHint, { bottom: hintBottom }]}>
+        Turn this off in Settings if you don’t want it again
+      </AppText>
     </Animated.View>
   );
 };
@@ -228,16 +230,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: 'rgba(18,20,28,0.28)',
   },
-  divider: {
+  settingsHint: {
     position: 'absolute',
-    top: 24,
-    bottom: 96,
-    left: '50%',
-    width: StyleSheet.hairlineWidth,
-    marginLeft: -StyleSheet.hairlineWidth,
-    borderStyle: 'dashed',
-    borderLeftWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.55)',
+    left: 28,
+    right: 28,
+    color: 'rgba(255,255,255,0.92)',
+    fontSize: 11,
+    lineHeight: 15,
+    letterSpacing: 0.1,
+    textAlign: 'center',
+    fontFamily: BrandFont.ui,
+    textShadowColor: 'rgba(0,0,0,0.55)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
   row: {
     width: '100%',

@@ -42,6 +42,7 @@ import {
   purchasePlan,
 } from '../../services/accountService';
 import { showAppAlert } from '../../components/AppAlertHost';
+import { buildComparison as buildPlanComparison } from '../../utils/planComparison';
 
 if (
   Platform.OS === 'android' &&
@@ -321,35 +322,18 @@ const mapBoostPackage = (pkg) => {
     period: once?.period || 'one-time',
     badge: pkg.badge || '',
     tagline: pkg.subtitle || pkg.description || '',
-    perks: (pkg.features || []).map((f) => f.label).filter(Boolean),
+    perks: (pkg.features || [])
+      .filter((f) => f.enabled !== false)
+      .map((f) => f.label)
+      .filter(Boolean),
   };
 };
 
-const buildComparison = (tiers) => {
-  const rows = [];
-  const seen = new Set();
-  tiers.forEach((tier) => {
-    (tier.features || []).forEach((feature) => {
-      const key = feature.key || feature.label;
-      if (!key || seen.has(key)) return;
-      seen.add(key);
-      const levels = {};
-      tiers.forEach((other) => {
-        levels[other.id] = (other.features || []).some(
-          (f) => (f.key || f.label) === key || f.label === feature.label,
-        );
-      });
-      rows.push({
-        id: key,
-        label: feature.label,
-        detail: feature.description || '',
-        Icon: FEATURE_ICONS[rows.length % FEATURE_ICONS.length],
-        levels,
-      });
-    });
-  });
-  return rows;
-};
+const buildComparison = (tiers) =>
+  buildPlanComparison(tiers).map((row, index) => ({
+    ...row,
+    Icon: FEATURE_ICONS[index % FEATURE_ICONS.length],
+  }));
 
 const formatInr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 

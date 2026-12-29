@@ -235,6 +235,9 @@ const friendlyApiMessage = (error, fallback = 'Something went wrong. Please try 
   if (/network error|timeout|ECONNREFUSED/i.test(text)) {
     return 'Cannot reach the server. Check your connection and try again.';
   }
+  if (/cloudinary|cloud_name|photo upload is unavailable|could not upload that photo/i.test(text)) {
+    return 'Could not save photos. Try again, or pick a smaller image.';
+  }
   // Cap very long technical dumps
   if (text.length > 160) return fallback;
   return text || fallback;
@@ -363,6 +366,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
   });
   const photosRef = useRef(draft.photos);
   photosRef.current = draft.photos;
+  const registeredRef = useRef(false);
 
   useEffect(() => {
     const dial = route.params?.selectedDialCode;
@@ -444,15 +448,19 @@ const SignupWizardScreen = ({ navigation, route }) => {
     try {
       const dialCode = nextDraft.dialCode || DEFAULT_COUNTRY.dial;
       const phoneDigits = String(nextDraft.phone || '').replace(/\D/g, '');
-      await register({
-        phone: phoneDigits,
-        dialCode,
-        password: nextDraft.password,
-      });
+      if (!registeredRef.current) {
+        await register({
+          phone: phoneDigits,
+          dialCode,
+          password: nextDraft.password,
+        });
+        registeredRef.current = true;
+      }
       const cityMeta =
         cities.find((c) => c.id === nextDraft.city) ||
         INDIA_CITIES.find((c) => c.id === nextDraft.city);
-      const saved = await updateMyProfile({
+      const shots = (nextDraft.photos || photosRef.current || []).filter(Boolean);
+      const profileBody = {
         name: nextDraft.name,
         birthday: nextDraft.birthday,
         gender: nextDraft.gender,
@@ -474,11 +482,17 @@ const SignupWizardScreen = ({ navigation, route }) => {
             : nextDraft.religion,
         interests: nextDraft.interests,
         bio: nextDraft.bio,
-        photos: (nextDraft.photos || photosRef.current || []).filter(Boolean),
-      }, { lenientPhotos: true });
+      };
+      let saved;
+      try {
+        saved = await updateMyProfile({ ...profileBody, photos: shots });
+      } catch {
+        saved = await updateMyProfile(profileBody);
+        if (shots[0]) setMyPhoto(shots[0]);
+      }
       const photoUri =
         profilePhotoUri(saved?.profile)
-        || (nextDraft.photos || photosRef.current || []).find(Boolean)
+        || shots.find(Boolean)
         || '';
       if (photoUri) setMyPhoto(photoUri);
       showSuccess(
@@ -518,6 +532,20 @@ const SignupWizardScreen = ({ navigation, route }) => {
         jumpToStep('password');
         showError({
           title: 'Check your password',
+          message: apiMessage,
+        });
+        return;
+      }
+
+      if (
+        status === 502 ||
+        status === 503 ||
+        lower.includes('photo') ||
+        lower.includes('upload') ||
+        lower.includes('image')
+      ) {
+        showError({
+          title: 'Could not save photos',
           message: apiMessage,
         });
         return;
