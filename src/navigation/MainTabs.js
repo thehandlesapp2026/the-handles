@@ -64,8 +64,8 @@ const TAB_ICON = 26;
 const PROFILE_ICON = 28;
 
 const applyTabPhoto = (profile, setPhoto) => {
-  const uri = profilePhotoUri(profile);
-  setMyPhoto(uri);
+  const uri = profilePhotoUri(profile) || getMyPhoto() || '';
+  if (uri) setMyPhoto(uri);
   setPhoto(uri);
   return uri;
 };

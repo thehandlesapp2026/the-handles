@@ -361,6 +361,8 @@ const SignupWizardScreen = ({ navigation, route }) => {
     photos: [null, null, null, null, null, null],
     ...initialDraft,
   });
+  const photosRef = useRef(draft.photos);
+  photosRef.current = draft.photos;
 
   useEffect(() => {
     const dial = route.params?.selectedDialCode;
@@ -428,7 +430,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
       }
       // Phone-first users without email can still enter after face verify.
     }
-    await refreshTabProfilePhoto(draft.photos);
+    await refreshTabProfilePhoto(photosRef.current || draft.photos);
     const parent = navigation.getParent();
     if (parent) {
       parent.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
@@ -472,11 +474,11 @@ const SignupWizardScreen = ({ navigation, route }) => {
             : nextDraft.religion,
         interests: nextDraft.interests,
         bio: nextDraft.bio,
-        photos: (nextDraft.photos || []).filter(Boolean),
+        photos: (nextDraft.photos || photosRef.current || []).filter(Boolean),
       }, { lenientPhotos: true });
       const photoUri =
         profilePhotoUri(saved?.profile)
-        || (nextDraft.photos || []).find(Boolean)
+        || (nextDraft.photos || photosRef.current || []).find(Boolean)
         || '';
       if (photoUri) setMyPhoto(photoUri);
       showSuccess(
@@ -922,6 +924,7 @@ const SignupWizardScreen = ({ navigation, route }) => {
           stepCount={STEPS.length}
           continueLabel="Upload"
           canContinue={canContinue}
+          requireLegalAccept
           loading={loading}
           onBack={goBack}
           onContinue={() => goNext()}

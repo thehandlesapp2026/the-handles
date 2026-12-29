@@ -7,6 +7,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { launchImageLibrary } from 'react-native-image-picker';
 import ImageCropPicker from 'react-native-image-crop-picker';
@@ -17,12 +18,75 @@ import { IconBack } from '../icons/SvgIcon';
 import { BrandFont } from '../../theme/fonts';
 import HandlesLockup from './HandlesLockup';
 import { showAppAlert } from '../AppAlertHost';
+import { openLegalDocument } from '../../navigation/navigationRef';
 
 const SCREEN = '#FFFFFF';
 const TEAL = '#00ABBB';
 const INK = '#1C1C1C';
-const MAX_BYTES_NOTE = 2_000_000;
+const MAX_BYTES = 2_000_000;
+const IDEAL_BYTES = 1_500_000;
 const MAX_PHOTOS = 6;
+
+const formatMb = (bytes) => {
+  const n = Number(bytes) || 0;
+  if (n <= 0) return '0 MB';
+  const mb = n / (1024 * 1024);
+  return `${mb >= 10 ? mb.toFixed(0) : mb.toFixed(1)} MB`;
+};
+
+const bytesOfUri = async (uri) => {
+  const res = await fetch(uri);
+  const blob = await res.blob();
+  return blob.size || 0;
+};
+
+const toFileUri = (path) => {
+  if (!path) return '';
+  return String(path).startsWith('file://') ? String(path) : `file://${path}`;
+};
+
+/** Shrink a gallery/crop file so it can upload. Reject if still over 2 MB. */
+const preparePhoto = async (uri) => {
+  if (!uri) return null;
+  let outUri = uri;
+  let bytes = 0;
+  try {
+    bytes = await bytesOfUri(outUri);
+  } catch {
+    bytes = 0;
+  }
+  if (bytes && bytes <= MAX_BYTES) return { uri: outUri, bytes };
+
+  const passes = [
+    { size: 1080, quality: 80 },
+    { size: 960, quality: 70 },
+    { size: 800, quality: 55 },
+  ];
+  for (const pass of passes) {
+    try {
+      const out = await ImageResizer.createResizedImage(
+        outUri,
+        pass.size,
+        pass.size,
+        'JPEG',
+        pass.quality,
+        0,
+      );
+      outUri = toFileUri(out?.uri || out?.path);
+      bytes = await bytesOfUri(outUri);
+      if (bytes && bytes <= MAX_BYTES) return { uri: outUri, bytes };
+    } catch {
+      // Try the next smaller pass.
+    }
+  }
+  if (!bytes || bytes <= MAX_BYTES) return { uri: outUri, bytes };
+  const err = new Error(
+    `This photo is ${formatMb(bytes)}. Use a photo under 2 MB (1.5 MB or smaller is best).`,
+  );
+  err.code = 'PHOTO_TOO_LARGE';
+  err.bytes = bytes;
+  throw err;
+};
 
 /**
  * Upload step — multi-select gallery fill + circular DP edit/crop outside controls.
@@ -38,9 +102,14 @@ const PhotoUploadStep = ({
   canContinue = true,
   loading = false,
   showProgress = true,
+  requireLegalAccept = false,
 }) => {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
   const [pickWarning, setPickWarning] = useState('');
+  const [legalAccepted, setLegalAccepted] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const [photoSizes, setPhotoSizes] = useState({});
   const slots = Array.from({ length: MAX_PHOTOS }, (_, index) => photos[index] || null);
   const progress = stepCount > 0 ? (stepIndex + 1) / stepCount : 0.95;
 
@@ -51,6 +120,28 @@ const PhotoUploadStep = ({
     [onChangePhotos],
   );
 
+  const rememberSize = (uri, bytes) => {
+    if (!uri || !bytes) return;
+    setPhotoSizes((prev) => ({ ...prev, [uri]: bytes }));
+  };
+
+  const rejectLarge = (bytes) => {
+    const msg = `This photo is ${formatMb(bytes)}. Use a photo under 2 MB (1.5 MB or smaller is best).`;
+    setPickWarning(msg);
+    showAppAlert('Photo too large', msg);
+  };
+
+  const acceptPrepared = async (uri) => {
+    const ready = await preparePhoto(uri);
+    rememberSize(ready.uri, ready.bytes);
+    if (ready.bytes > IDEAL_BYTES) {
+      setPickWarning(`This photo is ${formatMb(ready.bytes)}. Under 1.5 MB uploads more reliably.`);
+    } else {
+      setPickWarning('');
+    }
+    return ready.uri;
+  };
+
   const validateAsset = (asset) => {
     if (!asset?.uri && !asset?.path) {
       setPickWarning('That file had no image path. Try another photo.');
@@ -60,25 +151,31 @@ const PhotoUploadStep = ({
       showAppAlert('Invalid file', 'Please choose an image file only.');
       return false;
     }
-    const size = asset.fileSize || asset.size;
-    if (size && size > MAX_BYTES_NOTE) {
-      setPickWarning('Large photo — uploads may take longer (under 1.5 MB is ideal).');
-    } else {
-      setPickWarning('');
-    }
     return true;
   };
 
-  const fillFromUris = (uris, startIndex = 0) => {
+  const fillFromUris = async (uris, startIndex = 0) => {
     const next = [...slots];
     let cursor = startIndex;
-    uris.forEach((uri) => {
-      while (cursor < MAX_PHOTOS && next[cursor]) cursor += 1;
-      if (cursor >= MAX_PHOTOS) return;
-      next[cursor] = uri;
-      cursor += 1;
-    });
-    emit(next);
+    let failed = 0;
+    setPreparing(true);
+    try {
+      for (const uri of uris) {
+        while (cursor < MAX_PHOTOS && next[cursor]) cursor += 1;
+        if (cursor >= MAX_PHOTOS) break;
+        try {
+          next[cursor] = await acceptPrepared(uri);
+          cursor += 1;
+        } catch (error) {
+          failed += 1;
+          if (error?.code === 'PHOTO_TOO_LARGE') rejectLarge(error.bytes);
+          else setPickWarning(error?.message || 'Could not add that photo.');
+        }
+      }
+      emit(next);
+    } finally {
+      setPreparing(false);
+    }
   };
 
   /** Pick multiple photos at once and fill empty slots (or replace from startIndex). */
@@ -105,7 +202,6 @@ const PhotoUploadStep = ({
         });
         if (!uris.length) return;
         if (startIndex === 0 && !slots[0] && uris.length === 1) {
-          // Single primary: open circular crop immediately.
           openCircleCrop(uris[0], 0);
           return;
         }
@@ -135,17 +231,33 @@ const PhotoUploadStep = ({
           : `file://${cropped.path}`
         : null;
       if (!uri) return;
-      const next = [...slots];
-      next[index] = uri;
-      emit(next);
-      setPickWarning('');
+      setPreparing(true);
+      try {
+        const ready = await acceptPrepared(uri);
+        const next = [...slots];
+        next[index] = ready;
+        emit(next);
+      } catch (prepError) {
+        if (prepError?.code === 'PHOTO_TOO_LARGE') rejectLarge(prepError.bytes);
+        else setPickWarning(prepError?.message || 'Could not add that photo.');
+      } finally {
+        setPreparing(false);
+      }
     } catch (error) {
       if (String(error?.code || error?.message || '').includes('CANCEL')) return;
-      // Fallback: keep original if cropper fails.
+      // Fallback: keep original if cropper fails, still size-check.
       if (sourceUri && !slots[index]) {
-        const next = [...slots];
-        next[index] = sourceUri;
-        emit(next);
+        setPreparing(true);
+        try {
+          const ready = await acceptPrepared(sourceUri);
+          const next = [...slots];
+          next[index] = ready;
+          emit(next);
+        } catch (prepError) {
+          if (prepError?.code === 'PHOTO_TOO_LARGE') rejectLarge(prepError.bytes);
+        } finally {
+          setPreparing(false);
+        }
       }
     }
   };
@@ -170,13 +282,20 @@ const PhotoUploadStep = ({
           : `file://${picked.path}`
         : null;
       if (!uri) return;
-      const next = [...slots];
-      next[0] = uri;
-      emit(next);
-      setPickWarning('');
+      setPreparing(true);
+      try {
+        const ready = await acceptPrepared(uri);
+        const next = [...slots];
+        next[0] = ready;
+        emit(next);
+      } catch (prepError) {
+        if (prepError?.code === 'PHOTO_TOO_LARGE') rejectLarge(prepError.bytes);
+        else setPickWarning(prepError?.message || 'Could not add that photo.');
+      } finally {
+        setPreparing(false);
+      }
     } catch (error) {
       if (String(error?.code || error?.message || '').includes('CANCEL')) return;
-      // If cropper picker fails, fall back to multi gallery.
       pickMultiple(0);
     }
   };
@@ -208,11 +327,14 @@ const PhotoUploadStep = ({
     try {
       const out = await ImageResizer.createResizedImage(uri, 1400, 1400, 'JPEG', 90, 90);
       if (!out?.uri) return;
+      const rotated = toFileUri(out.uri || out.path);
+      const ready = await acceptPrepared(rotated);
       const next = [...slots];
-      next[index] = out.uri.startsWith('file://') ? out.uri : `file://${out.path || out.uri}`;
+      next[index] = ready;
       emit(next);
-    } catch {
-      setPickWarning('Could not rotate that photo. Try again.');
+    } catch (error) {
+      if (error?.code === 'PHOTO_TOO_LARGE') rejectLarge(error.bytes);
+      else setPickWarning('Could not rotate that photo. Try again.');
     } finally {
       setRotating(false);
     }
@@ -231,7 +353,11 @@ const PhotoUploadStep = ({
   };
 
   const filled = slots.filter(Boolean).length;
-  const busy = loading;
+  const busy = loading || preparing;
+  const legalOk = !requireLegalAccept || legalAccepted;
+  const submitReady = Boolean(filled && !busy && canContinue && legalOk);
+  const sized = slots.map((uri) => (uri ? photoSizes[uri] : 0)).filter(Boolean);
+  const largest = sized.length ? Math.max(...sized) : 0;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom + 16 }]}>
@@ -264,9 +390,14 @@ const PhotoUploadStep = ({
       >
         Upload your image
       </AppText>
-      {/* <AppText align="center" style={styles.subtitle}>
-        Add several photos at once from the + tiles. Crop your main photo as a circle.
-      </AppText> */}
+      <AppText align="center" style={styles.subtitle}>
+        Each photo must be under 2 MB. 1.5 MB or smaller uploads best.
+      </AppText>
+      {largest > 0 ? (
+        <AppText align="center" style={styles.sizeInfo}>
+          {`Largest selected: ${formatMb(largest)}${largest > IDEAL_BYTES ? ' — over the 1.5 MB ideal' : ''}`}
+        </AppText>
+      ) : null}
 
       {pickWarning ? (
         <AppText align="center" style={styles.warn}>
@@ -339,28 +470,63 @@ const PhotoUploadStep = ({
           })}
         </View>
 
-        {busy ? (
+        {preparing || loading ? (
           <View style={styles.uploadingRow}>
             <AppLoader size="small" style={{ padding: 0 }} />
-            <AppText style={styles.uploadingText}>Uploading photos…</AppText>
+            <AppText style={styles.uploadingText}>
+              {preparing ? 'Checking photo size…' : 'Uploading photos…'}
+            </AppText>
           </View>
         ) : null}
       </View>
 
+      {requireLegalAccept ? (
+        <View style={styles.legalRow}>
+          <Pressable
+            onPress={() => setLegalAccepted((prev) => !prev)}
+            disabled={busy}
+            hitSlop={8}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: legalAccepted }}
+            accessibilityLabel="Accept Terms and Privacy Policy"
+            style={[styles.checkBox, legalAccepted && styles.checkBoxOn]}
+          >
+            {legalAccepted ? <AppText style={styles.checkMark}>✓</AppText> : null}
+          </Pressable>
+          <AppText style={styles.legalText}>
+            {'I accept the '}
+            <AppText
+              style={styles.legalLink}
+              onPress={() => openLegalDocument('terms', navigation)}
+            >
+              Terms & Conditions
+            </AppText>
+            {' and '}
+            <AppText
+              style={styles.legalLink}
+              onPress={() => openLegalDocument('privacy', navigation)}
+            >
+              Privacy Policy
+            </AppText>
+            {'.'}
+          </AppText>
+        </View>
+      ) : null}
+
       <Pressable
-        disabled={!filled || busy || !canContinue}
+        disabled={!submitReady}
         onPress={onContinue}
         style={({ pressed }) => [
           styles.cta,
-          filled && !busy ? styles.ctaOn : styles.ctaOff,
-          { opacity: pressed && filled && !busy ? 0.88 : 1 },
+          submitReady ? styles.ctaOn : styles.ctaOff,
+          { opacity: pressed && submitReady ? 0.88 : 1 },
         ]}
       >
         <AppText
           align="center"
-          style={[styles.ctaText, filled && !busy ? styles.ctaTextOn : styles.ctaTextOff]}
+          style={[styles.ctaText, submitReady ? styles.ctaTextOn : styles.ctaTextOff]}
         >
-          {busy ? 'Uploading…' : continueLabel}
+          {preparing ? 'Checking size…' : loading ? 'Uploading…' : continueLabel}
         </AppText>
       </Pressable>
 
@@ -481,11 +647,19 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   subtitle: {
-    marginBottom: 10,
-    fontSize: 14,
+    marginBottom: 4,
+    fontSize: 13,
     lineHeight: 18,
     fontFamily: BrandFont.uiRegular,
     color: '#5F5F5F',
+    textAlign: 'center',
+    paddingHorizontal: 8,
+  },
+  sizeInfo: {
+    marginBottom: 8,
+    fontSize: 12,
+    lineHeight: 16,
+    color: '#6B6B6B',
     textAlign: 'center',
   },
   warn: {
@@ -622,6 +796,49 @@ const styles = StyleSheet.create({
   uploadingText: {
     fontSize: 14,
     color: '#5F5F5F',
+  },
+  legalRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginTop: 8,
+    marginBottom: 12,
+    paddingHorizontal: 4,
+  },
+  checkBox: {
+    width: 22,
+    height: 22,
+    marginTop: 1,
+    borderRadius: 5,
+    borderWidth: 2,
+    borderColor: '#9E9E9E',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkBoxOn: {
+    borderColor: TEAL,
+    backgroundColor: TEAL,
+  },
+  checkMark: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '700',
+  },
+  legalText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#5F5F5F',
+    fontFamily: BrandFont.uiRegular,
+  },
+  legalLink: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: TEAL,
+    fontWeight: '700',
+    fontFamily: BrandFont.ui,
   },
   cta: {
     marginTop: 'auto',

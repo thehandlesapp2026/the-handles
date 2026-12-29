@@ -6,16 +6,23 @@ const HEART_RED = '#FF2D55';
 
 /**
  * Discover like/pass transitions only — does not own API or deck state.
- * Like: heart starts on the Like FAB and grows toward the card centre.
- * Pass: X in a light circle on the photo, with a turn, then the next profile.
+ *
+ * Like — Heart Pulse Explosion (clipped to the photo card):
+ * 1. Small heart appears at the bottom-centre of the card.
+ * 2. It moves quickly to the centre.
+ * 3. Two pulses, each larger than the last.
+ * 4. Pink glow fills the photo only (never outside the card).
+ * 5. Heart + glow fade into the next profile.
  */
 const DiscoverLikePassFx = ({
   likeOn,
+  likeBox,
   likeOrigin,
   likeTx,
   likeTy,
   likeScale,
   likeOpacity,
+  likeGlow,
   passOn,
   passOrigin,
   passMarkScale,
@@ -24,21 +31,46 @@ const DiscoverLikePassFx = ({
 }) => (
   <>
     <View pointerEvents="none" style={styles.layer}>
-      <Animated.View
+      <View
         style={[
-          styles.heartWrap,
+          styles.likeClip,
           {
-            left: likeOrigin.x,
-            top: likeOrigin.y,
-            opacity: likeOpacity,
-            transform: [{ translateX: likeTx }, { translateY: likeTy }, { scale: likeScale }],
+            left: likeBox.x,
+            top: likeBox.y,
+            width: likeBox.w,
+            height: likeBox.h,
+            opacity: likeBox.w > 0 ? 1 : 0,
           },
         ]}
       >
-        <View style={styles.heartGlow}>
-          <IconHeart color={HEART_RED} size={168} filled />
-        </View>
-      </Animated.View>
+        <Animated.View
+          style={[
+            styles.likeWash,
+            {
+              opacity: likeGlow,
+            },
+          ]}
+        />
+        <Animated.View
+          style={[
+            styles.heartWrap,
+            {
+              left: likeOrigin.x,
+              top: likeOrigin.y,
+              opacity: likeOpacity,
+              transform: [
+                { translateX: likeTx },
+                { translateY: likeTy },
+                { scale: likeScale },
+              ],
+            },
+          ]}
+        >
+          <View style={styles.heartGlow}>
+            <IconHeart color={HEART_RED} size={200} filled />
+          </View>
+        </Animated.View>
+      </View>
     </View>
     <View pointerEvents={passOn ? 'auto' : 'none'} style={styles.layer}>
       <Animated.View
@@ -74,12 +106,21 @@ const styles = StyleSheet.create({
     zIndex: 80,
     elevation: 80,
   },
+  likeClip: {
+    position: 'absolute',
+    overflow: 'hidden',
+    borderRadius: 20,
+  },
+  likeWash: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: HEART_RED,
+  },
   heartWrap: {
     position: 'absolute',
-    width: 176,
-    height: 176,
-    marginLeft: -88,
-    marginTop: -88,
+    width: 220,
+    height: 220,
+    marginLeft: -110,
+    marginTop: -110,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -109,10 +150,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: HEART_RED,
-    shadowOpacity: 0.45,
-    shadowRadius: 18,
+    shadowOpacity: 0.5,
+    shadowRadius: 16,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 10,
+    elevation: 0,
   },
 });
 

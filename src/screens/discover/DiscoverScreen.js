@@ -211,12 +211,15 @@ const DiscoverScreen = ({ navigation, route }) => {
   const likeTy = useRef(new Animated.Value(0)).current;
   const likeScale = useRef(new Animated.Value(0.22)).current;
   const likeOpacity = useRef(new Animated.Value(0)).current;
+  const likeRotate = useRef(new Animated.Value(0)).current;
+  const likeGlow = useRef(new Animated.Value(0)).current;
   const passMarkScale = useRef(new Animated.Value(0.35)).current;
   const passMarkOpacity = useRef(new Animated.Value(0)).current;
   const passRotate = useRef(new Animated.Value(0)).current;
   const [likeFxOn, setLikeFxOn] = useState(false);
   const [passFxOn, setPassFxOn] = useState(false);
   const [likeOrigin, setLikeOrigin] = useState({ x: 0, y: 0 });
+  const [likeBox, setLikeBox] = useState({ x: 0, y: 0, w: 0, h: 0 });
   const [passOrigin, setPassOrigin] = useState({ x: 0, y: 0 });
   const cardDrag = useRef(new Animated.Value(0)).current;
   const gestureRef = useRef({
@@ -568,80 +571,109 @@ const DiscoverScreen = ({ navigation, route }) => {
   const playLikeHeart = () =>
     new Promise((resolve) => {
       Promise.all([
-        measureInWindow(likeBtnRef),
         measureInWindow(cardBoxRef),
         measureInWindow(fxHostRef),
-      ]).then(([btn, card, host]) => {
+      ]).then(([card, host]) => {
           const ox = host?.x || 0;
           const oy = host?.y || 0;
-          const start = btn
-            ? { x: btn.x + btn.w / 2 - ox, y: btn.y + btn.h / 2 - oy }
-            : { x: SCREEN_W / 2, y: SCREEN_H * 0.62 };
-          const end = card
-            ? { x: card.x + card.w / 2 - ox, y: card.y + card.h / 2 - oy }
-            : { x: SCREEN_W / 2, y: SCREEN_H * 0.38 };
+          const box = card
+            ? { x: card.x - ox, y: card.y - oy, w: card.w, h: card.h }
+            : { x: 16, y: 96, w: SCREEN_W - 32, h: Math.round(SCREEN_H * 0.48) };
+          const start = { x: box.w / 2, y: box.h - 28 };
+          const lift = box.h / 2 - start.y;
+          const HEART_BASE = 220;
+          const coverScale = Math.min(box.w, box.h) / HEART_BASE;
+          setLikeBox(box);
           setLikeOrigin(start);
           likeTx.setValue(0);
           likeTy.setValue(0);
-          likeScale.setValue(0.2);
+          likeScale.setValue(0.18);
           likeOpacity.setValue(0);
+          likeGlow.setValue(0);
           setLikeFxOn(true);
           requestAnimationFrame(() => {
             Animated.sequence([
               Animated.parallel([
                 Animated.timing(likeOpacity, {
                   toValue: 1,
-                  duration: 140,
+                  duration: 110,
                   easing: Easing.out(Easing.quad),
                   useNativeDriver: true,
                 }),
                 Animated.timing(likeScale, {
-                  toValue: 1.12,
-                  duration: 580,
-                  easing: Easing.bezier(0.22, 1.2, 0.36, 1),
+                  toValue: 0.34,
+                  duration: 110,
+                  easing: Easing.out(Easing.quad),
                   useNativeDriver: true,
                 }),
-                Animated.timing(likeTx, {
-                  toValue: end.x - start.x,
-                  duration: 580,
-                  easing: Easing.out(Easing.cubic),
-                  useNativeDriver: true,
-                }),
+              ]),
+              Animated.parallel([
                 Animated.timing(likeTy, {
-                  toValue: end.y - start.y,
-                  duration: 580,
+                  toValue: lift,
+                  duration: 260,
                   easing: Easing.out(Easing.cubic),
+                  useNativeDriver: true,
+                }),
+                Animated.timing(likeScale, {
+                  toValue: 0.5,
+                  duration: 260,
+                  easing: Easing.out(Easing.quad),
                   useNativeDriver: true,
                 }),
               ]),
               Animated.timing(likeScale, {
-                toValue: 1,
-                duration: 180,
-                easing: Easing.out(Easing.quad),
+                toValue: 0.86,
+                duration: 200,
+                easing: Easing.out(Easing.cubic),
                 useNativeDriver: true,
               }),
-              Animated.delay(320),
+              Animated.timing(likeScale, {
+                toValue: 0.62,
+                duration: 130,
+                easing: Easing.inOut(Easing.quad),
+                useNativeDriver: true,
+              }),
               Animated.parallel([
-                Animated.timing(likeOpacity, {
-                  toValue: 0,
+                Animated.timing(likeScale, {
+                  toValue: coverScale,
                   duration: 340,
-                  easing: Easing.in(Easing.quad),
+                  easing: Easing.out(Easing.cubic),
                   useNativeDriver: true,
                 }),
-                Animated.timing(likeScale, {
-                  toValue: 1.16,
+                Animated.timing(likeGlow, {
+                  toValue: 0.42,
                   duration: 340,
+                  easing: Easing.out(Easing.quad),
                   useNativeDriver: true,
                 }),
               ]),
-            ]).start(() => {
-              likeOpacity.setValue(0);
-              setLikeFxOn(false);
-              resolve();
-            });
+              Animated.delay(180),
+            ]).start(() => resolve());
           });
         },
       );
+    });
+
+  const playLikeFade = () =>
+    new Promise((resolve) => {
+      Animated.parallel([
+        Animated.timing(likeOpacity, {
+          toValue: 0,
+          duration: 320,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(likeGlow, {
+          toValue: 0,
+          duration: 320,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        setLikeFxOn(false);
+        likeGlow.setValue(0);
+        resolve();
+      });
     });
 
   const playPassCover = () =>
@@ -771,6 +803,7 @@ const DiscoverScreen = ({ navigation, route }) => {
       await motion;
       if (hitCap) setLikesCapHit(true);
       else removeCurrent(userId);
+      await playLikeFade();
       if (matched) {
         setSuccess({
           visible: true,
@@ -782,6 +815,7 @@ const DiscoverScreen = ({ navigation, route }) => {
     } catch (error) {
       setLikeFxOn(false);
       likeOpacity.setValue(0);
+      likeGlow.setValue(0);
       if (!likeOk) likesUsedRef.current = Math.max(0, likesUsedRef.current - 1);
       const code = error?.response?.data?.data?.code;
       if (code === 'FACE_REQUIRED' || code === 'EMAIL_UNVERIFIED') {
@@ -861,14 +895,16 @@ const DiscoverScreen = ({ navigation, route }) => {
         photoIndex,
         comment: note,
       });
-      await playLikeHeart();
-      setGreetingOpen(false);
       const merged = mergeLikeEntitlement(entitlement, result?.entitlement);
       setEntitlement(merged);
       setLikesLeft(merged?.remaining ?? null);
       const exhausted = isFreeLikesExhausted(merged);
-      if (exhausted) setLikesCapHit(true);
       const matched = Boolean(result?.matched);
+      if (exhausted) setLikesCapHit(true);
+      await playLikeHeart();
+      if (!matched && !exhausted) removeCurrent(userId);
+      await playLikeFade();
+      setGreetingOpen(false);
       setSuccess({
         visible: true,
         title: matched ? 'It’s a match' : 'Greeting sent',
@@ -877,12 +913,6 @@ const DiscoverScreen = ({ navigation, route }) => {
           : 'They’ll see your hello in Likes.',
         goMatches: matched,
       });
-      if (exhausted) {
-        setGreetingOpen(false);
-      } else if (!matched) {
-        await animateAway();
-        removeCurrent(userId);
-      }
     } catch (error) {
       const code = error?.response?.data?.data?.code;
       if (
@@ -1334,6 +1364,8 @@ const DiscoverScreen = ({ navigation, route }) => {
           likeTy={likeTy}
           likeScale={likeScale}
           likeOpacity={likeOpacity}
+          likeGlow={likeGlow}
+          likeBox={likeBox}
           passOn={passFxOn}
           passOrigin={passOrigin}
           passMarkScale={passMarkScale}

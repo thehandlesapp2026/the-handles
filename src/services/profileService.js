@@ -67,7 +67,12 @@ export const getMyProfile = async () => {
 export const updateMyProfile = async (draft, { lenientPhotos = false } = {}) => {
   const body = { ...draft };
   if (Array.isArray(body.photos)) {
-    body.photos = await ensureRemotePhotos(body.photos, { dropMissing: lenientPhotos });
+    const incoming = body.photos.filter(Boolean);
+    body.photos = await ensureRemotePhotos(incoming, { dropMissing: lenientPhotos });
+    // Do not PATCH photos: [] after a failed local upload — that wipes the new account.
+    if (lenientPhotos && !body.photos.length && incoming.some(isLocalPhotoUri)) {
+      delete body.photos;
+    }
   }
   if (Array.isArray(body.languages)) {
     // already array

@@ -34,7 +34,7 @@ import {
   IconVerified,
 } from '../../components/icons/SvgIcon';
 import { getSubscriptionMe } from '../../services/accountService';
-import { profilePhotoUri, setMyPhoto } from '../../services/myPhoto';
+import { getMyPhoto, profilePhotoUri, setMyPhoto } from '../../services/myPhoto';
 import {
   GENDER_OPTIONS,
   LANGUAGE_OPTIONS,
@@ -272,8 +272,14 @@ const MeScreen = ({ navigation }) => {
   const [faceVerified, setFaceVerified] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
   const [userEmail, setUserEmail] = useState('');
-  const [photos, setPhotos] = useState(emptySlots);
-  const [avatarUri, setAvatarUri] = useState('');
+  const [photos, setPhotos] = useState(() => {
+    const keep = getMyPhoto();
+    if (!keep) return emptySlots;
+    const next = [...emptySlots];
+    next[0] = keep;
+    return next;
+  });
+  const [avatarUri, setAvatarUri] = useState(() => getMyPhoto() || '');
   const [draft, setDraft] = useState(defaultDraft);
   const [saveState, setSaveState] = useState({});
   const [membership, setMembership] = useState(null);
@@ -291,15 +297,16 @@ const MeScreen = ({ navigation }) => {
   const patchDraft = (key, value) => setDraft((d) => ({ ...d, [key]: value }));
 
   const applyProfile = (profile) => {
-    const list = Array.isArray(profile?.photos) ? profile.photos : [];
+    const list = Array.isArray(profile?.photos) ? profile.photos.filter(Boolean) : [];
     const next = [...emptySlots];
     list.slice(0, emptySlots.length).forEach((uri, i) => {
       next[i] = uri;
     });
+    const shown = profilePhotoUri(profile) || list[0] || getMyPhoto() || '';
+    if (!next[0] && shown) next[0] = shown;
     setPhotos(next);
-    const shown = profilePhotoUri(profile);
     setAvatarUri(shown);
-    setMyPhoto(shown);
+    if (shown) setMyPhoto(shown);
     setDraft({
       bio: profile?.bio || '',
       name: profile?.name || '',
