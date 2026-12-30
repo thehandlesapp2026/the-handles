@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AppState,
   Dimensions,
   FlatList,
   Image,
@@ -143,6 +144,48 @@ const normalizeMessage = (m) => ({
   pending: Boolean(m.pending),
 });
 
+const mergeMessageLists = (prev, incoming) => {
+  const byId = new Map();
+  const order = [];
+  const take = (row) => {
+    const id = String(row?.id || '');
+    if (!id) return;
+    const existing = byId.get(id);
+    if (!existing) {
+      byId.set(id, row);
+      order.push(id);
+      return;
+    }
+    if (existing.pending && !row.pending) {
+      byId.set(id, row);
+    } else if (!existing.read && row.read) {
+      byId.set(id, { ...existing, ...row, read: true });
+    }
+  };
+  prev.forEach(take);
+  (incoming || []).forEach((raw) => {
+    const row = normalizeMessage(raw);
+    const pendingTwin = [...byId.values()].find(
+      (m) =>
+        m.pending &&
+        m.mine &&
+        row.mine &&
+        String(m.text || '') === String(row.text || ''),
+    );
+    if (pendingTwin && String(pendingTwin.id) !== String(row.id)) {
+      byId.delete(String(pendingTwin.id));
+      const idx = order.indexOf(String(pendingTwin.id));
+      if (idx >= 0) order.splice(idx, 1);
+    }
+    take(row);
+  });
+  const next = order.map((id) => byId.get(id)).filter(Boolean);
+  if (next.length === prev.length && next.every((row, i) => row === prev[i])) {
+    return prev;
+  }
+  return next;
+};
+
 const ChatScreen = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const listRef = useRef(null);
@@ -230,7 +273,7 @@ const ChatScreen = ({ navigation, route }) => {
           : Array.isArray(payload)
             ? payload
             : [];
-        setMessages(rows.map(normalizeMessage));
+        setMessages((prev) => mergeMessageLists(prev, rows));
         setMatchContext(payload?.matchContext || null);
         if (payload?.otherUserId) setOtherUserId(payload.otherUserId);
         setFaceVerified(Boolean(payload?.faceVerified || payload?.matchContext?.faceVerified));
@@ -279,6 +322,37 @@ const ChatScreen = ({ navigation, route }) => {
       cleanupAudioSession();
     };
   }, [appendMessage, conversationId]);
+
+  // REST poll while this thread is open — Socket.IO does not stay up on serverless.
+  useEffect(() => {
+    if (!conversationId) return undefined;
+    let cancelled = false;
+    const pull = async () => {
+      if (AppState.currentState && AppState.currentState !== 'active') return;
+      try {
+        const payload = await getMessages(conversationId);
+        if (cancelled) return;
+        const rows = Array.isArray(payload?.messages)
+          ? payload.messages
+          : Array.isArray(payload)
+            ? payload
+            : [];
+        setMessages((prev) => mergeMessageLists(prev, rows));
+        if (payload?.otherUserId) setOtherUserId(payload.otherUserId);
+      } catch {
+        /* keep the thread as-is */
+      }
+    };
+    const tick = setInterval(pull, 1200);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') pull();
+    });
+    return () => {
+      cancelled = true;
+      clearInterval(tick);
+      sub.remove();
+    };
+  }, [conversationId]);
 
   useEffect(() => {
     if (tab !== 'profile' || isBot || !otherUserId) return undefined;
@@ -811,7 +885,6 @@ const ChatScreen = ({ navigation, route }) => {
                       >
                         {formatMessageTime(item.createdAt)}
                         {mine && item.read ? ' · Read' : ''}
-                        {item.pending ? ' · Sending' : ''}
                         {item.failed ? ' · Failed' : ''}
                       </AppText>
                     </View>

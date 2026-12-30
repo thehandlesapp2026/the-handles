@@ -32,8 +32,15 @@ export const listConversations = async () => {
   return rows.filter((thread) => !hidden.has(String(thread.id)));
 };
 
+const isGuideThread = (thread) =>
+  Boolean(thread?.isBot || thread?.fromBot || thread?.type === 'bot');
+
+/** Tab badge: real matches only — Guide tips must not look like unread chats. */
 export const unreadFromConversations = (rows) =>
-  (Array.isArray(rows) ? rows : []).reduce((sum, thread) => sum + (Number(thread?.unread) || 0), 0);
+  (Array.isArray(rows) ? rows : []).reduce((sum, thread) => {
+    if (isGuideThread(thread)) return sum;
+    return sum + (Number(thread?.unread) || 0);
+  }, 0);
 
 export const subscribeUnreadChatCount = (fn) => {
   unreadListeners.add(fn);

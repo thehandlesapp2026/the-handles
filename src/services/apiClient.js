@@ -3,10 +3,11 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 /**
- * Debug builds use the local backend. Release builds stay on the live API.
- * Android (device or emulator): 127.0.0.1 via `adb reverse tcp:4000 tcp:4000`.
+ * Set USE_LIVE_API to true to hit the live API from debug builds.
+ * Release builds always stay on the live API.
+ * Android local API (device or emulator): 127.0.0.1 via `adb reverse tcp:4000 tcp:4000`.
  */
-const USE_LIVE_API = false;
+const USE_LIVE_API = true;
 const LIVE_API_ORIGIN = 'https://handlesapi.vercel.app';
 const LAN_API_HOST = '192.168.53.187';
 const DEV_API_HOST = '127.0.0.1';

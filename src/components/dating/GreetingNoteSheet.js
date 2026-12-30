@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
+  BackHandler,
   Image,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -17,7 +17,8 @@ import { BrandFont } from '../../theme/fonts';
 import { ACCENT as TEAL, INK } from '../../theme/brand';
 
 /**
- * Bottom sheet for composing a greeting note — matches Photo upload action sheet styling.
+ * Bottom sheet for composing a greeting note.
+ * Send stays above Gboard; Android Back hides the keyboard first.
  */
 const GreetingNoteSheet = ({
   visible,
@@ -32,6 +33,7 @@ const GreetingNoteSheet = ({
   const insets = useSafeAreaInsets();
   const [note, setNote] = useState('');
   const [keyboardOffset, setKeyboardOffset] = useState(0);
+
   useEffect(() => {
     if (!visible) {
       setNote('');
@@ -44,8 +46,7 @@ const GreetingNoteSheet = ({
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const onShow = (event) => {
-      const height = event?.endCoordinates?.height ?? 0;
-      setKeyboardOffset(height);
+      setKeyboardOffset(Number(event?.endCoordinates?.height) || 0);
     };
     const onHide = () => setKeyboardOffset(0);
     const showSub = Keyboard.addListener(showEvent, onShow);
@@ -56,12 +57,37 @@ const GreetingNoteSheet = ({
     };
   }, [visible]);
 
+  const dismissOrClose = () => {
+    if (loading) return;
+    if (keyboardOffset > 0) {
+      Keyboard.dismiss();
+      return;
+    }
+    onClose?.();
+  };
+
+  useEffect(() => {
+    if (!visible) return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (keyboardOffset > 0) {
+        Keyboard.dismiss();
+        return true;
+      }
+      if (!loading) onClose?.();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, keyboardOffset, loading, onClose]);
+
   const submit = () => {
     if (loading) return;
     const trimmed = note.trim();
     if (!trimmed) return;
-    onSend?.(trimmed);
+    Keyboard.dismiss();
+    setTimeout(() => onSend?.(trimmed), 40);
   };
+
+  const androidKb = Platform.OS === 'android' ? keyboardOffset : 0;
 
   return (
     <Modal
@@ -69,78 +95,71 @@ const GreetingNoteSheet = ({
       visible={visible}
       animationType="fade"
       statusBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={dismissOrClose}
     >
-      <Pressable style={styles.sheetBackdrop} onPress={loading ? undefined : onClose}>
+      <View style={styles.sheetBackdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={loading ? undefined : dismissOrClose} />
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.keyboardWrap}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}
         >
-          <Pressable
-            onPress={(event) => event.stopPropagation()}
+          <View
             style={[
               styles.sheet,
               {
-                paddingBottom: insets.bottom + 18,
-                marginBottom: keyboardOffset,
+                paddingBottom: Math.max(insets.bottom, 12) + 8,
+                marginBottom: androidKb,
               },
             ]}
           >
-            <ScrollView
-              bounces={false}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.sheetScroll}
+            <View style={styles.sheetHandle} />
+            {photoUri ? (
+              <Image source={{ uri: photoUri }} style={styles.sheetThumb} />
+            ) : (
+              <View style={[styles.sheetThumb, styles.sheetThumbEmpty]} />
+            )}
+            <AppText align="center" style={styles.sheetTitle}>
+              {title}
+            </AppText>
+            <AppText align="center" style={styles.sheetSubtitle}>
+              {subtitle}
+            </AppText>
+
+            <TextInput
+              value={note}
+              onChangeText={setNote}
+              placeholder="Write your greeting note…"
+              placeholderTextColor="#9A9A9A"
+              style={styles.input}
+              multiline
+              maxLength={280}
+              editable={!loading}
+              selectionColor={TEAL}
+              blurOnSubmit={false}
+            />
+
+            <Pressable
+              onPress={submit}
+              disabled={loading || !note.trim()}
+              style={({ pressed }) => [
+                styles.sheetBtn,
+                (!note.trim() || loading) && styles.sheetBtnOff,
+                pressed && note.trim() && !loading && { opacity: 0.88 },
+              ]}
             >
-              <View style={styles.sheetHandle} />
-              {photoUri ? (
-                <Image source={{ uri: photoUri }} style={styles.sheetThumb} />
-              ) : (
-                <View style={[styles.sheetThumb, styles.sheetThumbEmpty]} />
-              )}
-              <AppText align="center" style={styles.sheetTitle}>
-                {title}
+              <AppText align="center" style={styles.sheetBtnText}>
+                {loading ? 'Sending…' : sendLabel}
               </AppText>
-              <AppText align="center" style={styles.sheetSubtitle}>
-                {subtitle}
+            </Pressable>
+
+            <Pressable onPress={dismissOrClose} style={styles.sheetCancel} hitSlop={8} disabled={loading}>
+              <AppText align="center" style={styles.sheetCancelText}>
+                Cancel
               </AppText>
-
-              <TextInput
-                value={note}
-                onChangeText={setNote}
-                placeholder="Write your greeting note…"
-                placeholderTextColor="#9A9A9A"
-                style={styles.input}
-                multiline
-                maxLength={280}
-                editable={!loading}
-                selectionColor={TEAL}
-              />
-
-              <Pressable
-                onPress={submit}
-                disabled={loading}
-                style={({ pressed }) => [
-                  styles.sheetBtn,
-                  styles.sheetBtnPlain,
-                  (pressed || loading) && { opacity: 0.85 },
-                ]}
-              >
-                <AppText align="center" style={styles.sheetBtnText}>
-                  {loading ? 'Sending…' : sendLabel}
-                </AppText>
-              </Pressable>
-
-              <Pressable onPress={onClose} style={styles.sheetCancel} hitSlop={8} disabled={loading}>
-                <AppText align="center" style={styles.sheetCancelText}>
-                  Cancel
-                </AppText>
-              </Pressable>
-            </ScrollView>
-          </Pressable>
+            </Pressable>
+          </View>
         </KeyboardAvoidingView>
-      </Pressable>
+      </View>
     </Modal>
   );
 };
@@ -154,9 +173,6 @@ const styles = StyleSheet.create({
   keyboardWrap: {
     width: '100%',
     justifyContent: 'flex-end',
-  },
-  sheetScroll: {
-    flexGrow: 0,
   },
   sheet: {
     backgroundColor: '#FFFFFF',
@@ -217,13 +233,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 10,
+    backgroundColor: TEAL,
   },
-  sheetBtnPlain: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2,
-    borderColor: INK,
+  sheetBtnOff: {
+    opacity: 0.45,
   },
-  sheetBtnText: { fontSize: 16, fontWeight: '600', color: INK },
+  sheetBtnText: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
   sheetCancel: { paddingVertical: 12, marginTop: 2 },
   sheetCancelText: { fontSize: 15, fontWeight: '600', color: TEAL },
 });

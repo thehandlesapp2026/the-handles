@@ -1,6 +1,7 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Dimensions,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -32,6 +33,7 @@ import {
 } from '../../services/accountService';
 import LikesPaywall from '../../components/subscription/LikesPaywall';
 import { BrandFont } from '../../theme/fonts';
+import { optimizePhotoUrl } from '../../utils/photoUrl';
 import { ACCENT, CANVAS, INK, INK_MUTED } from '../../theme/brand';
 
 const { width: SCREEN_W } = Dimensions.get('window');
@@ -113,11 +115,12 @@ const mapLikeToProfile = (like) => ({
   conversationId: like.conversationId || null,
   matchPercent: like.matchPercent || like.matchScore || null,
   active: like.active || 'Active recently',
-  photos: Array.isArray(like.photos) && like.photos.length
+  photos: (Array.isArray(like.photos) && like.photos.length
     ? like.photos
     : like.photo
       ? [like.photo]
-      : [],
+      : []
+  ).map((uri) => optimizePhotoUrl(uri)),
 });
 
 const firstPhoto = (person) => {
@@ -139,6 +142,10 @@ const LikesScreen = ({ navigation }) => {
   const [likedYouCount, setLikedYouCount] = useState(0);
   const [entitlement, setEntitlement] = useState(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
+  const receivedRef = useRef([]);
+  const sentRef = useRef([]);
+  receivedRef.current = receivedLikes;
+  sentRef.current = sentLikes;
 
   const showMatchCelebration = (name) => {
     setCelebration({ visible: true, name: name || '' });
@@ -190,7 +197,7 @@ const LikesScreen = ({ navigation }) => {
   );
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (!receivedRef.current.length && !sentRef.current.length) setLoading(true);
     setErrorText('');
     try {
       const status = await refreshEntitlement();
@@ -207,6 +214,8 @@ const LikesScreen = ({ navigation }) => {
         const rows = Array.isArray(payload?.likes) ? payload.likes : [];
         const receivedMapped = dedupeLikes(rows.map(mapLikeToProfile));
         setReceivedLikes(receivedMapped);
+        const first = receivedMapped[0]?.photos?.[0];
+        if (first) Image.prefetch(String(first)).catch(() => false);
         setLikedYouCount(Number(payload?.count) || receivedMapped.length);
         const locked = Boolean(payload?.blurred) || !seeLikes;
         setLikesLocked(locked);
@@ -576,12 +585,8 @@ const LikesScreen = ({ navigation }) => {
               backUri={backUri}
               width={PHOTO_W}
               height={PHOTO_H}
-              showHeart={
-                isForYou && !person.matched && Boolean(person.isGreeting)
-              }
-              canLike={
-                isForYou && !person.matched && Boolean(person.isGreeting)
-              }
+              showHeart={isForYou && !person.matched}
+              canLike={isForYou && !person.matched}
               liking={busy}
               onLike={onMatch}
               onSwipeNext={goNextPerson}
@@ -616,7 +621,7 @@ const LikesScreen = ({ navigation }) => {
                 styles.viewBtn,
                 pressed && styles.viewBtnPressed,
               ]}
-              onPress={() => navigation.navigate('Matches')}
+              onPress={() => navigation.getParent()?.navigate('Matches')}
             >
               <AppText style={styles.viewBtnText}>Open Matches</AppText>
             </Pressable>
@@ -626,15 +631,32 @@ const LikesScreen = ({ navigation }) => {
           {errorText ? <AppText style={styles.error}>{errorText}</AppText> : null}
 
           {!person.matched ? (
-            <Pressable
-              style={({ pressed }) => [
-                styles.greetingBtn,
-                pressed && styles.greetingBtnPressed,
-              ]}
-              onPress={openFullProfile}
-            >
-              <AppText style={styles.greetingBtnText}>Discover More</AppText>
-            </Pressable>
+            <>
+              {isForYou ? (
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.matchBackBtn,
+                    (pressed || busy) && styles.greetingBtnPressed,
+                  ]}
+                  onPress={onMatch}
+                  disabled={busy}
+                  accessibilityLabel="Like back"
+                >
+                  <AppText style={styles.matchBackBtnText}>
+                    {busy ? 'Matching…' : 'Like back'}
+                  </AppText>
+                </Pressable>
+              ) : null}
+              <Pressable
+                style={({ pressed }) => [
+                  styles.greetingBtn,
+                  pressed && styles.greetingBtnPressed,
+                ]}
+                onPress={openFullProfile}
+              >
+                <AppText style={styles.greetingBtnText}>View profile</AppText>
+              </Pressable>
+            </>
           ) : null}
         </ScrollView>
       )}
@@ -653,7 +675,7 @@ const LikesScreen = ({ navigation }) => {
         onKeepBrowsing={() => setCelebration({ visible: false, name: '' })}
         onOpenMatches={() => {
           setCelebration({ visible: false, name: '' });
-          navigation.navigate('Matches');
+          navigation.getParent()?.navigate('Matches');
         }}
       />
     </InkScaffold>
@@ -834,6 +856,21 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     fontWeight: '600',
     color: INK,
+    fontFamily: BrandFont.ui,
+  },
+  matchBackBtn: {
+    marginTop: 16,
+    width: '100%',
+    height: 52,
+    borderRadius: 55,
+    backgroundColor: ACCENT,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  matchBackBtnText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
     fontFamily: BrandFont.ui,
   },
   greetingBtn: {

@@ -121,6 +121,7 @@ const StackedMatchCarousel = ({
             source={{ uri: backUri }}
             style={styles.photo}
             resizeMode="cover"
+            fadeDuration={0}
             blurRadius={blurred ? 28 : 0}
           />
         ) : (
@@ -147,6 +148,7 @@ const StackedMatchCarousel = ({
               source={{ uri: frontUri }}
               style={styles.photo}
               resizeMode="cover"
+              fadeDuration={0}
               blurRadius={blurred ? 32 : 0}
             />
           ) : (

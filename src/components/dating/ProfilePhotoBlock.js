@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '../../theme';
 import CircleControl from './CircleControl';
@@ -18,9 +18,14 @@ const ProfilePhotoBlock = ({
   indexLabel = '',
 }) => {
   const { theme } = useTheme();
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(uri));
   const [failed, setFailed] = useState(false);
   const lastTap = useRef(0);
+
+  useEffect(() => {
+    setFailed(false);
+    setLoading(Boolean(uri));
+  }, [uri]);
 
   const handlePress = () => {
     const now = Date.now();
@@ -57,10 +62,7 @@ const ProfilePhotoBlock = ({
           source={{ uri }}
           style={styles.image}
           resizeMode="cover"
-          onLoadStart={() => {
-            setLoading(true);
-            setFailed(false);
-          }}
+          fadeDuration={0}
           onLoadEnd={() => setLoading(false)}
           onError={() => {
             setLoading(false);

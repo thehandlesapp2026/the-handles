@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import {
+  AppState,
   Image,
   Pressable,
   RefreshControl,
@@ -58,6 +59,10 @@ const MatchesScreen = ({ navigation }) => {
   useFocusEffect(
     useCallback(() => {
       load();
+      const tick = setInterval(() => {
+        if (!AppState.currentState || AppState.currentState === 'active') load();
+      }, 2000);
+      return () => clearInterval(tick);
     }, [load]),
   );
 
@@ -79,7 +84,7 @@ const MatchesScreen = ({ navigation }) => {
       >
         <AppText style={styles.headline}>Conversations</AppText>
         <AppText color={INK_MUTED} style={styles.copy}>
-          Real-time chat with matches — plus Handles tips from your welcome bot.
+          Chat with your matches. New messages appear in the thread as they arrive.
         </AppText>
 
         {loading ? (

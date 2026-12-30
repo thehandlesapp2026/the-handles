@@ -20,6 +20,7 @@ import GreetingNoteSheet from '../../components/dating/GreetingNoteSheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AppText from '../../components/AppText';
 import SuccessMoment from '../../components/SuccessMoment';
+import MatchCelebration from '../../components/dating/MatchCelebration';
 import ProfilePhotoBlock from '../../components/dating/ProfilePhotoBlock';
 import ProfileSectionCard, {
   ProfileChipRow,
@@ -48,6 +49,7 @@ import {
 import { fetchMe } from '../../services/authService';
 import { blockUser } from '../../services/profileService';
 import { ACCENT, CANVAS, INK, INK_LINE, INK_MUTED } from '../../theme/brand';
+import { optimizePhotoUrl } from '../../utils/photoUrl';
 import { BrandFont } from '../../theme/fonts';
 import { showAppAlert } from '../../components/AppAlertHost';
 import ProfileVoicePromptCard from '../../components/profile/ProfileVoicePromptCard';
@@ -111,6 +113,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState('');
   const [success, setSuccess] = useState({ visible: false, title: '', message: '' });
+  const [matchParty, setMatchParty] = useState({ visible: false, name: '' });
   const [heartsPhotoIndex, setHeartsPhotoIndex] = useState(null);
   const heartsTimer = useRef(null);
   const viewerTapRef = useRef(0);
@@ -201,13 +204,13 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         return;
       }
       setBusy(true);
+      setGreetingOpen(false);
       try {
         const result = await likeProfile(userId, {
           kind: 'greeting',
           photoIndex: 0,
           comment: note,
         });
-        setGreetingOpen(false);
         const merged = mergeLikeEntitlement(entitlement, result?.entitlement);
         setEntitlement(merged);
         likedRef.current = true;
@@ -222,10 +225,9 @@ const ProfileDetailScreen = ({ navigation, route }) => {
             : prev,
         );
         if (result?.matched) {
-          setSuccess({
+          setMatchParty({
             visible: true,
-            title: 'It’s a match!',
-            message: 'You can chat with each other now.',
+            name: profile?.name || '',
           });
         } else {
           setSuccess({
@@ -317,7 +319,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
 
   const photos = useMemo(() => {
     const list = Array.isArray(profile?.photos) ? profile.photos.filter(Boolean) : [];
-    return list.slice(0, 8);
+    return list.slice(0, 8).map((uri) => optimizePhotoUrl(uri));
   }, [profile]);
 
   const age =
@@ -479,13 +481,10 @@ const ProfileDetailScreen = ({ navigation, route }) => {
             : prev,
         );
         if (result?.matched) {
-          setTimeout(() => {
-            setSuccess({
-              visible: true,
-              title: 'It’s a match!',
-              message: 'You can chat with each other now.',
-            });
-          }, 900);
+          setMatchParty({
+            visible: true,
+            name: profile?.name || '',
+          });
         }
         if (isFreeLikesExhausted(merged)) {
           setTimeout(() => goDiscoverCap(), 1100);
@@ -519,6 +518,7 @@ const ProfileDetailScreen = ({ navigation, route }) => {
       likesCapHit,
       playPhotoHearts,
       profile?.likedByMe,
+      profile?.name,
       showPhotoLike,
       unverified,
       userId,
@@ -889,9 +889,17 @@ const ProfileDetailScreen = ({ navigation, route }) => {
         title={success.title}
         message={success.message}
         onDone={() => {
-          const matched = success.title.includes('match');
           setSuccess({ visible: false, title: '', message: '' });
-          if (matched) navigation.navigate('Matches');
+        }}
+      />
+
+      <MatchCelebration
+        visible={matchParty.visible}
+        personName={matchParty.name}
+        onKeepBrowsing={() => setMatchParty({ visible: false, name: '' })}
+        onOpenMatches={() => {
+          setMatchParty({ visible: false, name: '' });
+          navigation.getParent()?.navigate('Matches');
         }}
       />
 

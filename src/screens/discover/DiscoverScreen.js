@@ -16,6 +16,7 @@ import Svg, { Defs, LinearGradient, Stop, Rect, Path, SvgXml } from 'react-nativ
 import AppLoader from '../../components/AppLoader';
 import AppText from '../../components/AppText';
 import SuccessMoment from '../../components/SuccessMoment';
+import MatchCelebration from '../../components/dating/MatchCelebration';
 import GreetingNoteSheet from '../../components/dating/GreetingNoteSheet';
 import HandlesLockup from '../../components/onboarding/HandlesLockup';
 import { IconHeart, IconRewind } from '../../components/icons/SvgIcon';
@@ -36,6 +37,13 @@ import {
   undoLastSwipe,
 } from '../../services/accountService';
 import { loadDiscoverFilters } from '../../services/discoverFilters';
+import { cardMatchesViewerInterest } from '../../utils/genderPreference';
+import { optimizePhotoUrl } from '../../utils/photoUrl';
+import {
+  peekDiscoverCache,
+  readDiscoverCache,
+  writeDiscoverCache,
+} from '../../services/discoverDeckCache';
 import { fetchMe, subscribeSessionMe } from '../../services/authService';
 import { API_ORIGIN } from '../../services/apiClient';
 import { ACCENT, INK } from '../../theme/brand';
@@ -73,7 +81,7 @@ const resolvePhotoUrl = (raw) => {
   }
   if (url.startsWith('//')) return `https:${url}`;
   if (url.startsWith('/')) return `${String(API_ORIGIN || '').replace(/\/$/, '')}${url}`;
-  return url;
+  return optimizePhotoUrl(url);
 };
 
 const prefetchPhoto = (uri) => {
@@ -164,9 +172,9 @@ const DiscoverScreen = ({ navigation, route }) => {
       ? Math.round(Math.max(stageH - reserved, stageH * 0.9 - infoH) - CARD_HEIGHT_TRIM)
       : Math.round(SCREEN_H * 0.72) - CARD_HEIGHT_TRIM,
   );
-  const [profiles, setProfiles] = useState([]);
+  const [profiles, setProfiles] = useState(() => peekDiscoverCache()?.profiles || []);
   const [filters, setFilters] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !peekDiscoverCache()?.profiles?.length);
   const [loadError, setLoadError] = useState('');
   const [index, setIndex] = useState(0);
   const [photoIndex, setPhotoIndex] = useState(0);
@@ -180,6 +188,7 @@ const DiscoverScreen = ({ navigation, route }) => {
     message: '',
     goMatches: false,
   });
+  const [matchParty, setMatchParty] = useState({ visible: false, name: '' });
   const [burst, setBurst] = useState(null); // 'like' | 'reject' | null
   const [canUndo, setCanUndo] = useState(false);
   const [me, setMe] = useState(null);
@@ -196,7 +205,7 @@ const DiscoverScreen = ({ navigation, route }) => {
   }), []);
 
   const historyRef = useRef([]);
-  const hasLoadedRef = useRef(false);
+  const hasLoadedRef = useRef(Boolean(peekDiscoverCache()?.profiles?.length));
   const myIdRef = useRef('');
   const loadedForRef = useRef('');
   const burstScale = useRef(new Animated.Value(0.2)).current;
@@ -322,20 +331,30 @@ const DiscoverScreen = ({ navigation, route }) => {
   );
 
   useEffect(() => {
-    if (!currentPhotoReady || gallery.length < 2) return undefined;
     let cancelled = false;
-    (async () => {
+    const run = async () => {
+      if (activePhoto) await prefetchPhoto(activePhoto);
+      if (cancelled) return;
       for (let step = 1; step < gallery.length; step += 1) {
         if (cancelled) return;
         const uri = gallery[(safePhotoIndex + step) % gallery.length];
         if (!uri || uri === activePhoto) continue;
         await prefetchPhoto(uri);
       }
-    })();
+      const upcoming = profiles.slice(index + 1, index + 3);
+      for (const row of upcoming) {
+        if (cancelled) return;
+        const first = resolvePhotoUrl(
+          (Array.isArray(row?.photos) ? row.photos[0] : '') || row?.photo || '',
+        );
+        if (first) await prefetchPhoto(first);
+      }
+    };
+    run();
     return () => {
       cancelled = true;
     };
-  }, [activePhoto, currentPhotoReady, gallery, safePhotoIndex]);
+  }, [activePhoto, gallery, index, profiles, safePhotoIndex]);
 
   const refreshLikes = useCallback(async () => {
     try {
@@ -380,26 +399,39 @@ const DiscoverScreen = ({ navigation, route }) => {
   );
 
   const loadDiscover = useCallback(async (nextFilters, { resetStack = true } = {}) => {
-    setLoading(true);
+    const warm = readDiscoverCache(myIdRef.current);
+    if (warm?.length) {
+      setProfiles(warm);
+      setLoading(false);
+    } else if (!hasLoadedRef.current) {
+      setLoading(true);
+    }
     setLoadError('');
     try {
       const meData = await fetchMe().catch(() => null);
       const uid = meData?.user?.id || meData?.user?._id;
+      if (uid) myIdRef.current = String(uid);
       const active =
         nextFilters ||
         (await loadDiscoverFilters(uid));
       setFilters(active);
       const rows = await listDiscoverProfiles(active);
       const apiRows = Array.isArray(rows) ? rows : [];
+      const interest =
+        active?.hopingToMeet?.length
+          ? active.hopingToMeet
+          : meData?.user?.profile?.interestedIn;
       // Dedupe by user id — real discover only, no demo duplicates.
       const seen = new Set();
       const unique = apiRows.filter((p) => {
         const id = String(p.userId || p.id || '');
         if (!id || seen.has(id) || id === myIdRef.current) return false;
+        if (!cardMatchesViewerInterest(interest, p.gender)) return false;
         seen.add(id);
         return true;
       });
       setProfiles(unique);
+      writeDiscoverCache(uid, unique);
       if (resetStack) {
         setIndex(0);
         setPhotoIndex(0);
@@ -458,7 +490,7 @@ const DiscoverScreen = ({ navigation, route }) => {
         });
         navigation.setParams?.({ passedUserId: undefined });
         refreshLikes();
-      } else if (!hasLoadedRef.current) {
+      } else {
         loadDiscover();
       }
       if (!passed) refreshLikes();
@@ -896,12 +928,7 @@ const DiscoverScreen = ({ navigation, route }) => {
       else removeCurrent(userId);
       await playLikeFade();
       if (matched) {
-        setSuccess({
-          visible: true,
-          title: 'It’s a match',
-          message: 'You can chat now in Matches.',
-          goMatches: false,
-        });
+        setMatchParty({ visible: true, name: profile?.name || '' });
       }
     } catch (error) {
       setLikeFxOn(false);
@@ -981,6 +1008,7 @@ const DiscoverScreen = ({ navigation, route }) => {
     if (now - lastLikeAt.current < 480) return;
     lastLikeAt.current = now;
     setSending(true);
+    setGreetingOpen(false);
     try {
       const result = await likeProfile(userId, {
         kind: 'greeting',
@@ -996,15 +1024,16 @@ const DiscoverScreen = ({ navigation, route }) => {
       await playLikeHeart();
       if (!matched && !exhausted) removeCurrent(userId);
       await playLikeFade();
-      setGreetingOpen(false);
-      setSuccess({
-        visible: true,
-        title: matched ? 'It’s a match' : 'Greeting sent',
-        message: matched
-          ? 'You can chat now in Matches.'
-          : 'They’ll see your hello in Likes.',
-        goMatches: matched,
-      });
+      if (matched) {
+        setMatchParty({ visible: true, name: profile?.name || '' });
+      } else {
+        setSuccess({
+          visible: true,
+          title: 'Greeting sent',
+          message: 'They’ll see your hello in Likes.',
+          goMatches: false,
+        });
+      }
     } catch (error) {
       const code = error?.response?.data?.data?.code;
       if (
@@ -1021,6 +1050,7 @@ const DiscoverScreen = ({ navigation, route }) => {
         openVerify();
         return;
       }
+      setGreetingOpen(true);
       setLoadError(error?.response?.data?.message || 'Greeting not sent. Try again.');
     } finally {
       setSending(false);
@@ -1256,6 +1286,7 @@ const DiscoverScreen = ({ navigation, route }) => {
                         source={{ uri: activePhoto }}
                         style={{ width: cardW, height: cardH }}
                         resizeMode="cover"
+                        fadeDuration={0}
                         onLoadEnd={() => setReadyPhotoKey(activePhotoKey)}
                       />
                       <PhotoShade />
@@ -1448,12 +1479,16 @@ const DiscoverScreen = ({ navigation, route }) => {
         title={success.title}
         message={success.message}
         onDone={() => {
-          const goMatches = success.goMatches;
           setSuccess({ visible: false, title: '', message: '', goMatches: false });
-          if (goMatches) {
-            navigation.getParent()?.navigate('Matches');
-            return;
-          }
+        }}
+      />
+      <MatchCelebration
+        visible={matchParty.visible}
+        personName={matchParty.name}
+        onKeepBrowsing={() => setMatchParty({ visible: false, name: '' })}
+        onOpenMatches={() => {
+          setMatchParty({ visible: false, name: '' });
+          navigation.getParent()?.navigate('Matches');
         }}
       />
       </Animated.View>
